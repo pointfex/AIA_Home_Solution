@@ -286,6 +286,7 @@ html:has(dialog[open]) {
 .mobile-menu {
   margin: 12px 12px 12px auto;
   width: min(460px, calc(100% - 24px));
+  max-width: calc(100% - 24px);
   max-height: calc(100svh - 24px);
   background: #242b24;
 }
