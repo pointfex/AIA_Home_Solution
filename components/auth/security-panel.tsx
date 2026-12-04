@@ -368,9 +368,10 @@ export function SecurityPanel({
       </form>
       {enrolled && (
         <p className="security-note">
-          To rotate an existing authenticator, first confirm your current
-          password and MFA above. Replacement secrets stay private on this
-          device; the old factor remains active until verification succeeds.
+          To rotate an existing authenticator, enter your 6-digit authenticator
+          code in the card above and your current password here, then confirm
+          for sensitive changes before preparing a replacement. Replacement
+          secrets stay private on this device until verification succeeds.
         </p>
       )}
     </section>
@@ -390,7 +391,7 @@ export function SecurityPanel({
             Authenticator, Authy, or 1Password — or copy the setup key below.
           </p>
           <div className="security-secret-row">
-            <code className="security-secret">{secret}</code>
+            <code className="security-secret" translate="no">{secret}</code>
             <button
               type="button"
               className="button button-outline"
@@ -409,7 +410,7 @@ export function SecurityPanel({
       <ul className="security-codes">
         {backup.map((c) => (
           <li key={c}>
-            <code>{c}</code>
+            <code translate="no">{c}</code>
           </li>
         ))}
       </ul>
@@ -454,7 +455,8 @@ export function SecurityPanel({
             <input
               name="code"
               required
-              autoComplete="one-time-code"
+              autoComplete={recovery ? "off" : "one-time-code"}
+              spellCheck={false}
               inputMode={recovery ? "text" : "numeric"}
               placeholder={recovery ? "Enter recovery code" : "6-digit code"}
               value={code}

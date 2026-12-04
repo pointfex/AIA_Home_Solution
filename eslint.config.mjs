@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".onboarding/**",
     ".media/**",
+    ".agents/**",
+    "supabase/**",
     "backups/**",
   ]),
 ]);

@@ -2,6 +2,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
+import { dictionaries } from "@/lib/i18n";
+import { Icon } from "@/components/ui/icon";
 
 const storageKey = "aia-onboarding-token";
 
@@ -26,7 +28,10 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
   const [manualToken, setManualToken] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmation, setConfirmation] = useState("");
+  const [showConfirmation, setShowConfirmation] = useState(false);
+  const d = dictionaries[locale];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
@@ -119,7 +124,9 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
   return (
     <main id="main-content" className="section-space security-panel">
       <div className="shell narrow">
-        <p className="section-label">AIA · Account onboarding</p>
+        <p className="section-label">
+          {locale === "bn" ? "AIA · অ্যাকাউন্ট অনবোর্ডিং" : "AIA · Account onboarding"}
+        </p>
         <h1>
           {locale === "bn" ? "অ্যাকাউন্ট প্রস্তুত করুন" : "Set up your account"}
         </h1>
@@ -148,9 +155,14 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                     <input
                       name="token"
                       required
+                      spellCheck={false}
                       value={manualToken}
                       onChange={(e) => setManualToken(e.target.value)}
-                      placeholder="Paste http://.../onboarding#token=... or token"
+                      placeholder={
+                        locale === "bn"
+                          ? "https://…/onboarding#token=… লিংক বা টোকেন পেস্ট করুন"
+                          : "Paste https://…/onboarding#token=… or token"
+                      }
                       autoComplete="off"
                     />
                   </label>
@@ -172,16 +184,27 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                       ? "নতুন পাসওয়ার্ড (কমপক্ষে ১৬ অক্ষর)"
                       : "New password · at least 16 characters"}
                   </span>
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={16}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
+                  <span className="password-field">
+                    <input
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={16}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={showPassword ? d.hidePassword : d.showPassword}
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      <Icon name={showPassword ? "eyeOff" : "eye"} />
+                    </button>
+                  </span>
                 </label>
                 <label className="field">
                   <span>
@@ -189,16 +212,29 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                       ? "পাসওয়ার্ড আবার লিখুন"
                       : "Confirm password"}
                   </span>
-                  <input
-                    name="confirmPassword"
-                    type="password"
-                    required
-                    minLength={16}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={confirmation}
-                    onChange={(e) => setConfirmation(e.target.value)}
-                  />
+                  <span className="password-field">
+                    <input
+                      name="confirmPassword"
+                      type={showConfirmation ? "text" : "password"}
+                      required
+                      minLength={16}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      value={confirmation}
+                      onChange={(e) => setConfirmation(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={
+                        showConfirmation ? d.hidePassword : d.showPassword
+                      }
+                      aria-pressed={showConfirmation}
+                      onClick={() => setShowConfirmation(!showConfirmation)}
+                    >
+                      <Icon name={showConfirmation ? "eyeOff" : "eye"} />
+                    </button>
+                  </span>
                 </label>
                 <div className="security-actions">
                   <button className="button button-gold" type="submit">

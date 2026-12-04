@@ -283,8 +283,9 @@ export function Dashboard({
           <span>{live?'All authorized records · Verification data excluded':'Fixed review period · ending 08 Nov 2026'}</span>
         </div>
         <div>
-          {live&&<><select aria-label="Dashboard data source" disabled value="postgresql"><option value="postgresql">PostgreSQL</option></select><span>Lifetime totals ? chart period above</span></>}
+          {live&&<><select name="dataSource" aria-label="Dashboard data source" disabled value="postgresql"><option value="postgresql">PostgreSQL</option></select><span>Lifetime totals · chart period above</span></>}
           {!live&&<><select
+            name="dataSource"
             aria-label="Dashboard data source"
             value={source}
             onChange={(e) => setSource(e.target.value)}
@@ -293,6 +294,7 @@ export function Dashboard({
             <option value="live">Live · not connected</option>
           </select>
           <select
+            name="period"
             aria-label="Dashboard date range"
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
@@ -472,6 +474,7 @@ export function Dashboard({
                 <label className="a-search-field">
                   <Icon name="search" />
                   <input
+                    name="salesSearch"
                     aria-label="Search recent demo sales"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -479,6 +482,7 @@ export function Dashboard({
                   />
                 </label>
                 <select
+                  name="paymentStatus"
                   aria-label="Recent sale payment status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}

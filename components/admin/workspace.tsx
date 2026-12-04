@@ -408,6 +408,7 @@ export function Workspace({
             <label className="a-search">
               <Icon name="search" />
               <input
+                name="moduleSearch"
                 aria-label="Search workspace modules"
                 placeholder="Find a module…"
                 value={search}

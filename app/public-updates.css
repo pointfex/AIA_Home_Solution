@@ -1,7 +1,7 @@
 .update-announcement { background: var(--surface); border-bottom: 1px solid var(--line); color: var(--foreground); font-size: .8125rem; line-height: 1.5; }
-.update-announcement > .shell { display: flex; align-items: center; justify-content: center; gap: .5rem 1rem; padding-block: .5rem; }
+.update-announcement > .shell { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem 1rem; padding-block: .5rem; }
 .update-announcement p { margin: 0; max-width: 76rem; }
-.update-announcement span { flex-shrink: 0; }
+.update-announcement span { flex-shrink: 0; white-space: nowrap; }
 .update-announcement a { text-decoration: none; }
 .public-contact-notice { padding-block: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
 .public-contact-notice p { max-width: 70ch; overflow-wrap: anywhere; }

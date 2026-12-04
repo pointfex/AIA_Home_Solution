@@ -107,6 +107,7 @@ export function ProjectBrief({ locale = "en" }: { locale?: Locale }) {
             name="email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
             required
             maxLength={254}
           />

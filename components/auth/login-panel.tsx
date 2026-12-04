@@ -61,7 +61,7 @@ export function LoginPanel({ locale = "en",configured=false }: { locale?: Locale
             <legend className="sr-only">{d.login}</legend>
             <label className="field">
               <span>{locale==='bn'?'ইমেইল':'Email'}</span>
-              <input type="email" name="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required maxLength={254}/>
+              <input type="email" name="email" autoComplete="username" spellCheck={false} value={email} onChange={e=>setEmail(e.target.value)} required maxLength={254}/>
             </label>
             <label className="field">
               <span>{d.password}</span>

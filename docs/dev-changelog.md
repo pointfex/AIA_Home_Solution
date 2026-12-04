@@ -28,6 +28,16 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-05 — UI/UX, accessibility, localization, and modern web refinements (Phases 1–5)
+- **Summary**: Completed Phases 1–5 (`web-design-guidelines`, `ui-design`, `impeccable-design-polish`, `impeccable`, `modern-web-guidance`) across public storefront, auth/onboarding/security/account portals, and admin workspace.
+- **Changes**:
+  - `app/[lang]/account/page.tsx`, `app/[lang]/security/page.tsx`, `components/auth/customer-account.tsx`: Added semantic `<main id="main-content">` Suspense fallbacks, `.security-panel`/`.security-card`/`.security-alert` styling, and bilingual (`en`/`bn`) customer portal copy.
+  - `app/globals.css`, `app/business.css`, `app/public-updates.css`, `app/refinements.css`: Added `text-wrap: balance`/`pretty`, `text-underline-offset`, `overscroll-behavior: contain` on mobile drawer, `accent-color`, `:user-invalid` validation styling, monospace/tabular-nums formatting, light/dark alert/placeholder contrast fixes, and announcement wrapping.
+  - `components/auth/login-panel.tsx`, `components/auth/onboarding-panel.tsx`, `components/auth/security-panel.tsx`: Added password visibility toggles with `aria-pressed`, `spellCheck={false}`, `translate="no"` on TOTP secrets/recovery codes, localized onboarding labels/placeholders, and rotation guidance.
+  - `components/site/{brand-artwork,career-application,cart-page,catalog,footer,header,product-actions,product-card,project-brief,request-flow}.tsx`: Restored corrupted Bengali copy in career application, stripped BOM in footer, synced catalog search query cleanly, used `usePublished()` for cart count/details, added `closedby="any"` + rect outside-click fallback on dialogs, added `name`/`inputMode="numeric"`/`spellCheck={false}` attributes, and used `toSorted()`.
+  - `components/admin/{connected-workspace,dashboard,live-returns,workspace}.tsx` & `eslint.config.mjs`: Restored Bengali label in `live-returns.tsx`, fixed live dashboard punctuation, added `name` attributes on filter/search controls, and ignored `.agents/**` and `supabase/**` in ESLint.
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), and `pnpm build` (70 routes + PDF packaging) passed.
+
 ### 2026-12-05 — Project `AGENTS.md` and `dev` change tracker
 - **Summary**: Expanded `AGENTS.md` with project architecture, Next.js 16.5 / Better Auth / Prisma invariants, commands, security guardrails, and pre-commit checklist while preserving Next.js managed blocks; added `docs/dev-changelog.md` as the living change log for `dev`.
 - **Changes**:
@@ -79,5 +89,4 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Known Open Notes (Non-Blocking)
 
-- `/bn/onboarding` still uses English text for the eyebrow (`"AIA · Account onboarding"`) and invitation-token placeholder (`"Paste http://.../onboarding#token=... or token"`).
-- Public homepage `.service-preview` cream band contrast in dark mode, `.update-announcement` link wrapping at `1440px`, and mixed English editorial section headings on `/bn` match `main` (`eb705bf`) and were intentionally left untouched.
+- Public homepage `.service-preview` cream band contrast in dark mode and mixed English editorial section headings on `/bn` match `main` (`eb705bf`) and were intentionally left untouched.

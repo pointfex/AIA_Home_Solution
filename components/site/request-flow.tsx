@@ -336,10 +336,10 @@ function RequestForm({
       (id) => services.find((s) => s.slug === id)!.areas,
     ),
   ]);
-  const optionalProducts = [...products].sort(
+  const optionalProducts = products.toSorted(
     (a, b) => Number(areas.has(b.category)) - Number(areas.has(a.category)),
   );
-  const optionalServices = [...services].sort(
+  const optionalServices = services.toSorted(
     (a, b) =>
       Number(b.areas.some((area) => areas.has(area))) -
       Number(a.areas.some((area) => areas.has(area))),
@@ -383,6 +383,7 @@ function RequestForm({
               <input
                 name="email"
                 type="email"
+                spellCheck={false}
                 required={connected&&preferredCommunication==='email'}
                 autoComplete="email"
                 maxLength={254}
@@ -473,6 +474,7 @@ function RequestForm({
                       <input
                         name={"quantity-" + line.id}
                         type="number"
+                        inputMode="numeric"
                         min="1"
                         max="99"
                         required
@@ -524,6 +526,7 @@ function RequestForm({
                 {optionalProducts.map((product) => (
                   <label key={product.slug}>
                     <input
+                      name="optionalProducts"
                       type="checkbox"
                       checked={draft.lines.some(
                         (line) => line.id === product.slug,
@@ -558,6 +561,7 @@ function RequestForm({
               {optionalServices.map((service) => (
                 <label key={service.slug}>
                   <input
+                    name="optionalServices"
                     type="checkbox"
                     checked={draft.services.includes(service.slug)}
                     onChange={(e) =>
@@ -596,7 +600,7 @@ function RequestForm({
             </div>
           </>}
         </fieldset>
-        {connected&&<label>Preferred follow-up method<select value={preferredCommunication} onChange={e=>{setPreferredCommunication(e.target.value);submissionKey.current=null;}}><option value="phone">Phone</option><option value="email">Email</option><option value="whatsapp">WhatsApp</option></select></label>}{connected&&<label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to AIA storing my contact details and request for follow-up.</label>}{result&&<p role="status">{result}</p>}
+        {connected&&<label>Preferred follow-up method<select name="preferredCommunication" value={preferredCommunication} onChange={e=>{setPreferredCommunication(e.target.value);submissionKey.current=null;}}><option value="phone">Phone</option><option value="email">Email</option><option value="whatsapp">WhatsApp</option></select></label>}{connected&&<label><input name="consent" type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to AIA storing my contact details and request for follow-up.</label>}{result&&<p role="status">{result}</p>}
         <div className="request-download-actions">
 <p id="pdf-instructions">{c.pdfNote}</p>
             <button

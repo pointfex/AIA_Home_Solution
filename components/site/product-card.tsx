@@ -56,6 +56,10 @@ export function ProductQuickView({ product, locale, onClose }: {
   }, [product]);
   return (
     <dialog ref={dialog} className="product-quick-view" aria-labelledby={titleId}
+      {...({ closedby: "any" } as Record<string, string>)}
+      onClose={() => {
+        if (product) onClose();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -64,7 +68,17 @@ export function ProductQuickView({ product, locale, onClose }: {
         }
       }}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      onClick={(event) => {
+        if ("closedBy" in HTMLDialogElement.prototype) return;
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const inside =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.bottom &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.right;
+        if (!inside) onClose();
+      }}>
       {product && <div className="quick-view-content">
         <button type="button" className="quick-view-close" onClick={onClose}
           aria-label={locale === "bn" ? "বন্ধ করুন" : "Close Quick View"} autoFocus><Icon name="close" /></button>

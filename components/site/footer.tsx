@@ -1,6 +1,6 @@
 "use client";
 import {usePublished,useSiteCopy} from "./published-provider";
-﻿import Link from "next/link";
+import Link from "next/link";
 import { Brand } from "./brand";
 
 import { href, type Locale } from "@/lib/i18n";

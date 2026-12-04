@@ -9,6 +9,9 @@ export function CartPage({ locale }: { locale: Locale }) {
   const {products:productConcepts}=usePublished();
   const { items, storageAvailable } = useCart(),
     c = requestCopy(locale);
+  const visibleItems = items.filter((line) =>
+    productConcepts.some((p) => p.slug === line.id),
+  );
   return (
     <section className="section-space">
       <div className="shell request-shell">
@@ -17,12 +20,12 @@ export function CartPage({ locale }: { locale: Locale }) {
           <p>{c.cartNote}</p>
         </div>
         {!storageAvailable && <p role="status">{c.storageNote}</p>}
-        {!items.length ? (
+        {!visibleItems.length ? (
           <p className="empty-state">{c.empty}</p>
         ) : (
           <>
             <ul className="cart-lines">
-              {items.filter(line=>productConcepts.some(p=>p.slug===line.id)).map((line) => {
+              {visibleItems.map((line) => {
                 const product = productConcepts.find(
                   (p) => p.slug === line.id,
                 )!;
@@ -52,7 +55,9 @@ export function CartPage({ locale }: { locale: Locale }) {
                       <label>
                         {c.quantity}
                         <input
+                          name={`quantity-${line.id}`}
                           type="number"
+                          inputMode="numeric"
                           min="1"
                           max="99"
                           value={line.quantity}

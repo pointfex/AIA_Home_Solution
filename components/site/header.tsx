@@ -119,12 +119,21 @@ export function Header({ locale = "en" }: { locale?: Locale }) {
           ref={dialog}
           className="mobile-menu"
           aria-labelledby="menu-title"
+          {...({ closedby: "any" } as Record<string, string>)}
           onClose={() => {
             setOpen(false);
             trigger.current?.focus({ preventScroll: true });
           }}
           onClick={(event) => {
-            if (event.target === event.currentTarget) close();
+            if ("closedBy" in HTMLDialogElement.prototype) return;
+            if (event.target !== event.currentTarget) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const inside =
+              rect.top <= event.clientY &&
+              event.clientY <= rect.bottom &&
+              rect.left <= event.clientX &&
+              event.clientX <= rect.right;
+            if (!inside) close();
           }}
           onKeyDown={(event) => {
             if (event.key !== "Tab") return;
