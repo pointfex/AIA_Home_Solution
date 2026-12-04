@@ -1,0 +1,12 @@
+{
+  "timestamp": "2026-11-09T09:48:06.494Z",
+  "isolated": true,
+  "sqlSha256": "a0f64ca411b65f3bae1261427879b8411142658ed25e6e3c010f82909c7cead0",
+  "checks": {
+    "schemaFields": true,
+    "enrollmentDisabledByDefault": true,
+    "foreignKeys": true,
+    "rls": true
+  },
+  "originalDatabaseModified": false
+}

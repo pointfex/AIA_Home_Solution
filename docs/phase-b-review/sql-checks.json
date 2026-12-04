@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-11-09T09:32:59.462Z",
+  "target": {
+    "database": "aia_restore_test_c91250c7ba24479ea9cdc80aa123187e",
+    "containerId": "827c49b78e7bd054187a07929d141669c83fae85e3e8af7aaa8cc96272eec73d",
+    "isolated": true
+  },
+  "backupSha256": "31282a414b2563f679303915d771153d264d9d2ee0506f5440374a40015be2b8",
+  "sqlSha256": "09267dce7fa3364d4e8d6475cef3a1ba5f0c4d1caa93ac4d04a3e7575af206b7",
+  "checks": [
+    {
+      "check": "Additive migration executes as restricted restore role",
+      "passed": true
+    },
+    {
+      "check": "Original health rows preserved",
+      "passed": true
+    },
+    {
+      "check": "Auth and role relations execute transactionally",
+      "passed": true
+    },
+    {
+      "check": "Invalid payment rejected",
+      "passed": true
+    },
+    {
+      "check": "All new business tables enable RLS",
+      "passed": true
+    }
+  ]
+}

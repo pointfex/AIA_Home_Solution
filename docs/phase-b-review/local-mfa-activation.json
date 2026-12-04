@@ -1,0 +1,8 @@
+{
+  "timestamp": "2026-11-09T13:47:17.363Z",
+  "target": "local aia at 127.0.0.1:5432",
+  "backupSha256": "7a7399190b8c6259df544e26319b66ff04829372fa8372bcbb8d571f2090ea14",
+  "sqlSha256": "a0f64ca411b65f3bae1261427879b8411142658ed25e6e3c010f82909c7cead0",
+  "freshRestoreVerified": true,
+  "existingRecordCountsPreserved": true
+}
