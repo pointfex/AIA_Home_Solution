@@ -29,7 +29,7 @@
     "@better-auth/prisma-adapter": "1.7.18",
     "@prisma/client": "6.19.0",
     "better-auth": "1.7.18",
-    "next": "16.4.4",
+    "next": "16.5.0",
     "playwright-core": "^1.65.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -43,7 +43,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.4",
+    "eslint-config-next": "16.5.0",
     "prisma": "6.19.0",
     "tailwindcss": "^4",
     "typescript": "^5"

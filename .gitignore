@@ -107,3 +107,6 @@ next-env.d.ts
 # Private one-use account links and development media
 .onboarding/
 .media/
+
+# Local repo archives
+.git.zip
