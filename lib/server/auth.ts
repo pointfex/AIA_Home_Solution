@@ -14,8 +14,9 @@ function createAuth() {
     plugins:process.env.AIA_MFA_ENABLED==="true"?[twoFactor({issuer:"AIA Home Solutions BD",skipVerificationOnEnable:false,trustDeviceMaxAge:0,accountLockout:{enabled:true,maxFailedAttempts:5,durationSeconds:900},backupCodeOptions:{storeBackupCodes:"encrypted"}})]:[],
     hooks:{after:createAuthMiddleware(async ctx=>{
       if(['/sign-in/email','/sign-out','/change-password','/two-factor/enable','/two-factor/generate-backup-codes'].includes(ctx.path)){
-        const result=ctx.context.returned as {user?:{id:string};code?:string}|undefined;
-        await prisma.auditLog.create({data:{actorId:result?.user?.id||ctx.context.session?.user.id||null,action:`auth.${ctx.path.slice(1).replaceAll('/','.')}`,entityType:'Authentication',entityId:'event',metadata:{failed:!!result?.code}}});
+        const result=ctx.context.returned as {user?:{id:string};code?:string;body?:{code?:string}}|undefined;
+        const failed=Boolean(result instanceof Error||result?.code||result?.body?.code);
+        await prisma.auditLog.create({data:{actorId:result?.user?.id||ctx.context.session?.user.id||null,action:`auth.${ctx.path.slice(1).replaceAll('/','.')}`,entityType:'Authentication',entityId:'event',metadata:{failed}}});
       }
       if(!["/two-factor/verify-totp","/two-factor/verify-backup-code"].includes(ctx.path))return;
       const result=ctx.context.returned as {token?:string;user?:{id:string}}|undefined;
