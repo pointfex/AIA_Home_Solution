@@ -65,6 +65,14 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
       );
       return;
     }
+    if (name.trim().length < 2) {
+      setMessage(
+        locale === "bn"
+          ? "কমপক্ষে ২ অক্ষরের নাম লিখুন।"
+          : "Enter your name (at least 2 characters).",
+      );
+      return;
+    }
     if (password.length < 16) {
       setMessage(
         locale === "bn"
@@ -109,85 +117,109 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
   }
 
   return (
-    <main id="main-content" className="section-space">
+    <main id="main-content" className="section-space security-panel">
       <div className="shell narrow">
         <p className="section-label">AIA · Account onboarding</p>
         <h1>
           {locale === "bn" ? "অ্যাকাউন্ট প্রস্তুত করুন" : "Set up your account"}
         </h1>
+        {message && (
+          <p role="alert" className="notice security-alert">
+            {message}
+          </p>
+        )}
         {done ? (
-          <p role="status">
+          <p role="status" className="notice">
             {locale === "bn"
               ? "অ্যাকাউন্ট প্রস্তুত। এখন লগইন করুন।"
               : "Your account is ready. Sign in using the password you chose."}
           </p>
         ) : (
-          <form onSubmit={submit}>
-            <fieldset disabled={busy}>
-              {!token && (
+          <section className="security-card">
+            <form onSubmit={submit}>
+              <fieldset disabled={busy}>
+                {!token && (
+                  <label className="field">
+                    <span>
+                      {locale === "bn"
+                        ? "আমন্ত্রণ লিংক বা টোকেন"
+                        : "Invitation link or token"}
+                    </span>
+                    <input
+                      name="token"
+                      required
+                      value={manualToken}
+                      onChange={(e) => setManualToken(e.target.value)}
+                      placeholder="Paste http://.../onboarding#token=... or token"
+                      autoComplete="off"
+                    />
+                  </label>
+                )}
                 <label className="field">
-                  {locale === "bn"
-                    ? "আমন্ত্রণ লিংক বা টোকেন"
-                    : "Invitation link or token"}
+                  <span>{locale === "bn" ? "নাম" : "Name"}</span>
                   <input
+                    name="name"
                     required
-                    value={manualToken}
-                    onChange={(e) => setManualToken(e.target.value)}
-                    placeholder="Paste http://.../onboarding#token=... or token"
-                    autoComplete="off"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={120}
+                    autoComplete="name"
                   />
                 </label>
-              )}
-              <label className="field">
-                {locale === "bn" ? "নাম" : "Name"}
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={120}
-                  autoComplete="name"
-                />
-              </label>
-              <label className="field">
-                {locale === "bn"
-                  ? "নতুন পাসওয়ার্ড (কমপক্ষে ১৬ অক্ষর)"
-                  : "New password · at least 16 characters"}
-                <input
-                  type="password"
-                  required
-                  minLength={16}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                {locale === "bn" ? "পাসওয়ার্ড আবার লিখুন" : "Confirm password"}
-                <input
-                  type="password"
-                  required
-                  minLength={16}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  value={confirmation}
-                  onChange={(e) => setConfirmation(e.target.value)}
-                />
-              </label>
-              <button className="button button-gold" type="submit">
-                {busy ? "Saving…" : "Activate account"}
-              </button>
-            </fieldset>
-          </form>
+                <label className="field">
+                  <span>
+                    {locale === "bn"
+                      ? "নতুন পাসওয়ার্ড (কমপক্ষে ১৬ অক্ষর)"
+                      : "New password · at least 16 characters"}
+                  </span>
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minLength={16}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>
+                    {locale === "bn"
+                      ? "পাসওয়ার্ড আবার লিখুন"
+                      : "Confirm password"}
+                  </span>
+                  <input
+                    name="confirmPassword"
+                    type="password"
+                    required
+                    minLength={16}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    value={confirmation}
+                    onChange={(e) => setConfirmation(e.target.value)}
+                  />
+                </label>
+                <div className="security-actions">
+                  <button className="button button-gold" type="submit">
+                    {busy
+                      ? locale === "bn"
+                        ? "সংরক্ষণ হচ্ছে…"
+                        : "Saving…"
+                      : locale === "bn"
+                        ? "অ্যাকাউন্ট সক্রিয় করুন"
+                        : "Activate account"}
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          </section>
         )}
-        {message && (
-          <p role="alert" className="notice">
-            {message}
-          </p>
-        )}
-        <Link href={`/${locale}/login`}>
-          {locale === "bn" ? "লগইন" : "Sign in"}
-        </Link>
+        <div className="security-links">
+          <Link className="text-link" href={`/${locale}/login`}>
+            {locale === "bn" ? "লগইন" : "Sign in"}
+          </Link>
+        </div>
       </div>
     </main>
   );

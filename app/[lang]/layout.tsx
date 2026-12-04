@@ -88,7 +88,7 @@ export default async function RootLayout({
       <head>
         <ThemeInitialization />
       </head>
-      <body className="min-h-full">
+      <body className="min-h-full" suppressHydrationWarning>
         <a className="skip-link" href="#main-content">
           {dictionaries[locale].skip}
         </a>

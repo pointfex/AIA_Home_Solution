@@ -25,6 +25,22 @@ const errorMessages: Record<string, string> = {
     "Too many failed attempts. Wait 15 minutes before trying again or use a recovery code.",
   RECENT_PASSWORD_AND_MFA_REQUIRED:
     "Confirm your current password and authenticator code first before rotating your authenticator.",
+  VERIFIED_MFA_SESSION_REQUIRED:
+    "Verify your current authenticator code above before rotating your authenticator.",
+  EXISTING_FACTOR_REQUIRED:
+    "Set up and verify an authenticator before rotating it.",
+  ROTATION_EXPIRED:
+    "Authenticator rotation expired after 10 minutes. Prepare a replacement authenticator again.",
+  ROTATION_SESSION_CHANGED:
+    "Your session changed during rotation. Prepare a replacement authenticator again.",
+  TRY_AGAIN_LATER:
+    "Too many attempts. Wait 15 minutes before trying again.",
+  AUTHENTICATION_REQUIRED:
+    "Your session expired. Sign in again to continue.",
+  AUTHENTICATION_NOT_CONFIGURED:
+    "Authentication is not configured in this environment.",
+  AUTHENTICATOR_REQUIRED:
+    "An authenticator app is required for privileged access.",
 };
 
 function formatAuthError(data: unknown): string {
@@ -122,7 +138,7 @@ export function SecurityPanel({
 
   async function enroll(e?: FormEvent) {
     e?.preventDefault();
-    if (!password || busy) return;
+    if (enrolled || !password || busy) return;
     setBusy(true);
     showStatus("");
     try {
@@ -133,6 +149,7 @@ export function SecurityPanel({
       setUri(data.totpURI);
       setBackup(data.backupCodes || []);
       setPassword("");
+      setRecovery(false);
       setSavedCodes(false);
       showStatus(
         "Scan the QR code (or copy the setup key) into your authenticator app, save your recovery codes privately, then enter the six-digit code below to finish enrollment.",
@@ -265,11 +282,21 @@ export function SecurityPanel({
           code and single-use recovery codes.
         </p>
       )}
-      <form onSubmit={enroll}>
+      <form
+        onSubmit={(e) => {
+          if (enrolled) {
+            e.preventDefault();
+            void reauth();
+            return;
+          }
+          void enroll(e);
+        }}
+      >
         <label className="field">
           <span>Current password</span>
           <span className="password-field">
             <input
+              name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               value={password}
@@ -398,6 +425,7 @@ export function SecurityPanel({
       {rotating && (
         <label className="security-check">
           <input
+            name="savedRecoveryCodes"
             type="checkbox"
             checked={savedCodes}
             onChange={(e) => setSavedCodes(e.target.checked)}
@@ -415,13 +443,16 @@ export function SecurityPanel({
       <h2>
         {signedIn && !enrolled
           ? "Step 2 · Verify authenticator code"
-          : "Verify authenticator code"}
+          : recovery
+            ? "Verify recovery code"
+            : "Verify authenticator code"}
       </h2>
       <form onSubmit={verify}>
         <fieldset disabled={busy}>
           <label className="field">
             <span>{recovery ? "Recovery code" : "Authenticator code"}</span>
             <input
+              name="code"
               required
               autoComplete="one-time-code"
               inputMode={recovery ? "text" : "numeric"}
@@ -443,17 +474,19 @@ export function SecurityPanel({
                   ? "Verify replacement and revoke sessions"
                   : "Verify and open workspace"}
             </button>
-            <button
-              disabled={rotating || busy}
-              type="button"
-              className="text-link"
-              onClick={() => {
-                setRecovery(!recovery);
-                setCode("");
-              }}
-            >
-              {recovery ? "Use authenticator" : "Use a recovery code"}
-            </button>
+            {!(signedIn && !enrolled) && !rotating && (
+              <button
+                disabled={busy}
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  setRecovery(!recovery);
+                  setCode("");
+                }}
+              >
+                {recovery ? "Use authenticator" : "Use a recovery code"}
+              </button>
+            )}
           </div>
         </fieldset>
       </form>
