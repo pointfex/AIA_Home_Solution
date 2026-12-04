@@ -95,6 +95,7 @@ backups/
 *.tar.gz
 *.tgz
 !/prisma/migrations/**/migration.sql
+!/prisma/proposals/*.sql
 
 # vercel
 .vercel
@@ -103,5 +104,6 @@ backups/
 *.tsbuildinfo
 next-env.d.ts
 
-# local repo archives
-.git.zip
+# Private one-use account links and development media
+.onboarding/
+.media/

@@ -1,12 +1,12 @@
 "use client";
+import {usePublished} from "./published-provider";
 import Link from "next/link";
 import { clearCart, setCartQuantity, useCart } from "@/lib/cart";
-import { productConcepts } from "@/lib/public-content";
+
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
-import { InquiryContact } from "./inquiry-contact";
-import { ContactActions } from "./direct-contact";
 export function CartPage({ locale }: { locale: Locale }) {
+  const {products:productConcepts}=usePublished();
   const { items, storageAvailable } = useCart(),
     c = requestCopy(locale);
   return (
@@ -22,7 +22,7 @@ export function CartPage({ locale }: { locale: Locale }) {
         ) : (
           <>
             <ul className="cart-lines">
-              {items.map((line) => {
+              {items.filter(line=>productConcepts.some(p=>p.slug===line.id)).map((line) => {
                 const product = productConcepts.find(
                   (p) => p.slug === line.id,
                 )!;
@@ -93,15 +93,41 @@ export function CartPage({ locale }: { locale: Locale }) {
                 );
               })}
             </ul>
-            <InquiryContact locale={locale} lines={items} />
-            <button type="button" className="text-link" onClick={clearCart}>{c.clear}</button>
+            <div className="action-row">
+              <Link
+                className="button button-gold"
+                href={`${href(locale, "request")}?entry=cart&type=quotation`}
+              >
+                {c.proceed}
+              </Link>
+              <button type="button" className="text-link" onClick={clearCart}>
+                {c.clear}
+              </button>
+              <Link
+                className="text-link"
+                href={`${href(locale, "request")}?entry=cart&type=consultation`}
+              >
+                {c.consultation}
+              </Link>
+              <Link
+                className="text-link"
+                href={`${href(locale, "request")}?entry=cart&type=service`}
+              >
+                {c.book}
+              </Link>
+            </div>
           </>
         )}
         <div className="action-row">
           <Link className="text-link" href={href(locale, "products")}>
             {c.browse}
           </Link>
-          <ContactActions locale={locale} compact />
+          <Link
+            className="text-link"
+            href={`${href(locale, "request")}?entry=direct&type=consultation`}
+          >
+            {c.consultation}
+          </Link>
         </div>
       </div>
     </section>

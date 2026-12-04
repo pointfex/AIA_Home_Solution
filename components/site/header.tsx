@@ -1,9 +1,10 @@
 "use client";
+import {usePublished,useSiteCopy} from "./published-provider";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { company, navigation } from "@/lib/public-content";
-import { dictionaries, href, type Locale } from "@/lib/i18n";
+
+import { href, type Locale } from "@/lib/i18n";
 import { Icon } from "@/components/ui/icon";
 import { Brand } from "./brand";
 import { MobileNavigation } from "./mobile-navigation";
@@ -49,13 +50,14 @@ export function LanguageSwitcher({ locale }: { locale: Locale }) {
   );
 }
 export function Header({ locale = "en" }: { locale?: Locale }) {
-  const d = dictionaries[locale],
+  const {company,navigation}=usePublished();
+  const d = useSiteCopy(locale),
     pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const close = () => dialog.current?.close();
-  const links = navigation.map((key) => {
+  const links = navigation.map(({key,label}) => {
     const url = href(locale, key === "home" ? "" : key);
     const active =
       key === "home"
@@ -68,7 +70,7 @@ export function Header({ locale = "en" }: { locale?: Locale }) {
         aria-current={active ? "page" : undefined}
         onClick={close}
       >
-        {d[key]}
+        {label[locale]||d[key]}
       </Link>
     );
   });
@@ -92,7 +94,7 @@ export function Header({ locale = "en" }: { locale?: Locale }) {
           </Link>
           <Link
             className="header-contact"
-            href={href(locale, "contact")}
+            href={`${href(locale, "request")}?entry=direct&type=consultation`}
           >
             {requestCopy(locale).consultation}
           </Link>
@@ -155,7 +157,7 @@ export function Header({ locale = "en" }: { locale?: Locale }) {
             {open && <MobileNavigation locale={locale} close={close} />}
             <Link
               className="button button-gold"
-              href={href(locale, "contact")}
+              href={`${href(locale, "request")}?entry=direct&type=consultation`}
               onClick={close}
             >
               {requestCopy(locale).consultation}
