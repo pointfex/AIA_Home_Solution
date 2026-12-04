@@ -110,3 +110,9 @@ next-env.d.ts
 
 # Local repo archives
 .git.zip
+
+# Local Supabase CLI workspace and agent skill files
+supabase/
+.agents/
+skills-lock.json
+
