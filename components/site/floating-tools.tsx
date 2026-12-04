@@ -1,7 +1,7 @@
 "use client";
 import {usePublished,useSiteCopy} from "./published-provider";
 import Link from "next/link";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
 import { href, isLocale } from "@/lib/i18n";
 
@@ -60,6 +60,11 @@ export function FloatingTools() {
     themeSnapshot,
     serverTheme,
   );
+  // Re-apply stored/system theme when [lang] layout navigation reconciles <html>.
+  useLayoutEffect(() => {
+    applyPreference();
+    window.dispatchEvent(new Event("aia-theme-change"));
+  }, [locale]);
   const [contactOpen, setContactOpen] = useState(false);
   const contactTrigger = useRef<HTMLButtonElement>(null);
   function closeContact() {

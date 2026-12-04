@@ -35,7 +35,10 @@ export type ProductConcept = {
   specifications: { label: Localized; value: Localized }[];
   status: PublishStatus;
   contentKind: "concept" | "verified-product";
-  collections?: ("featured" | "new-arrivals" | "new-designs")[];
+  brand?: string;
+  cameraType?: string;
+  manufacturerUrl?: string;
+  collections?: ("featured" | "new-arrivals" | "new-designs" | "hikvision")[];
 };
 export type Service = {
   slug: string;
