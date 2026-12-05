@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-05 — Browser QA Quick View dialog close fix
+- **Summary**: Fixed `ProductQuickView` modal staying open on `Escape` when `window.history.replaceState` updated `?product=` without immediately re-rendering `Catalog`.
+- **Changes**:
+  - `components/site/catalog.tsx`: Added `quickViewSlug` state synced with `params.get("product")` / `popstate` and updated synchronously in `update("product", ...)` and `Clear`.
+- **Verification**: Playwright headless Google Chrome QA across 18 routes × 5 viewports (`375px`, `390px`, `768px`, `1366px`, `1440px`) passed with 0 overflows, 0 broken images, 0 console/page/network errors; `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), and `pnpm build` (70 routes + PDF packaging) passed.
+
 ### 2026-12-05 — Phase 7 & 8 code quality audit, review fixes, and lean cleanup
 - **Summary**: Completed `ponytail-audit` and `ponytail-review` across backend, frontend, and test suites; fixed correctness, reliability, N+1, idempotency, error-mapping, and dead-code issues.
 - **Changes**:

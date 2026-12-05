@@ -23,24 +23,33 @@ export function Catalog({
   const d = dictionaries[locale];
   const params = useSearchParams();
   const paramQuery = params.get("q") || "";
+  const paramProduct = params.get("product") || "";
   const [localQuery, setLocalQuery] = useState(paramQuery);
+  const [quickViewSlug, setQuickViewSlug] = useState(paramProduct);
 
   useEffect(() => {
     const syncFromUrl = () => {
-      setLocalQuery(new URLSearchParams(window.location.search).get("q") || "");
+      const next = new URLSearchParams(window.location.search);
+      setLocalQuery(next.get("q") || "");
+      setQuickViewSlug(next.get("product") || "");
     };
     window.addEventListener("popstate", syncFromUrl);
     const frame = requestAnimationFrame(() => {
-      const urlQuery = new URLSearchParams(window.location.search).get("q") || "";
+      const next = new URLSearchParams(window.location.search);
+      const urlQuery = next.get("q") || "";
+      const urlProduct = next.get("product") || "";
       if (paramQuery === urlQuery) {
         setLocalQuery((prev) => (prev === urlQuery ? prev : urlQuery));
+      }
+      if (paramProduct === urlProduct) {
+        setQuickViewSlug((prev) => (prev === urlProduct ? prev : urlProduct));
       }
     });
     return () => {
       window.removeEventListener("popstate", syncFromUrl);
       cancelAnimationFrame(frame);
     };
-  }, [paramQuery]);
+  }, [paramQuery, paramProduct]);
 
   const requested = params.get("category") || "";
   const groupedCategories = [
@@ -89,12 +98,15 @@ export function Catalog({
       next.delete("brand");
       next.delete("type");
     }
+    if (key === "product") {
+      setQuickViewSlug(value);
+    }
     window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}`);
   }
 
   return (
     <div className="catalog-layout">
-      <ProductQuickView product={products.find((item) => item.slug === params.get("product"))} locale={locale} onClose={() => update("product", "")} />
+      <ProductQuickView product={products.find((item) => item.slug === quickViewSlug)} locale={locale} onClose={() => update("product", "")} />
       <aside>
         <CategoryFilter
           locale={locale}
@@ -162,6 +174,7 @@ export function Catalog({
             className="button button-outline"
             onClick={() => {
               setLocalQuery("");
+              setQuickViewSlug("");
               window.history.replaceState(null, "", window.location.pathname);
             }}
           >
