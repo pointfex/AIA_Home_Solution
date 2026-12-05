@@ -19,6 +19,8 @@
 !prisma/**
 !public/
 !public/**
+!scripts/
+!scripts/package-pdf-assets.mjs
 
 # Defense in depth if private files are placed under an allowed source directory.
 **/.env*
@@ -85,3 +87,9 @@
 **/*.sql
 **/*.sql.*
 !prisma/migrations/**/migration.sql
+**/.onboarding/**
+**/.media/**
+**/supabase/**
+**/.agents/**
+**/skills-lock.json
+**/.git.zip

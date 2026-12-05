@@ -5,6 +5,7 @@
   --accent: #d7bc86;
   --control-surface: #242c22;
   --control-ink: #f2eee5;
+  accent-color: var(--accent);
 }
 html[data-theme="light"] {
   color-scheme: light;
@@ -84,9 +85,29 @@ html[data-theme="light"] .field input:disabled {
   color: #555e4c;
   border-color: #a2ab96;
 }
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.field input:is(:user-invalid),
+.field textarea:is(:user-invalid),
+.request-form input:not([type="checkbox"]):is(:user-invalid),
+.request-form textarea:is(:user-invalid) {
+  border-color: #d98975;
+}
+html[data-theme="light"] .field input:is(:user-invalid),
+html[data-theme="light"] .field textarea:is(:user-invalid),
+html[data-theme="light"] .request-form input:not([type="checkbox"]):is(:user-invalid),
+html[data-theme="light"] .request-form textarea:is(:user-invalid) {
+  border-color: #b84232;
+}
 html[data-theme="light"] .field small,
+html[data-theme="light"] .field input::placeholder,
+html[data-theme="light"] .field textarea::placeholder,
 html[data-theme="light"] .search-field input::placeholder {
   color: #5d6752;
+  opacity: 1;
 }
 html[data-theme="light"] .button:disabled {
   background: #dde1d3;

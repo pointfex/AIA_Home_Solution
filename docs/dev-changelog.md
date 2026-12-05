@@ -1,0 +1,136 @@
+# Dev Branch Change Tracker
+
+Living engineering log for the `dev` branch of **AIA Home Solutions BD**. Read this before starting work on `dev` and add a short entry (newest first) for every meaningful change or commit.
+
+> Historical Phase B release-preparation checkpoints through `7a17bcb` are archived in [phase-b-status.md](phase-b-status.md).
+
+## Update Protocol
+
+When modifying code, config, or workflows on `dev`, prepend an entry under **Change Log** with:
+- Date, commit hash (or `uncommitted`), and short title
+- Summary of what changed and why
+- Exact touched files and any behavioral invariants introduced
+- Verification actually run (and any environment caveats)
+
+## Environment & Verification Baseline
+
+- **Branch baseline**: `dev` integrated `staging/vercel-preview` (`a66693f`), diverging from `main` (`eb705bf`).
+- **Core stack**: Next.js `16.5.0` (Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `proxy.ts`), React `19.3.0`, TypeScript `5`, Tailwind CSS `v4`, Prisma `6.19.0`, Better Auth `1.7.18` (`twoFactor` plugin), Zod `4.3.6`.
+- **CI checks** (`.github/workflows/verify.yml` on Node `24`, `pnpm@12.16.1`):
+  - `pnpm db:generate`
+  - `pnpm test`
+  - `pnpm lint`
+  - `pnpm exec tsc --noEmit`
+  - `pnpm build` (`prisma generate && next build && node scripts/package-pdf-assets.mjs`)
+- **Local host caveat**: System `/usr/bin/node` on this Linux host is `v22.22.1` (without TypeScript strip-types), so `scripts/db-restore-test.test.mjs` runs locally while the 6 `.ts`-importing test files in `pnpm test` require Node `24.x`. Next.js `16.5.0` stores `next dev` output under `.next/dev` separately from production `next build` artifacts in `.next`.
+
+---
+
+## Change Log
+
+### 2026-12-05 — History rewrite and RLS migration applied
+
+- **History rewrite**: `.onboarding/` and `.media/` were purged from all branches with `git-filter-repo` and force-pushed (`dev`, `main`, `staging/vercel-preview`). All commit hashes changed; the hardening pass is now `e527275` (formerly `fdf6398`), phases 1–8 are `a4fc741`, `020d54a`, `1019184`, `3ea18c2`. Existing clones must re-clone or hard-reset. `frontend/public-contact-update` was not pushed.
+- **Database**: `20261205000000_rls_and_revoke_hardening` applied with `prisma migrate deploy`; `prisma migrate status` reports up to date.
+- **Open operator item**: Rotate any credentials/onboarding links that were in the purged files; GitHub may still cache old objects.
+
+### 2026-12-05 — Security, database, bundle, and test hardening pass
+
+- **Summary**: Completed all remaining code-level security hardening, additive RLS/REVOKE migration, admin bundle splitting, API abort handling, and unit test coverage across server, auth, Prisma, and frontend admin modules.
+- **Key changes**:
+  - **Shared IP, rate-limit & transaction hardening**: Added `trustedClientIp` (validating rightmost IP via `node:net` `isIP`) and `enforceRateLimit` in `lib/server/security.ts`; wired them into `lib/server/inquiries.ts` (also moved staff recipient query outside `serializable`), `lib/server/career-applications.ts`, `app/api/security/reauth/route.ts`, `app/api/onboarding/route.ts`, and `app/api/admin/archive/[resource]/[version]/route.ts` (re-checking `generatedDocument` inside the final `serializable` tx).
+  - **Auth, MFA, privacy & validation**: Checked `disabledAt` in `app/api/security/reauth/route.ts` and `lib/server/sensitive-session.ts`; handled `MFA_REQUIRED` redirect to `/${lang}/security` in `app/[lang]/account/page.tsx`; added `containsPrivateIdentity` HTML-entity decoding in `lib/server/identity-privacy.ts` for `lib/server/portal.ts` and PDF archival; added `page.setDefaultTimeout(15000)` in `lib/server/pdf-archive.ts`; validated `whsec_` length and non-empty provider IDs in `lib/business/email-provider.ts`; enforced `>= 8` digits on `inquiryInput.phone` in `lib/business/validation.ts`; excluded archived assets (`archivedAt: null`) in `lib/server/media-validation.ts`; added `time = Date.now()` parameter to `verifyAuthenticator` in `lib/business/totp.ts`.
+  - **Headers, ignore rules & additive DB migration**: Emitted `Strict-Transport-Security` for all non-preview `NODE_ENV=production` builds in `next.config.ts`; added recursive local-artifact exclusions in `.dockerignore` and `.vercelignore`; added `prisma/migrations/20261205000000_rls_and_revoke_hardening/migration.sql` (enables RLS on `DatabaseHealthCheck` and revokes `PUBLIC`/`anon`/`authenticated` privileges on internal/workflow tables and `aia_next_number`).
+  - **Frontend & tests**: Added `AbortController` cancellation in `components/admin/live-api.ts`; lazy-loaded heavy admin modules via `next/dynamic` in `components/admin/workspace.tsx` and `components/admin/connected-workspace.tsx`; added `processEmailJob` and `reconcileDelivery` unit tests in `scripts/completion.test.mjs`.
+- **Verification**: `pnpm lint` (0 errors), `pnpm exec tsc --noEmit` (0 errors), `pnpm db:restore:check` (7/7 pass), all 7 `scripts/*.test.mjs` suites via Node TS loader (49/49 pass), `prisma validate` (valid), `pnpm build` (70 routes + PDF asset packaging verified). Remaining operator actions outside repo: applying the additive migration to the live database and cleaning historical `.onboarding`/`.media` blobs from remote Git history.
+
+### 2026-12-05 — Browser QA Quick View dialog close fix
+- **Summary**: Fixed `ProductQuickView` modal staying open on `Escape` when `window.history.replaceState` updated `?product=` without immediately re-rendering `Catalog`.
+- **Changes**:
+  - `components/site/catalog.tsx`: Added `quickViewSlug` state synced with `params.get("product")` / `popstate` and updated synchronously in `update("product", ...)` and `Clear`.
+- **Verification**: Playwright headless Google Chrome QA across 18 routes × 5 viewports (`375px`, `390px`, `768px`, `1366px`, `1440px`) passed with 0 overflows, 0 broken images, 0 console/page/network errors; `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), and `pnpm build` (70 routes + PDF packaging) passed.
+
+### 2026-12-05 — Phase 7 & 8 code quality audit, review fixes, and lean cleanup
+- **Summary**: Completed `ponytail-audit` and `ponytail-review` across backend, frontend, and test suites; fixed correctness, reliability, N+1, idempotency, error-mapping, and dead-code issues.
+- **Changes**:
+  - `app/[lang]/layout.tsx`: Imported `../public-updates.css` so `.update-announcement`, `.public-contact-notice`, and `.catalog-collection-intro` styles are active.
+  - `components/admin/live-operations.tsx`, `components/admin/live-commercial.tsx`, `components/admin/live-email-management.tsx`: Persisted idempotency keys across retries for payment recording, sale commit, and email composition; passed `locale={locale}` to `MemoStudio` instead of `"en"`; replaced literal `?` separators; fixed `.json().catch(() => ({}))` handling.
+  - `components/admin/live-api.ts`, `components/auth/customer-account.tsx`, `components/admin/live-customers.tsx`, `components/site/career-application.tsx`: Added safe `.json().catch(() => ({}))` parsing, replaced literal `?` labels, and replaced missing `.button-primary` with `.button-gold`.
+  - `lib/server/credit-notes.ts`, `lib/server/commercial.ts`, `lib/server/pdf-archive.ts`, `lib/server/identity-privacy.ts`, `lib/server/published.ts`, `lib/business/sales.ts`: Checked `rootOnly` before allocating `CN` sequence numbers; filtered `recordPayment` allocations to `POSTED` payments; wrapped `calculateQuote` errors as `422` and validated `validUntil` in `saveCommercialDraft`; cleared `fontCache` on rejection; threw `HttpError(422)` in `assertPublicIdentitySafe`; used `.safeParse()` for public pages/company settings; replaced float accumulation in `aggregateSales` with scaled `BigInt`.
+  - `app/api/admin/[[...path]]/route.ts`, `app/api/admin/media/upload/route.ts`, `app/api/admin/archive/[resource]/[version]/route.ts`: Replaced N+1 `saleAdjustments` query in `GET /api/admin/sales` with a single batched `saleReturn.findMany`; mapped `ZodError` to `422` and Prisma `P2002` to `409`.
+  - `scripts/phase-b.test.mjs`: Added `verifyAuthenticator` RFC 6238 window and invalid-code tests.
+  - Removed 5 unreferenced dead components (`components/site/{home-sections,product-showcase,inquiry-contact}.tsx`, `components/admin/directories.tsx`, `components/ui/section-heading.tsx`).
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), and `pnpm build` (70 routes + PDF packaging) passed.
+
+### 2026-12-05 — Phase 6 security audit fixes & hardening
+- **Summary**: Completed full `security-audit` across 14 coverage units (`~/security-audit-skill/aia-home-solution-bd/run-1/`) and fixed all 5 confirmed findings plus safe code-level hardening.
+- **Changes**:
+  - `app/api/admin/[[...path]]/route.ts`, `lib/server/commercial.ts`, `lib/server/relationships.ts`: Bound `document-settings` to `company.update`, `requests` mutations to `requests.update`, and `payments` non-receipt writes to `POST` without `id` + `payments.create`, plus defense-in-depth `hasAccess` checks inside `recordPayment` and `requestAction`.
+  - `lib/server/cms.ts`, `lib/server/editorial.ts`: Removed the `kind_slug` update fallback in `saveContent` when `input.id` is omitted (`409 CONTENT_SLUG_EXISTS`), and resolved existing `REVIEW` entries by `kind_slug` in `editorialAction` before checking `content.update` vs `content.create`.
+  - `app/api/auth/[...all]/route.ts`: Enforced `revokeOtherSessions: true` on `POST /api/auth/change-password`.
+  - `lib/server/config.ts`: Enforced `PRODUCTION_SECURITY_NOT_VERIFIED` (HTTPS, `AIA_MFA_ENABLED`, `AIA_PRODUCTION_AUTH_VERIFIED`, `AIA_TRUSTED_IP_HEADER`) for all non-preview, non-local-loopback production runtimes (including Docker/standalone `NODE_ENV=production`).
+  - `lib/server/pdf-archive.ts`, `next.config.ts`, `.vercelignore`: Closed `context?.close()` before `browser?.close()` in `pdfBytes`, emitted `Strict-Transport-Security` for standalone Docker production builds (`BUILD_STANDALONE=1`), and allowed `scripts/package-pdf-assets.mjs` in `.vercelignore`.
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), `pnpm build` (70 routes + PDF packaging), and `config.ts` production-gate checks passed.
+
+### 2026-12-05 — UI/UX, accessibility, localization, and modern web refinements (Phases 1–5)
+- **Summary**: Completed Phases 1–5 (`web-design-guidelines`, `ui-design`, `impeccable-design-polish`, `impeccable`, `modern-web-guidance`) across public storefront, auth/onboarding/security/account portals, and admin workspace.
+- **Changes**:
+  - `app/[lang]/account/page.tsx`, `app/[lang]/security/page.tsx`, `components/auth/customer-account.tsx`: Added semantic `<main id="main-content">` Suspense fallbacks, `.security-panel`/`.security-card`/`.security-alert` styling, and bilingual (`en`/`bn`) customer portal copy.
+  - `app/globals.css`, `app/business.css`, `app/public-updates.css`, `app/refinements.css`: Added `text-wrap: balance`/`pretty`, `text-underline-offset`, `overscroll-behavior: contain` on mobile drawer, `accent-color`, `:user-invalid` validation styling, monospace/tabular-nums formatting, light/dark alert/placeholder contrast fixes, and announcement wrapping.
+  - `components/auth/login-panel.tsx`, `components/auth/onboarding-panel.tsx`, `components/auth/security-panel.tsx`: Added password visibility toggles with `aria-pressed`, `spellCheck={false}`, `translate="no"` on TOTP secrets/recovery codes, localized onboarding labels/placeholders, and rotation guidance.
+  - `components/site/{brand-artwork,career-application,cart-page,catalog,footer,header,product-actions,product-card,project-brief,request-flow}.tsx`: Restored corrupted Bengali copy in career application, stripped BOM in footer, synced catalog search query cleanly, used `usePublished()` for cart count/details, added `closedby="any"` + rect outside-click fallback on dialogs, added `name`/`inputMode="numeric"`/`spellCheck={false}` attributes, and used `toSorted()`.
+  - `components/admin/{connected-workspace,dashboard,live-returns,workspace}.tsx` & `eslint.config.mjs`: Restored Bengali label in `live-returns.tsx`, fixed live dashboard punctuation, added `name` attributes on filter/search controls, and ignored `.agents/**` and `supabase/**` in ESLint.
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), and `pnpm build` (70 routes + PDF packaging) passed.
+
+### 2026-12-05 — Project `AGENTS.md` and `dev` change tracker
+- **Summary**: Expanded `AGENTS.md` with project architecture, Next.js 16.5 / Better Auth / Prisma invariants, commands, security guardrails, and pre-commit checklist while preserving Next.js managed blocks; added `docs/dev-changelog.md` as the living change log for `dev`.
+- **Changes**:
+  - `AGENTS.md`: Added verified repository layout, command reference, `cacheComponents: true` (`await connection()` + `<Suspense>`), `proxy.ts`, Root MFA / `sensitiveSession` rules, UI/hydration/bilingual conventions, and secret/DB safety rules above the preserved Next.js managed blocks (`rules: true`, `upgrade: true`).
+  - `docs/dev-changelog.md`: Created living `dev` changelog capturing recent commits (`a66693f` through `3a97c1b`), environment caveats, and non-blocking open notes.
+- **Verification**: Verified Next.js `generate-agent-files.js` checks (`hasCurrentAgentRules: true`, `hasCurrentAgentUpgrade: true`).
+
+### 2026-12-05 — `3a97c1b` — Auth hydration, onboarding UI, and MFA form edge-case fixes
+- **Summary**: Fixed pre-commit review and browser-audit findings across layout hydration, onboarding UX/validation, and MFA security workflows.
+- **Changes**:
+  - `app/[lang]/layout.tsx`: Added `suppressHydrationWarning` to `<body>` (matching `<html>`) to prevent React hydration errors when browser extensions inject body attributes on form routes.
+  - `components/auth/onboarding-panel.tsx`: Applied `.security-panel`, `.security-card`, `.security-actions`, `.security-links`, `.notice`, and `<span>` field labels for consistent styling (`56px` `h1`, framed card, clean button/link spacing); added `name` attributes (`token`, `name`, `password`, `confirmPassword`); added client-side `name.trim().length < 2` check with localized alerts.
+  - `components/auth/security-panel.tsx`: Routed Enter-submit on `setupSection` to `reauth()` when `enrolled` is `true` and guarded `enroll()` so already-enrolled accounts cannot hit `/api/auth/two-factor/enable`; hid `"Use a recovery code"` during initial enrollment (`signedIn && !enrolled`) and `rotating` because Better Auth's `verify-backup-code` does not mark `twoFactor.verified` or `user.twoFactorEnabled`; updated verification card `<h2>` to `"Verify recovery code"` in recovery mode; added `name` attributes (`password`, `savedRecoveryCodes`, `code`); mapped `/api/security/rotate-mfa` and `/api/security/reauth` error codes (`VERIFIED_MFA_SESSION_REQUIRED`, `EXISTING_FACTOR_REQUIRED`, `ROTATION_EXPIRED`, `ROTATION_SESSION_CHANGED`, `TRY_AGAIN_LATER`, `AUTHENTICATION_REQUIRED`, `AUTHENTICATION_NOT_CONFIGURED`, `AUTHENTICATOR_REQUIRED`).
+- **Verification**: `eslint .`, `tsc --noEmit`, `scripts/db-restore-test.test.mjs` (7/7), `pnpm build` (70 routes + PDF asset trace verification), and live browser re-check on `/en/onboarding`, `/bn/onboarding`, and `/en/security` passed with zero console/hydration/form-attribute issues.
+
+### 2026-12-05 — `1c554af` — Ignore local Supabase CLI and agent skill artifacts
+- **Summary**: Prevented local tooling metadata from entering Git or Docker build contexts.
+- **Changes**:
+  - `.gitignore`: Added `skills-lock.json` alongside `supabase/` and `.agents/`.
+  - `.dockerignore`: Added `.git.zip`, `supabase/`, `.agents/`, and `skills-lock.json` so `COPY . .` in `Dockerfile` excludes local Supabase CLI state (`supabase/.temp/*`), archives, and skill files.
+
+### 2026-12-05 — `774205b` — MFA setup UX, QR rendering, error reporting, and audit status
+- **Summary**: Overhauled Root/staff MFA enrollment, rotation, and verification UX plus auth failure auditing.
+- **Changes**:
+  - `package.json` / `pnpm-lock.yaml`: Added `qrcode` (`^1.5.4`) and `@types/qrcode` (`^1.5.6`).
+  - `components/auth/security-panel.tsx`: Added inline SVG QR code rendering (`TotpQrSvg`), copy-to-clipboard for secret/recovery codes, password visibility toggle, enrollment vs enrolled reordering (`showSetupFirst`), rotation confirmation state, and Better Auth error code mapping.
+  - `app/business.css`: Added `.security-*` panel, card, QR, secret, recovery-code grid, and alert styles.
+  - `lib/server/auth.ts`: Updated `after` middleware hook to detect `Error` returns and `body.code` when recording `metadata.failed` in `AuditLog`.
+
+### 2026-12-05 — `ff70a49` — Unlock onboarding flow, dynamic login check, MFA guidance, and product schema
+- **Summary**: Enabled dynamic runtime checks and manual token entry for onboarding and expanded product validation.
+- **Changes**:
+  - `app/[lang]/login/page.tsx`: Wrapped `ResolvedLogin` with `await connection()` and `<Suspense>` so `businessEnabled()` and `BETTER_AUTH_*` env checks run dynamically per request under `cacheComponents: true`.
+  - `app/[lang]/security/page.tsx` & `components/auth/security-panel.tsx`: Passed `enrolled` state from `session.user.twoFactorEnabled`.
+  - `components/auth/onboarding-panel.tsx`: Added manual invitation link/token input (`extractToken`), `sessionStorage` handoff, and bilingual guidance.
+  - `lib/business/validation.ts`: Added optional `brand`, `cameraType`, `manufacturerUrl` (`https://`), and `"hikvision"` collection on `productPublicSchema`.
+
+### 2026-12-05 — `279081f` — Cleanup of historical review artifacts
+- **Summary**: Removed historical screenshots/JSON/PDF review dumps (`docs/branding-review-2026-11-08`, `docs/phase-a-review`, `docs/phase-a1-review`, `docs/release-review-2026-11-08`, `docs/ui-review-2026-11-08`, `.onboarding/`, `.media/`).
+- **Note**: `docs/phase-b-review/` remains tracked intentionally (referenced by `docs/phase-b-status.md`).
+
+### 2026-12-05 — `584c199` & `6631ae7` — Next.js 16.5.0 upgrade, theme persistence, and `ProductConcept` extensions
+- **Summary**: Integrated Next.js `16.5.0` (`experimental.agentUpgrade: "security"`), preserved `data-theme` across `[lang]` navigations in `components/site/floating-tools.tsx` via `useLayoutEffect`, extended `ProductConcept` in `lib/public-content.ts`, and ignored `.git.zip`.
+
+### 2026-12-05 — `a66693f` — Staging integration merge
+- **Summary**: Merged `staging/vercel-preview` (`abea501`) admin, CMS, Prisma, Better Auth, S3/PDF archival, and workflow capabilities into `dev`.
+
+---
+
+## Known Open Notes (Non-Blocking)
+
+- Public homepage `.service-preview` cream band contrast in dark mode and mixed English editorial section headings on `/bn` match `main` (`eb705bf`) and were intentionally left untouched.

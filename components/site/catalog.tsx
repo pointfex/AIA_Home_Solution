@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { dictionaries, type Locale } from "@/lib/i18n";
 import { type ProductConcept, type categories as CategoryList } from "@/lib/public-content";
@@ -21,7 +22,35 @@ export function Catalog({
 }) {
   const d = dictionaries[locale];
   const params = useSearchParams();
-  const query = params.get("q") || "";
+  const paramQuery = params.get("q") || "";
+  const paramProduct = params.get("product") || "";
+  const [localQuery, setLocalQuery] = useState(paramQuery);
+  const [quickViewSlug, setQuickViewSlug] = useState(paramProduct);
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const next = new URLSearchParams(window.location.search);
+      setLocalQuery(next.get("q") || "");
+      setQuickViewSlug(next.get("product") || "");
+    };
+    window.addEventListener("popstate", syncFromUrl);
+    const frame = requestAnimationFrame(() => {
+      const next = new URLSearchParams(window.location.search);
+      const urlQuery = next.get("q") || "";
+      const urlProduct = next.get("product") || "";
+      if (paramQuery === urlQuery) {
+        setLocalQuery((prev) => (prev === urlQuery ? prev : urlQuery));
+      }
+      if (paramProduct === urlProduct) {
+        setQuickViewSlug((prev) => (prev === urlProduct ? prev : urlProduct));
+      }
+    });
+    return () => {
+      window.removeEventListener("popstate", syncFromUrl);
+      cancelAnimationFrame(frame);
+    };
+  }, [paramQuery, paramProduct]);
+
   const requested = params.get("category") || "";
   const groupedCategories = [
     ...categories.filter((item) => !["audio", "digital"].includes(item.id)),
@@ -46,7 +75,7 @@ export function Catalog({
     ? params.get("type")!
     : "";
   const isCctv = category === "security";
-  const normalized = query.trim().toLocaleLowerCase(locale);
+  const normalized = localQuery.trim().toLocaleLowerCase(locale);
   const c = requestCopy(locale);
   const visible = products.filter(
     (p) =>
@@ -60,19 +89,24 @@ export function Catalog({
   );
 
   function update(key: string, value: string) {
-    const next = new URLSearchParams(params.toString());
+    const next = new URLSearchParams(
+      typeof window !== "undefined" ? window.location.search : params.toString(),
+    );
     if (value) next.set(key, value);
     else next.delete(key);
     if (key === "category" && value !== "security") {
       next.delete("brand");
       next.delete("type");
     }
+    if (key === "product") {
+      setQuickViewSlug(value);
+    }
     window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}`);
   }
 
   return (
     <div className="catalog-layout">
-      <ProductQuickView product={products.find((item) => item.slug === params.get("product"))} locale={locale} onClose={() => update("product", "")} />
+      <ProductQuickView product={products.find((item) => item.slug === quickViewSlug)} locale={locale} onClose={() => update("product", "")} />
       <aside>
         <CategoryFilter
           locale={locale}
@@ -90,12 +124,24 @@ export function Catalog({
         </div>}
         <label className="search-field">
           <span>{d.search}</span>
-          <input type="search" value={query} onChange={(event) => update("q", event.target.value)} placeholder={d.searchPlaceholder} />
+          <input
+            name="q"
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            value={localQuery}
+            onChange={(event) => {
+              const value = event.target.value;
+              setLocalQuery(value);
+              update("q", value);
+            }}
+            placeholder={d.searchPlaceholder}
+          />
         </label>
         <p className="results-count" role="status">{d.results}: {new Intl.NumberFormat(locale).format(visible.length)}</p>
         <label className="collection-filter">
           {c.collections}
-          <select value={collection} onChange={(event) => update("collection", event.target.value)}>
+          <select name="collection" value={collection} onChange={(event) => update("collection", event.target.value)}>
             <option value="">{c.allCollections}</option>
             <option value="featured">{c.featured}</option>
             <option value="new-arrivals">{c.newArrivals}</option>
@@ -105,14 +151,14 @@ export function Catalog({
         {isCctv && <div className="catalog-camera-filters">
           <label className="collection-filter">
             {locale === "bn" ? "ব্র্যান্ড" : "Brand"}
-            <select value={brand} onChange={(event) => update("brand", event.target.value)}>
+            <select name="brand" value={brand} onChange={(event) => update("brand", event.target.value)}>
               <option value="">{locale === "bn" ? "সব ব্র্যান্ড" : "All brands"}</option>
               {cameraBrands.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
           <label className="collection-filter">
             {locale === "bn" ? "ধরন" : "Type"}
-            <select value={cameraType} onChange={(event) => update("type", event.target.value)}>
+            <select name="type" value={cameraType} onChange={(event) => update("type", event.target.value)}>
               <option value="">{locale === "bn" ? "সব ধরন" : "All types"}</option>
               {cameraTypes.map((item) => <option key={item} value={item.toLowerCase()}>{item}</option>)}
             </select>
@@ -123,7 +169,17 @@ export function Catalog({
         </div>
         {!visible.length && <div className="empty-state">
           <p>{d.noResults}</p>
-          <button type="button" className="button button-outline" onClick={() => window.history.replaceState(null, "", window.location.pathname)}>{d.clear}</button>
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={() => {
+              setLocalQuery("");
+              setQuickViewSlug("");
+              window.history.replaceState(null, "", window.location.pathname);
+            }}
+          >
+            {d.clear}
+          </button>
         </div>}
       </div>
     </div>

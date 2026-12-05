@@ -95,6 +95,7 @@ backups/
 *.tar.gz
 *.tgz
 !/prisma/migrations/**/migration.sql
+!/prisma/proposals/*.sql
 
 # vercel
 .vercel
@@ -103,5 +104,15 @@ backups/
 *.tsbuildinfo
 next-env.d.ts
 
-# local repo archives
+# Private one-use account links and development media
+.onboarding/
+.media/
+
+# Local repo archives
 .git.zip
+
+# Local Supabase CLI workspace and agent skill files
+supabase/
+.agents/
+skills-lock.json
+

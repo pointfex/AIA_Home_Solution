@@ -1,16 +1,15 @@
+"use client";
+import {usePublished,useSiteCopy} from "./published-provider";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { dictionaries, href, text, type Locale } from "@/lib/i18n";
-import {
-  solutionPreviews,
-  publicServices,
-} from "@/lib/public-content";
+import { href, text, type Locale } from "@/lib/i18n";
+
 import { requestCopy } from "@/lib/request-copy";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Hero } from "./hero";
 import { ServiceActions } from "./service-actions";
-import { verifiedMetrics } from "@/lib/trust-content";
+
 
 const highlights: {
   title: ReturnType<typeof text>;
@@ -52,7 +51,7 @@ const highlights: {
 ];
 export function ClosingCTA({ locale }: { locale: Locale }) {
   const c = requestCopy(locale),
-    d = dictionaries[locale];
+    d = useSiteCopy(locale);
   return (
     <section className="quotation-strip closing-cta">
       <div className="shell">
@@ -63,14 +62,14 @@ export function ClosingCTA({ locale }: { locale: Locale }) {
           <h2>{d.footerContact}</h2>
           <p>
             {locale === "bn"
-              ? "একটি ভাবনা, একটি ঘর, অথবা পুরো প্রকল্প। আলোচনা দিয়ে শুরু করুন।"
+              ? "একটি ভাবনা, একটি ঘর, অথবা পুরো প্রকল্প—আলোচনা দিয়ে শুরু করুন।"
               : "One idea, one room, or an entire project. Start with a conversation."}
           </p>
         </div>
         <div className="closing-actions">
           <Link
             className="button button-gold"
-            href={href(locale, "contact")}
+            href={`${href(locale, "request")}?entry=direct&type=consultation`}
           >
             {c.consultation}
           </Link>
@@ -95,7 +94,8 @@ export function HomeContent({
   locale: Locale;
   children: ReactNode;
 }) {
-  const d = dictionaries[locale],
+  const {solutionPreviews,services:publicServices,reviews,trustBadges,connected}=usePublished();
+  const d = useSiteCopy(locale),
     c = requestCopy(locale);
   const journey: {
     icon: IconName;
@@ -120,18 +120,18 @@ export function HomeContent({
     },
     {
       icon: "pin",
-      title: text("Get in touch", "যোগাযোগ করুন"),
+      title: text("Choose a preference", "সময় বাছুন"),
       copy: text(
-        "Email, call, or message our team to discuss your requirements.",
-        "ইমেইল, ফোন বা হোয়াটসঅ্যাপে আপনার চাহিদা নিয়ে আলোচনা করুন।",
+        "Choose how to meet and your preferred date in Dhaka time.",
+        "সাক্ষাতের ধরন ও ঢাকার সময় অনুযায়ী পছন্দের তারিখ বাছুন।",
       ),
     },
     {
       icon: "check",
       title: text("Review & contact AIA", "পর্যালোচনা ও যোগাযোগ"),
       copy: text(
-        "Share your shortlist directly. Our team will discuss scope and confirm the next steps with you.",
-        "আপনার পছন্দের তালিকা সরাসরি পাঠান। আমাদের দল কাজের পরিধি ও পরবর্তী পদক্ষেপ নিয়ে আলোচনা করবে।",
+        connected?"Submit your request and keep its reference. AIA will review your requirements and contact you to confirm the next step.":"Save your request document and contact AIA for review and confirmation. Online submission is coming later.",
+        "অনুরোধের নথি সংরক্ষণ করে পর্যালোচনা ও নিশ্চিত করার জন্য AIA-এর সঙ্গে যোগাযোগ করুন। অনলাইনে জমা দেওয়া পরে চালু হবে।",
       ),
     },
   ];
@@ -139,19 +139,7 @@ export function HomeContent({
     <>
       <Hero
         locale={locale}
-        verifiedBadges={verifiedMetrics
-          .filter(
-            (item) =>
-              item.status === "published" &&
-              item.approved &&
-              item.sourceUrl &&
-              item.verifiedAt,
-          )
-          .map((item) => ({
-            id: item.id,
-            label: item.label[locale],
-            value: item.value,
-          }))}
+        verifiedBadges={trustBadges.map(m=>({id:m.id,label:m.label[locale],value:m.value}))}
       />
       <section className="section-space home-overview" id="solutions">
         <div className="shell">
@@ -194,7 +182,7 @@ export function HomeContent({
           </div>
           <div className="home-service-grid">
             {publicServices
-              .filter((s) => s.status === "published" && ["lighting-design", "smart-systems", "cctv-installation"].includes(s.slug))
+              .filter((s) => s.status === "published")
               .slice(0, 3)
               .map((service) => (
                 <article key={service.slug}>
@@ -259,6 +247,7 @@ export function HomeContent({
           </ol>
         </div>
       </section>
+      {reviews.length>0&&<section className="section-space"><div className="shell"><h2>{locale==='bn'?'\u0997\u09cd\u09b0\u09be\u09b9\u0995\u09c7\u09b0 \u09ae\u09a4\u09be\u09ae\u09a4':'Customer reviews'}</h2><div className="feature-grid">{reviews.map(r=><article key={r.id}><h3>{r.name}</h3><blockquote>{r.quote[locale]||r.quote.en}</blockquote><p aria-label={r.rating+' / 5'}>{r.rating} / 5</p></article>)}</div></div></section>}
       {children}
       <ClosingCTA locale={locale} />
     </>

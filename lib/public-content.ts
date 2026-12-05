@@ -1,8 +1,6 @@
 import { text, type Localized } from "./i18n";
-import { brandingDefaults, type BrandingSettings } from "./branding";
-import { hikvisionCameras } from "./hikvision-cameras";
-import { dahuaCameras } from "./dahua-cameras";
-import { cctvServices } from "./cctv-services";
+import { type BrandingSettings } from "./branding";
+import { companySettings } from "./business/company-settings";
 
 export type PublishStatus = "draft" | "published";
 export type Media = {
@@ -19,9 +17,6 @@ export type SolutionCategory = {
   children?: SolutionCategory[];
 };
 export type ProductConcept = {
-  brand?: "Hikvision" | "Dahua";
-  cameraType?: "Bullet" | "Dome" | "Turret" | "PTZ";
-  manufacturerUrl?: string;
   slug: string;
   category: CategoryId;
   name: Localized;
@@ -40,6 +35,9 @@ export type ProductConcept = {
   specifications: { label: Localized; value: Localized }[];
   status: PublishStatus;
   contentKind: "concept" | "verified-product";
+  brand?: string;
+  cameraType?: string;
+  manufacturerUrl?: string;
   collections?: ("featured" | "new-arrivals" | "new-designs" | "hikvision")[];
 };
 export type Service = {
@@ -95,35 +93,8 @@ export type SiteSettings = {
   }[];
   logos: BrandingSettings;
 };
-export const company: SiteSettings = {
-  name: "AIA Home Solutions BD",
-  country: text("Bangladesh", "বাংলাদেশ"),
-  contact: {
-    phone: "+8801601891663",
-    email: "info@aiagroupbd.com",
-    whatsapp: "+8801601891663",
-    whatsappMessage: text(
-      "Hello AIA Home Solutions BD, I would like to discuss a home or commercial project.",
-      "AIA Home Solutions BD, আমার বাসা বা বাণিজ্যিক প্রকল্প নিয়ে আলোচনা করতে চাই।",
-    ),
-    address: text(
-      "2nd Floor, House 27, Road 10, Nikunja-2, Khilkhet, Dhaka-1229, Bangladesh",
-      "২য় তলা, বাড়ি ২৭, রোড ১০, নিকুঞ্জ-২, খিলক্ষেত, ঢাকা-১২২৯, বাংলাদেশ",
-    ),
-  },
-  socialLinks: { facebookUrl: null, instagramUrl: null, youtubeUrl: null, linkedinUrl: null },
-  social: [],
-  logos: brandingDefaults,
-};
-export const navigation = [
-  "home",
-  "products",
-  "services",
-  "projects",
-  "about",
-  "careers",
-  "contact",
-] as const;
+export const company: SiteSettings = companySettings;
+export {navigationKeys as navigation} from './navigation';
 export const media = {
   hero: {
     src: "/images/lighting-hero.webp",
@@ -194,24 +165,11 @@ export const categories: SolutionCategory[] = [
   },
   {
     id: "security",
-    name: text("CCTV Cameras", "সিসিটিভি ক্যামেরা"),
+    name: text("CCTV & security", "CCTV ও নিরাপত্তা"),
     description: text(
       "A considered view of surveillance and coverage.",
       "নজরদারি ও কভারেজের সুচিন্তিত পরিকল্পনা।",
     ),
-    children: [
-      {
-        id: "cctv-accessories",
-        name: text("CCTV accessories", "সিসিটিভি আনুষঙ্গিক"),
-        description: text("Recorders, storage, power, cables and connectors.", "ডিভিআর/এনভিআর, স্টোরেজ, পাওয়ার, কেবল ও কানেক্টর।"),
-        children: [
-          { id: "dvr-nvr", name: text("DVR & NVR", "ডিভিআর ও এনভিআর"), description: text("Recording and network video recorders.", "রেকর্ডিং ও নেটওয়ার্ক ভিডিও রেকর্ডার।") },
-          { id: "cctv-storage", name: text("Storage", "স্টোরেজ"), description: text("Surveillance hard drives and storage.", "সার্ভেইলেন্স হার্ড ড্রাইভ ও স্টোরেজ।") },
-          { id: "cctv-power", name: text("Power supplies", "পাওয়ার সাপ্লাই"), description: text("Power adapters and distribution.", "পাওয়ার অ্যাডাপ্টার ও ডিস্ট্রিবিউশন।") },
-          { id: "cctv-cables", name: text("Cables & connectors", "কেবল ও কানেক্টর"), description: text("CCTV, network and termination accessories.", "সিসিটিভি, নেটওয়ার্ক ও টার্মিনেশন আনুষঙ্গিক।") },
-        ],
-      },
-    ],
   },
   {
     id: "audio",
@@ -245,7 +203,7 @@ export const solutionPreviews = [
   { id: "automation", icon: "layers", name: text("Smart Home Automation", "স্মার্ট হোম অটোমেশন"), description: text("Connected comfort, shaped around everyday routines.", "দৈনন্দিন অভ্যাসের সঙ্গে মানানসই সংযুক্ত নিয়ন্ত্রণ।") },
   { id: "access", icon: "lock", name: text("Smart Door Locks", "স্মার্ট দরজার লক"), description: text("Thoughtful access for homes and workplaces.", "বাসা ও কর্মস্থলের জন্য সুচিন্তিত প্রবেশব্যবস্থা।") },
   { id: "switches", icon: "controls", name: text("Switches & Sockets", "সুইচ ও সকেট"), description: text("Refined controls and practical power points.", "পরিশীলিত নিয়ন্ত্রণ ও সুবিধাজনক বিদ্যুৎ সংযোগ।") },
-  { id: "security", icon: "camera", name: text("CCTV Cameras", "সিসিটিভি ক্যামেরা"), description: text("Plan visibility, coverage, and peace of mind.", "নজরদারি, কভারেজ ও নিরাপত্তার পরিকল্পনা।") },
+  { id: "security", icon: "camera", name: text("CCTV & Security", "CCTV ও নিরাপত্তা"), description: text("Plan visibility, coverage, and peace of mind.", "নজরদারি, কভারেজ ও নিরাপত্তার পরিকল্পনা।") },
   { id: "audio-digital", icon: "audio", name: text("Audio & Digital Solutions", "অডিও ও ডিজিটাল সমাধান"), description: text("Sound, connectivity, and digital essentials.", "অডিও, সংযোগ ও প্রয়োজনীয় ডিজিটাল ব্যবস্থা।") },
 ] as const;
 
@@ -288,7 +246,7 @@ export const productConcepts: ProductConcept[] = [
       "আলো, নিয়ন্ত্রণ ও দৈনন্দিন কাজ একসঙ্গে পরিচালনার পরিকল্পনা। সামঞ্জস্য যাচাই প্রয়োজন।",
     ),
     illustration: "switch",
-    images: [{ src: "/images/products/connected-home-concept.svg", alt: text("Illustrative connected home control concept", "সংযুক্ত হোম নিয়ন্ত্রণের ধারণাভিত্তিক চিত্র"), kind: "concept" }],
+    images: [],
     specifications: [],
     status: "published",
     contentKind: "concept",
@@ -348,7 +306,7 @@ export const productConcepts: ProductConcept[] = [
     illustration: "camera",
     images: [],
     specifications: [],
-    status: "draft",
+    status: "published",
     contentKind: "concept",
   },
   {
@@ -396,8 +354,6 @@ export const productConcepts: ProductConcept[] = [
     status: "published",
     contentKind: "concept",
   },
-  ...hikvisionCameras,
-  ...dahuaCameras,
 ];
 
 export const publicServices: Service[] = [
@@ -416,7 +372,7 @@ export const publicServices: Service[] = [
       ),
     ],
     areas: ["lighting", "outdoor"],
-    image: { src: "/images/services/lighting-design.svg", alt: text("Lighting planning concept illustration", "আলোকসজ্জা পরিকল্পনার ধারণাভিত্তিক চিত্র"), kind: "concept" },
+    image: media.home,
     status: "published",
   },
   {
@@ -435,11 +391,9 @@ export const publicServices: Service[] = [
         "Compatibility and installation review",
         "সামঞ্জস্য ও স্থাপনের বিষয় পর্যালোচনা",
       ),
-      text("Smart switch, lock, sensor and video door phone compatibility", "স্মার্ট সুইচ, লক, সেন্সর ও ভিডিও ডোর ফোনের সামঞ্জস্য"),
-      text("Smart lighting and home automation configuration planning", "স্মার্ট আলো ও হোম অটোমেশন কনফিগারেশনের পরিকল্পনা"),
     ],
     areas: ["automation", "access", "switches", "sensors"],
-    image: { src: "/images/services/smart-systems.svg", alt: text("Smart control concept illustration", "স্মার্ট নিয়ন্ত্রণের ধারণাভিত্তিক চিত্র"), kind: "concept" },
+    image: media.home,
     status: "published",
   },
   {
@@ -463,7 +417,7 @@ export const publicServices: Service[] = [
       ),
     ],
     areas: ["security", "access"],
-    image: { src: "/images/services/security-planning.svg", alt: text("Camera coverage planning concept illustration", "ক্যামেরার কভারেজ পরিকল্পনার ধারণাভিত্তিক চিত্র"), kind: "concept" },
+    image: media.commercial,
     status: "published",
   },
   {
@@ -479,10 +433,9 @@ export const publicServices: Service[] = [
     scope: [
       text("Room and device layout", "ঘর ও যন্ত্রপাতির বিন্যাস"),
       text("Connectivity and system coordination", "সংযোগ ও ব্যবস্থার সমন্বয়"),
-      text("Home networking and Wi-Fi coverage planning", "বাসার নেটওয়ার্ক ও ওয়াই-ফাই কভারেজের পরিকল্পনা"),
     ],
     areas: ["audio", "digital"],
-    image: { src: "/images/services/connected-spaces.svg", alt: text("Network connectivity concept illustration", "নেটওয়ার্ক সংযোগের ধারণাভিত্তিক চিত্র"), kind: "concept" },
+    image: media.commercial,
     status: "published",
   },
   {
@@ -506,10 +459,9 @@ export const publicServices: Service[] = [
       ),
     ],
     areas: ["outdoor", "digital", "lighting"],
-    image: { src: "/images/services/project-support.svg", alt: text("Project coordination concept illustration", "প্রকল্প সমন্বয়ের ধারণাভিত্তিক চিত্র"), kind: "concept" },
+    image: media.hero,
     status: "published",
   },
-  ...cctvServices,
 ];
 export const portfolio: PortfolioProject[] = [
   {

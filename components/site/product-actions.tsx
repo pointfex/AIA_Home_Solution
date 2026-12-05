@@ -3,13 +3,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
-import { productConcepts } from "@/lib/public-content";
+import { usePublished } from "./published-provider";
 import { inquiryEmail, inquiryWhatsApp, contactText } from "@/lib/public-contact";
 import { addToCart, useCart } from "@/lib/cart";
 
 export function CartLink({ locale }: { locale: Locale }) {
-  const { count } = useCart(),
+  const { products } = usePublished();
+  const { items } = useCart(),
     c = requestCopy(locale);
+  const count = items
+    .filter((line) => products.some((p) => p.slug === line.id))
+    .reduce((total, line) => total + line.quantity, 0);
   return (
     <Link
       className="cart-link"
@@ -33,6 +37,7 @@ export function ProductActions({
   detail?: boolean;
 }) {
   const c = requestCopy(locale);
+  const { products: productConcepts } = usePublished();
   const product = productConcepts.find(p => p.slug === id);
   const message = locale === "bn" ? `AIA Home Solutions BD, ${product?.name[locale] || id} সম্পর্কে জানতে চাই।` : `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1),
@@ -44,8 +49,10 @@ export function ProductActions({
         <label>
           {c.quantity}
           <input
+            name={`quantity-${id}`}
             aria-label={c.quantity}
             type="number"
+            inputMode="numeric"
             min="1"
             max="99"
             value={quantity}

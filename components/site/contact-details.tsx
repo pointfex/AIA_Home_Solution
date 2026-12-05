@@ -1,14 +1,16 @@
-﻿import { company } from "@/lib/public-content";
+"use client";
+import {usePublished} from "./published-provider";
+﻿
 import { type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { whatsappUrl } from "@/lib/whatsapp";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { mapsUrl } from "@/lib/public-contact";
 export function ContactDetails({ locale }: { locale: Locale }) {
+  const {company}=usePublished();
   return <address className="business-contact">
     {company.contact.phone && <a href={`tel:${company.contact.phone}`}>{company.contact.phone}</a>}
     {company.contact.email && <a href={`mailto:${company.contact.email}`}>{company.contact.email}</a>}
-    {company.contact.address && <a href={mapsUrl} target="_blank" rel="noopener noreferrer">{company.contact.address[locale]}</a>}
+    {company.contact.address && <p>{company.contact.address[locale]}</p>}
   </address>;
 }
 function safeSocialUrl(value: string | null, network: string) {
@@ -25,6 +27,7 @@ function safeSocialUrl(value: string | null, network: string) {
   } catch { return null; }
 }
 export function SocialLinks({ locale }: { locale: Locale }) {
+  const {company}=usePublished();
   const settings = company.socialLinks;
   const profiles: { label: string; icon: IconName; url: string | null }[] = [
     { label: "Facebook", icon: "facebook" as const, url: settings.facebookUrl },

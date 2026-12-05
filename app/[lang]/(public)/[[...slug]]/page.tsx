@@ -2,12 +2,13 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { dictionaries, href, isLocale } from "@/lib/i18n";
 import {
-  company,
   navigation,
-  productConcepts,
   publicServices,
   portfolio,
 } from "@/lib/public-content";
+import { ReviewPreview } from "@/components/site/review-preview";
+import { TrustPreview } from "@/components/site/trust-preview";
+import { publishedSite } from "@/lib/server/published";
 import { PublicPage } from "@/components/site/public-page";
 import { requestCopy } from "@/lib/request-copy";
 
@@ -32,7 +33,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug = [] } = await params;
   if (!isLocale(lang)) return {};
-  const d = dictionaries[lang];
+  const {products:productConcepts,services:publicServices,company,portfolio,pages}=await publishedSite();
+  const d = {...dictionaries[lang],...pages[slug[0]||"home"]?.[lang]?.body.copy} as typeof dictionaries.en;
   const path = slug.join("/");
   const key = slug[0] as (typeof navigation)[number];
   const entries =
@@ -49,7 +51,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           (item) => item.slug === slug[1] && item.status === "published",
         )
       : undefined;
-  const title =
+  const customSeo=pages[slug[0]||"home"]?.[lang]?.seo;
+  const title = customSeo?.title||(
     path === "privacy"
       ? requestCopy(lang).privacy
       : path === "cart"
@@ -62,10 +65,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
               ? item.name[lang]
               : key && navigation.includes(key)
                 ? d[key]
-                : company.name;
+                : company.name);
   return {
-    title: !path ? { absolute: company.name } : title,
-    description: item ? item.description[lang] : d.heroDescription,
+    title: !path ? { absolute: customSeo?.title||`${company.name} — ${d.intro}` } : title,
+    description: customSeo?.description||(item ? item.description[lang] : d.heroDescription),
     alternates: {
       canonical: href(lang, path),
       languages: { en: href("en", path), bn: href("bn", path) },
@@ -84,12 +87,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function ResolvedPage({ params }: Props) {
   const { lang, slug = [] } = await params;
   if (!isLocale(lang)) notFound();
+  const {products:productConcepts,services,portfolio,jobs}=await publishedSite();
   if (slug.length === 2 && slug[0] === "products" && productConcepts.some((p) => p.slug === slug[1] && p.status === "published")) {
     redirect(href(lang, "products") + "?product=" + encodeURIComponent(slug[1]));
   }
-  if (slug.length > 1 && slug[0] === "projects") redirect(href(lang, "projects"));
-  if (!routes.includes(slug.join("/"))) notFound();
-  return <PublicPage locale={lang} segments={slug} />;
+  const dynamicItem=slug.length===2&&((slug[0]==='services'&&services.some(s=>s.slug===slug[1]))||(slug[0]==='projects'&&portfolio.some(p=>p.slug===slug[1]))||(slug[0]==='careers'&&jobs.some(j=>j.slug===slug[1])));
+  if (!routes.includes(slug.join('/'))&&!dynamicItem) notFound();
+  return <PublicPage locale={lang} segments={slug} extras={<><ReviewPreview locale={lang}/><TrustPreview locale={lang}/></>} />;
 }
 
 export default function Page({ params }: Props) {
