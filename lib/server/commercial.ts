@@ -11,7 +11,7 @@ import {prisma} from '@/lib/prisma';
 import {renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
 import type {SalesDraft} from '@/lib/business/sales';
 import {serializable,HttpError,audit} from "./security";
-import type {AccessProfile} from "@/lib/business/access";
+import {hasAccess,type AccessProfile} from "@/lib/business/access";
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const date=(value:string)=>{const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)throw new HttpError(422,'INVALID_DOCUMENT_DATE');return d;};
 async function companySnapshot(tx:Prisma.TransactionClient){const row=await tx.companySettings.findUnique({where:{id:'company'}});if(!row)return currentCompanySnapshot('en');const contact=row.contact as {address:{en:string};email:string;phone:string},logos=row.logoVariants as {document?:string};return {...currentCompanySnapshot('en'),name:row.name,address:contact.address.en,email:contact.email,phone:contact.phone,logo:logos.document||currentCompanySnapshot('en').logo,documentFooter:(row.documentFooter as {en?:string})?.en||''};}
@@ -138,6 +138,7 @@ export async function commitSale(actor:AccessProfile,raw:unknown) {
   });
 }
 export async function recordPayment(actor:AccessProfile,raw:unknown) {
+  if(!hasAccess(actor,'payments.create'))throw new HttpError(403,'PERMISSION_DENIED');
   const input=z.object({saleId:z.string(),methodId:z.string(),amount:moneyInput,externalRef:z.string().trim().min(1).max(200),receivedAt:z.iso.datetime(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
   if(amount(input.amount)<=BigInt(0))throw new HttpError(422,'POSITIVE_AMOUNT_REQUIRED');
   return serializable(async tx=>{

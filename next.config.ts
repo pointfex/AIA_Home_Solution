@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
         {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
         {key:'Permissions-Policy',value:'camera=(), microphone=(), geolocation=()'},
         {key:'Content-Security-Policy',value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"},
-        ...(process.env.VERCEL_ENV==='production'?[{key:'Strict-Transport-Security',value:'max-age=31536000'}]:[]),
+        ...(process.env.VERCEL_ENV==='production'||(process.env.NODE_ENV==='production'&&process.env.VERCEL_ENV!=='preview'&&process.env.BUILD_STANDALONE==='1')?[{key:'Strict-Transport-Security',value:'max-age=31536000'}]:[]),
       ]},
       ...preview,
       ...["/en/account", "/bn/account", "/api/portal", "/en/admin/:path*", "/bn/admin/:path*", "/en/security", "/bn/security", "/en/onboarding", "/bn/onboarding", "/api/auth/:path*", "/api/security/:path*", "/en/admin-preview/:path*", "/bn/admin-preview/:path*", "/api/admin/:path*"].map(source => ({

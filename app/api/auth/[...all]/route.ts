@@ -12,6 +12,7 @@ async function handle(request:Request) {
     if(request.method==='POST'){
       requireOrigin(request);const body=await jsonBody(request);
       if(path.startsWith('/two-factor/')&&(body.trustDevice||body.method==='otp'))return Response.json({error:'AUTHENTICATOR_REQUIRED'},{status:403});
+      if(path==='/change-password')body.revokeOtherSessions=true;
       const headers=new Headers(request.headers);headers.delete('content-length');request=new Request(request.url,{method:request.method,headers,body:JSON.stringify(body)});
     }
     const response=await getAuth().handler(request);response.headers.set("Cache-Control","private, no-store");

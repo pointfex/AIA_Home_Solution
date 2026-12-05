@@ -45,7 +45,9 @@ async function handle(request:Request,{params}:Context) {
     if(action&&!permittedActions[resource]?.includes(action))throw new HttpError(404,'UNKNOWN_ACTION');
     if(action&&(request.method==='GET')!==(action==='preview'))throw new HttpError(405,'ACTION_METHOD_REJECTED');
     let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="approve"||action==="commit"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
-    if(resource==="company"&&request.method!=="GET"&&!action)permission="update";
+    if((resource==="company"||resource==="document-settings")&&request.method!=="GET"&&!action)permission="update";
+    if(resource==="requests"&&request.method!=="GET")permission="update";
+    if(resource==="payments"&&request.method!=="GET"&&!action)permission="create";
     if(resource==="inventory"&&request.method!=="GET")permission="update";
     const actor=await authorize(`${resourceScope}.${permission}`,request.headers);
     // Prepared modules outside the verified release MVP stay closed server-side.
@@ -106,7 +108,7 @@ async function handle(request:Request,{params}:Context) {
         case "quotations":if(action==='mark-sent'){await authorize('quotations.issue',request.headers);result=await recordQuotationDispatch(actor,id,body);break;}if(action?.startsWith('portal-')){if(actor.root&&!await sensitiveSession(request.headers))throw new HttpError(403,'RECENT_PASSWORD_AND_MFA_REQUIRED');z.object({confirm:z.literal(true)}).strict().parse(body);result=await grantQuotation(actor,id,action==='portal-revoke');break;}if(!action&&body.requestId)await authorize('requests.view',request.headers);if(!action&&body.customerId)await authorize('customers.view',request.headers);result=id&&action?await quoteAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveQuotation(actor,body);break;
         case "documents":if(!action&&body.sourceQuotationVersionId)await authorize('quotations.view',request.headers);result=id&&action?await documentAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveCommercialDraft(actor,body);break;
         case "sales":if(action==='deliver'){await authorize('sales.view',request.headers);await authorize('inventory.update',request.headers);await authorize('documents.create',request.headers);if(body.saleId!==id)throw new HttpError(422,'SALE_ID_MISMATCH');result=await recordDelivery(actor,body);break;}if(action==='document'){await authorize('documents.create',request.headers);await authorize('payments.view',request.headers);result=await documentFromSale(actor,body);break;}await authorize('documents.view',request.headers);if(action!=='commit')throw new HttpError(501,'SALE_ACTION_NOT_CONNECTED');result=await commitSale(actor,body);break;
-        case "payments":if(action==='receipt'){await authorize('documents.create',request.headers);result=await receiptDraft(actor,body);}else result=await recordPayment(actor,body);break;
+        case "payments":if(action==='receipt'){await authorize('documents.create',request.headers);result=await receiptDraft(actor,body);}else{if(request.method!=='POST'||id)throw new HttpError(405,'METHOD_REJECTED');result=await recordPayment(actor,body);}break;
         case "payment-methods":result=await savePaymentMethod(actor,body);break;
         case "requests":result=await requestAction(actor,id,action,body);break;
         default:throw new HttpError(501,"WRITE_WORKFLOW_NOT_CONNECTED");

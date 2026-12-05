@@ -9,7 +9,7 @@ function need(actor:AccessProfile,scope:string){if(!hasAccess(actor,scope))throw
 export async function editorialAction(actor:AccessProfile,resource:string,raw:unknown){
  const input=z.object({action:z.enum(['save','verify','publish','unpublish']),id:z.string().optional(),revision:z.number().int().nonnegative(),slug:z.string().regex(/^[a-z0-9][a-z0-9-]{0,159}$/).optional(),review:reviewSchema.optional(),navigation:navigationSchema.optional(),consent:z.literal(true).optional(),genuine:z.literal(true).optional(),evidence:z.string().trim().min(5).max(1000).optional()}).strict().parse(raw);
  if(!['reviews','navigation'].includes(resource))throw new HttpError(404,'UNKNOWN_EDITOR');
- const kind=resource==='reviews'?'REVIEW':'PAGE',existing=input.id?await prisma.contentEntry.findUnique({where:{id:input.id}}):resource==='navigation'?await prisma.contentEntry.findUnique({where:{kind_slug:{kind:'PAGE',slug:'navigation'}}}):null;
+ const kind=resource==='reviews'?'REVIEW':'PAGE',existing=input.id?await prisma.contentEntry.findUnique({where:{id:input.id}}):resource==='navigation'?await prisma.contentEntry.findUnique({where:{kind_slug:{kind:'PAGE',slug:'navigation'}}}):input.slug?await prisma.contentEntry.findUnique({where:{kind_slug:{kind:'REVIEW',slug:input.slug}}}):null;
  if(input.id&&(!existing||existing.kind!==kind||(resource==='navigation'&&existing.slug!=='navigation')))throw new HttpError(404,'CONTENT_NOT_FOUND');
  if(input.action==='verify'){
   need(actor,'content.approve');if(resource!=='reviews'||!existing||!input.consent||!input.genuine||!input.evidence)throw new HttpError(422,'GENUINE_CONSENT_EVIDENCE_REQUIRED');

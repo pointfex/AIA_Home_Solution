@@ -10,7 +10,9 @@ export async function saveContent(actorId:string,raw:unknown) {
   for(const locale of ["en","bn"] as const)for(const key of Object.keys(input.body[locale].copy))if(!Object.hasOwn(dictionaries[locale],key) || Array.isArray(input.body[locale].copy[key])!==Array.isArray(dictionaries[locale][key as keyof typeof dictionaries.en]))throw new HttpError(422,"UNKNOWN_CONTENT_FIELD");
   return serializable(async tx=>{
     await assertPublicIdentitySafe(tx,input);
-    const old=input.id?await tx.contentEntry.findUnique({where:{id:input.id}}):await tx.contentEntry.findUnique({where:{kind_slug:{kind:input.kind,slug:input.slug}}});
+    const old=input.id?await tx.contentEntry.findUnique({where:{id:input.id}}):null;
+    if(input.id&&!old)throw new HttpError(404,"CONTENT_NOT_FOUND");
+    if(!input.id&&await tx.contentEntry.findUnique({where:{kind_slug:{kind:input.kind,slug:input.slug}},select:{id:true}}))throw new HttpError(409,"CONTENT_SLUG_EXISTS");
     if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
     if(old&&(old.slug!==input.slug||old.kind!==input.kind))throw new HttpError(422,"CONTENT_IDENTITY_IMMUTABLE");
     const row=old?await tx.contentEntry.update({where:{id:old.id},data:{draft:input as Prisma.InputJsonValue,revision:{increment:1},...(input.kind==="REVIEW"?{verifiedAt:null,consentAt:null,status:"DRAFT" as const}:{})}}):await tx.contentEntry.create({data:{kind:input.kind,slug:input.slug,draft:input as Prisma.InputJsonValue,revision:1}});

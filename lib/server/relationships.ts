@@ -28,6 +28,7 @@ export async function customerAction(actor:AccessProfile,id:string|undefined,act
  });
 }
 export async function requestAction(actor:AccessProfile,id:string|undefined,action:string|undefined,raw:unknown){
+ if(!hasAccess(actor,'requests.update'))throw new HttpError(403,'PERMISSION_DENIED');
  const input=z.object({id:z.string().optional(),expectedUpdatedAt:z.iso.datetime().optional(),status:z.enum(['PENDING_REVIEW','IN_REVIEW','AWAITING_CUSTOMER','SCHEDULED','COMPLETED','CANCELLED']).optional(),note:z.string().trim().min(1).max(4000).optional(),customerId:z.string().nullable().optional(),visit:z.object({id:z.string().optional(),kind:z.enum(['SITE_VISIT','OFFICE_VISIT']),status:z.enum(['PROPOSED','CONFIRMED','IN_PROGRESS','COMPLETED','CANCELLED']),scheduledAt:z.iso.datetime(),address:z.string().max(2000),latitude:z.number().min(-90).max(90).nullable().optional(),longitude:z.number().min(-180).max(180).nullable().optional(),locationConsent:z.boolean().optional()}).strict().refine(v=>(v.latitude===undefined&&v.longitude===undefined)||(v.latitude===null&&v.longitude===null)||(typeof v.latitude==='number'&&typeof v.longitude==='number'&&v.locationConsent===true),{message:'Both coordinates and location consent are required.'}).optional()}).strict().parse(raw);
  if(input.customerId&&!hasAccess(actor,'customers.view'))throw new HttpError(403,'CUSTOMER_ACCESS_REQUIRED');
  return serializable(async tx=>{

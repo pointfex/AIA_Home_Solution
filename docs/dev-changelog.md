@@ -28,6 +28,16 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-05 — Phase 6 security audit fixes & hardening
+- **Summary**: Completed full `security-audit` across 14 coverage units (`~/security-audit-skill/aia-home-solution-bd/run-1/`) and fixed all 5 confirmed findings plus safe code-level hardening.
+- **Changes**:
+  - `app/api/admin/[[...path]]/route.ts`, `lib/server/commercial.ts`, `lib/server/relationships.ts`: Bound `document-settings` to `company.update`, `requests` mutations to `requests.update`, and `payments` non-receipt writes to `POST` without `id` + `payments.create`, plus defense-in-depth `hasAccess` checks inside `recordPayment` and `requestAction`.
+  - `lib/server/cms.ts`, `lib/server/editorial.ts`: Removed the `kind_slug` update fallback in `saveContent` when `input.id` is omitted (`409 CONTENT_SLUG_EXISTS`), and resolved existing `REVIEW` entries by `kind_slug` in `editorialAction` before checking `content.update` vs `content.create`.
+  - `app/api/auth/[...all]/route.ts`: Enforced `revokeOtherSessions: true` on `POST /api/auth/change-password`.
+  - `lib/server/config.ts`: Enforced `PRODUCTION_SECURITY_NOT_VERIFIED` (HTTPS, `AIA_MFA_ENABLED`, `AIA_PRODUCTION_AUTH_VERIFIED`, `AIA_TRUSTED_IP_HEADER`) for all non-preview, non-local-loopback production runtimes (including Docker/standalone `NODE_ENV=production`).
+  - `lib/server/pdf-archive.ts`, `next.config.ts`, `.vercelignore`: Closed `context?.close()` before `browser?.close()` in `pdfBytes`, emitted `Strict-Transport-Security` for standalone Docker production builds (`BUILD_STANDALONE=1`), and allowed `scripts/package-pdf-assets.mjs` in `.vercelignore`.
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), `pnpm build` (70 routes + PDF packaging), and `config.ts` production-gate checks passed.
+
 ### 2026-12-05 — UI/UX, accessibility, localization, and modern web refinements (Phases 1–5)
 - **Summary**: Completed Phases 1–5 (`web-design-guidelines`, `ui-design`, `impeccable-design-polish`, `impeccable`, `modern-web-guidance`) across public storefront, auth/onboarding/security/account portals, and admin workspace.
 - **Changes**:
