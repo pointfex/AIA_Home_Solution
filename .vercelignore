@@ -87,3 +87,9 @@
 **/*.sql
 **/*.sql.*
 !prisma/migrations/**/migration.sql
+**/.onboarding/**
+**/.media/**
+**/supabase/**
+**/.agents/**
+**/skills-lock.json
+**/.git.zip

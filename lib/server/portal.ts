@@ -2,7 +2,7 @@ import 'server-only';
 import {prisma} from '@/lib/prisma';
 import type {AccessProfile} from '@/lib/business/access';
 import {issuedPreview} from './commercial';
-import {privateIdentityEmails} from './identity-privacy';
+import {privateIdentityEmails,containsPrivateIdentity} from './identity-privacy';
 import {audit,HttpError,serializable} from './security';
 export async function grantQuotation(actor:AccessProfile,versionId:string,revoke=false){
  return serializable(async tx=>{
@@ -20,5 +20,5 @@ export async function portalQuotations(actor:AccessProfile){
 }
 export async function portalPreview(actor:AccessProfile,versionId:string,locale:'en'|'bn'){
  const grant=await prisma.portalGrant.findFirst({where:{userId:actor.id,quotationVersionId:versionId,revokedAt:null,quotationVersion:{issuedAt:{not:null},status:{in:['ISSUED','SENT','VIEWED','ACCEPTED']}}}});if(!grant)throw new HttpError(404,'QUOTATION_NOT_AVAILABLE');
- const preview=await issuedPreview('quotations',versionId,locale);const identities=await privateIdentityEmails(prisma);if(identities.some(email=>preview.html.toLowerCase().includes(email.toLowerCase())))throw new HttpError(403,'PRIVATE_IDENTITY_DOCUMENT_RESTRICTED');return preview;
+ const preview=await issuedPreview('quotations',versionId,locale);const identities=await privateIdentityEmails(prisma);if(containsPrivateIdentity(preview.html,identities))throw new HttpError(403,'PRIVATE_IDENTITY_DOCUMENT_RESTRICTED');return preview;
 }

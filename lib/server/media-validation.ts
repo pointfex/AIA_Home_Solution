@@ -18,5 +18,5 @@ export async function publicMediaReferences(tx:Pick<Prisma.TransactionClient,'me
  collect(value);
  for(const asset of paths){if(!/^\/(images|branding)\/[a-zA-Z0-9/_.-]+\.(png|webp|jpe?g)$/.test(asset)||asset.includes('..'))throw new HttpError(422,'PUBLIC_IMAGE_PATH_REJECTED');try{if(!(await stat(path.join(process.cwd(),'public',asset))).isFile())throw Error();}catch{throw new HttpError(422,'PUBLIC_IMAGE_UNAVAILABLE');}}
  const ids=[...new Set((JSON.stringify(value).match(/\/api\/media\/[a-zA-Z0-9_-]+/g)||[]).map(url=>url.split('/').at(-1)!))];
- if(ids.length&&await tx.mediaAsset.count({where:{id:{in:ids},visibility:'PUBLIC',status:'READY',mimeType:{in:['image/webp','image/png','image/jpeg']}}})!==ids.length)throw new HttpError(422,'PUBLIC_MEDIA_REQUIRED');
+ if(ids.length&&await tx.mediaAsset.count({where:{id:{in:ids},visibility:'PUBLIC',status:'READY',archivedAt:null,mimeType:{in:['image/webp','image/png','image/jpeg']}}})!==ids.length)throw new HttpError(422,'PUBLIC_MEDIA_REQUIRED');
 }

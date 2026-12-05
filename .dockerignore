@@ -75,11 +75,17 @@ docs
 
 # Private one-use account links and development media
 .onboarding/
+**/.onboarding/**
 .media/
+**/.media/**
 
 # Local repo archives, Supabase CLI workspace, and agent skill files
 .git.zip
+**/.git.zip
 supabase/
+**/supabase/**
 .agents/
+**/.agents/**
 skills-lock.json
+**/skills-lock.json
 

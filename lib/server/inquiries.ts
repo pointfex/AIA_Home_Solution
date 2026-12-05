@@ -3,7 +3,7 @@ import {createHash,createHmac,randomUUID} from "node:crypto";
 import {effectiveScopes,hasAccess} from '@/lib/business/access';
 import {inquiryInput} from "@/lib/business/validation";
 import {validPreferredDate} from "@/lib/request-validation";
-import {serializable,HttpError,audit} from "./security";
+import {serializable,HttpError,audit,trustedClientIp,enforceRateLimit} from "./security";
 import {authConfiguration} from "./config";
 import {getAuth} from './auth';
 import {prisma} from '@/lib/prisma';
@@ -11,18 +11,17 @@ export async function submitInquiry(request:Request,raw:unknown) {
   const input=inquiryInput.parse(raw);
   if(input.preferredDate&&!validPreferredDate(input.preferredDate))throw new HttpError(422,"INVALID_PREFERRED_DATE");
   const secret=authConfiguration().secret;
-  const client=process.env.AIA_TRUSTED_IP_HEADER?request.headers.get(process.env.AIA_TRUSTED_IP_HEADER)||"unknown":"direct-client";
+  const client=trustedClientIp(request);
   const key="inquiry:"+createHmac("sha256",secret).update(client).digest("hex");
   const hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
   const session=await getAuth().api.getSession({headers:request.headers,query:{disableCookieCache:true}});
   const member=session?await prisma.user.findUnique({where:{id:session.user.id},include:{roles:{include:{role:true}}}}):null;
   const registered=member&&!member.disabledAt&&member.emailVerified&&member.roles.length&&member.roles.every(r=>r.role.kind==='CUSTOMER')&&member.email.toLowerCase()===input.email.toLowerCase()?member:null;
+  const recipients=await prisma.user.findMany({where:{disabledAt:null,roles:{some:{role:{kind:{not:'CUSTOMER'}}}}},include:{roles:{include:{role:{include:{permissions:true}}}},overrides:true},take:200});
   return serializable(async tx=>{
     const previous=await tx.customerRequest.findUnique({where:{idempotencyKey:input.idempotencyKey}});
     if(previous){const snapshot=previous.contactSnapshot as {requestHash?:string};if(snapshot.requestHash!==hash)throw new HttpError(409,"IDEMPOTENCY_CONFLICT");return {reference:previous.reference,status:previous.status};}
-    const now=BigInt(Date.now()),window=BigInt(15*60*1000),limit=await tx.rateLimit.findUnique({where:{key}});
-    if(limit&&now-limit.lastRequest<window&&limit.count>=10)throw new HttpError(429,"REQUEST_LIMIT_REACHED");
-    await tx.rateLimit.upsert({where:{key},create:{key,count:1,lastRequest:now},update:!limit||now-limit.lastRequest>=window?{count:1,lastRequest:now}:{count:{increment:1}}});
+    await enforceRateLimit(tx,key,10,15*60*1000,"REQUEST_LIMIT_REACHED");
     const products=await tx.product.findMany({where:{slug:{in:input.items.map(i=>i.slug)},status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{id:true,slug:true,publicData:true}});
     if(products.length!==new Set(input.items.map(i=>i.slug)).size)throw new HttpError(422,"SHORTLIST_PRODUCT_UNAVAILABLE");
     const serviceSlugs=[...new Set([...(input.serviceSlugs||[]),...(input.serviceSlug?[input.serviceSlug]:[])])];
@@ -34,7 +33,6 @@ export async function submitInquiry(request:Request,raw:unknown) {
     const row=await tx.customerRequest.create({data:{reference:`REQ-${new Date().getUTCFullYear()}-${randomUUID().replaceAll("-","").slice(0,12).toUpperCase()}`,idempotencyKey:input.idempotencyKey,kind:input.kind,status:"PENDING_REVIEW",customerId,guestId:guest.id,contactSnapshot:{name:input.name,email:input.email,phone:input.phone,address:input.address,preferredCommunication:input.preferredCommunication,requestHash:hash,consentAt:new Date().toISOString()},requirements:input.requirements,preferredAt:input.preferredDate?new Date(input.preferredDate+"T00:00:00Z"):null,items:{create:[...input.items.map(i=>{const p=products.find(p=>p.slug===i.slug)!;return {productId:p.id,quantity:i.quantity,descriptionSnapshot:p.publicData||{slug:p.slug}};}),...services.map(service=>({serviceId:service.id,quantity:1,descriptionSnapshot:service.publicData||{}}))]}}});
     const event=await audit(tx,null,"request.created","CustomerRequest",row.id,{reference:row.reference});
     await tx.requestStatusEvent.create({data:{requestId:row.id,status:"PENDING_REVIEW",auditId:event.id}});
-    const recipients=await tx.user.findMany({where:{disabledAt:null,roles:{some:{role:{kind:{not:'CUSTOMER'}}}}},include:{roles:{include:{role:{include:{permissions:true}}}},overrides:true},take:200});
     const notifications=recipients.filter(user=>hasAccess({id:user.id,active:true,root:user.roles.some(r=>r.role.kind==='SUPER_ADMIN'),customerOnly:false,roles:[],...effectiveScopes(user.roles.flatMap(r=>r.role.permissions.map(p=>p.scope)),user.overrides)},'requests.view')).map(user=>({userId:user.id,kind:'New '+row.kind.toLowerCase().replaceAll('_',' ')+' '+String.fromCharCode(183)+' '+row.reference,entityId:row.id}));
     if(notifications.length)await tx.notification.createMany({data:notifications});
     return {reference:row.reference,status:row.status};

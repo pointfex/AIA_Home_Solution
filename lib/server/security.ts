@@ -1,4 +1,5 @@
 import "server-only";
+import {isIP} from "node:net";
 import {headers} from "next/headers";
 import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
@@ -34,6 +35,17 @@ export async function jsonBody(request:Request) {
   try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>128*1024){await reader.cancel();throw new HttpError(413,"BODY_TOO_LARGE");}chunks.push(value);}}finally{reader.releaseLock();}
   const text=Buffer.concat(chunks).toString("utf8");
   try{return JSON.parse(text);}catch{throw new HttpError(400,"INVALID_JSON");}
+}
+export function trustedClientIp(request:Request) {
+  const header=process.env.AIA_TRUSTED_IP_HEADER;
+  if(!header)return "direct-client";
+  const raw=request.headers.get(header)||"";
+  return raw.split(",").map(part=>part.trim()).filter(Boolean).reverse().find(ip=>isIP(ip)>0)||"unknown";
+}
+export async function enforceRateLimit(tx:Prisma.TransactionClient,key:string,max:number,windowMs:number,errorCode="TRY_AGAIN_LATER") {
+  const now=BigInt(Date.now()),window=BigInt(windowMs),limit=await tx.rateLimit.findUnique({where:{key}});
+  if(limit&&now-limit.lastRequest<window&&limit.count>=max)throw new HttpError(429,errorCode);
+  await tx.rateLimit.upsert({where:{key},create:{key,count:1,lastRequest:now},update:!limit||now-limit.lastRequest>=window?{count:1,lastRequest:now}:{count:{increment:1}}});
 }
 export async function serializable<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>) {
   for(let attempt=0;;attempt++)try{return await prisma.$transaction(work,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:15000});}catch(error){if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2034"&&attempt<2)continue;throw error;}

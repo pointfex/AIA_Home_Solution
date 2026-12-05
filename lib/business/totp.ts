@@ -5,4 +5,4 @@ export function authenticatorCode(secret:string,time=Date.now()){
  const hash=createHmac('sha1',Buffer.from(secret)).update(counter).digest(),offset=hash[hash.length-1]&15;
  return ((hash.readUInt32BE(offset)&0x7fffffff)%1000000).toString().padStart(6,'0');
 }
-export function verifyAuthenticator(secret:string,code:string){if(!/^\d{6}$/.test(code))return false;return [-30000,0,30000].some(offset=>timingSafeEqual(Buffer.from(authenticatorCode(secret,Date.now()+offset)),Buffer.from(code)));}
+export function verifyAuthenticator(secret:string,code:string,time=Date.now()){if(!/^\d{6}$/.test(code))return false;return [-30000,0,30000].some(offset=>timingSafeEqual(Buffer.from(authenticatorCode(secret,time+offset)),Buffer.from(code)));}

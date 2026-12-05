@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
@@ -23,18 +24,20 @@ import { themeStorageKey } from "@/lib/theme";
 import { Button, getFontCss } from "./ui";
 import { LocalDraftProvider } from "./local-drafts";
 import { Dashboard } from "./dashboard";
-import { QuotationEditor } from "./quotation-editor";
-import { DocumentStudio } from "./document-studio";
-import { EmailCenter } from "./email-center";
-import { Settings } from "./settings";
-import { ProductManager } from "./product-manager";
-import { RolesManager } from "./roles-manager";
-import { MemoStudio } from "./memo-studio";
 import { DemoRegister, PlannedModule } from "./module-pages";
 import {type AccessProfile} from '@/lib/business/access';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
-import {ConnectedContent} from './connected-workspace';
 import {authClient} from '@/lib/auth-client';
+
+const PanelLoading = () => <section className="a-panel" role="status">Loading workspace module…</section>;
+const QuotationEditor = dynamic(() => import("./quotation-editor").then((m) => m.QuotationEditor), { loading: PanelLoading });
+const DocumentStudio = dynamic(() => import("./document-studio").then((m) => m.DocumentStudio), { loading: PanelLoading });
+const EmailCenter = dynamic(() => import("./email-center").then((m) => m.EmailCenter), { loading: PanelLoading });
+const Settings = dynamic(() => import("./settings").then((m) => m.Settings), { loading: PanelLoading });
+const ProductManager = dynamic(() => import("./product-manager").then((m) => m.ProductManager), { loading: PanelLoading });
+const RolesManager = dynamic(() => import("./roles-manager").then((m) => m.RolesManager), { loading: PanelLoading });
+const MemoStudio = dynamic(() => import("./memo-studio").then((m) => m.MemoStudio), { loading: PanelLoading });
+const ConnectedContent = dynamic(() => import("./connected-workspace").then((m) => m.ConnectedContent), { loading: PanelLoading });
 
 export function Workspace({
   locale,

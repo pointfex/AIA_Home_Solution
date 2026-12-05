@@ -28,6 +28,16 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-05 — Security, database, bundle, and test hardening pass
+
+- **Summary**: Completed all remaining code-level security hardening, additive RLS/REVOKE migration, admin bundle splitting, API abort handling, and unit test coverage across server, auth, Prisma, and frontend admin modules.
+- **Key changes**:
+  - **Shared IP, rate-limit & transaction hardening**: Added `trustedClientIp` (validating rightmost IP via `node:net` `isIP`) and `enforceRateLimit` in `lib/server/security.ts`; wired them into `lib/server/inquiries.ts` (also moved staff recipient query outside `serializable`), `lib/server/career-applications.ts`, `app/api/security/reauth/route.ts`, `app/api/onboarding/route.ts`, and `app/api/admin/archive/[resource]/[version]/route.ts` (re-checking `generatedDocument` inside the final `serializable` tx).
+  - **Auth, MFA, privacy & validation**: Checked `disabledAt` in `app/api/security/reauth/route.ts` and `lib/server/sensitive-session.ts`; handled `MFA_REQUIRED` redirect to `/${lang}/security` in `app/[lang]/account/page.tsx`; added `containsPrivateIdentity` HTML-entity decoding in `lib/server/identity-privacy.ts` for `lib/server/portal.ts` and PDF archival; added `page.setDefaultTimeout(15000)` in `lib/server/pdf-archive.ts`; validated `whsec_` length and non-empty provider IDs in `lib/business/email-provider.ts`; enforced `>= 8` digits on `inquiryInput.phone` in `lib/business/validation.ts`; excluded archived assets (`archivedAt: null`) in `lib/server/media-validation.ts`; added `time = Date.now()` parameter to `verifyAuthenticator` in `lib/business/totp.ts`.
+  - **Headers, ignore rules & additive DB migration**: Emitted `Strict-Transport-Security` for all non-preview `NODE_ENV=production` builds in `next.config.ts`; added recursive local-artifact exclusions in `.dockerignore` and `.vercelignore`; added `prisma/migrations/20261205000000_rls_and_revoke_hardening/migration.sql` (enables RLS on `DatabaseHealthCheck` and revokes `PUBLIC`/`anon`/`authenticated` privileges on internal/workflow tables and `aia_next_number`).
+  - **Frontend & tests**: Added `AbortController` cancellation in `components/admin/live-api.ts`; lazy-loaded heavy admin modules via `next/dynamic` in `components/admin/workspace.tsx` and `components/admin/connected-workspace.tsx`; added `processEmailJob` and `reconcileDelivery` unit tests in `scripts/completion.test.mjs`.
+- **Verification**: `pnpm lint` (0 errors), `pnpm exec tsc --noEmit` (0 errors), `pnpm db:restore:check` (7/7 pass), all 7 `scripts/*.test.mjs` suites via Node TS loader (49/49 pass), `prisma validate` (valid), `pnpm build` (70 routes + PDF asset packaging verified). Remaining operator actions outside repo: applying the additive migration to the live database and cleaning historical `.onboarding`/`.media` blobs from remote Git history.
+
 ### 2026-12-05 — Browser QA Quick View dialog close fix
 - **Summary**: Fixed `ProductQuickView` modal staying open on `Escape` when `window.history.replaceState` updated `?product=` without immediately re-rendering `Catalog`.
 - **Changes**:
