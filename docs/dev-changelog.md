@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-05 — History rewrite and RLS migration applied
+
+- **History rewrite**: `.onboarding/` and `.media/` were purged from all branches with `git-filter-repo` and force-pushed (`dev`, `main`, `staging/vercel-preview`). All commit hashes changed; the hardening pass is now `e527275` (formerly `fdf6398`), phases 1–8 are `a4fc741`, `020d54a`, `1019184`, `3ea18c2`. Existing clones must re-clone or hard-reset. `frontend/public-contact-update` was not pushed.
+- **Database**: `20261205000000_rls_and_revoke_hardening` applied with `prisma migrate deploy`; `prisma migrate status` reports up to date.
+- **Open operator item**: Rotate any credentials/onboarding links that were in the purged files; GitHub may still cache old objects.
+
 ### 2026-12-05 — Security, database, bundle, and test hardening pass
 
 - **Summary**: Completed all remaining code-level security hardening, additive RLS/REVOKE migration, admin bundle splitting, API abort handling, and unit test coverage across server, auth, Prisma, and frontend admin modules.
