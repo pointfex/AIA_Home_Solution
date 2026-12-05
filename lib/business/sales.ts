@@ -133,7 +133,9 @@ export function aggregateSales(sales: DemoSale[], start: string, end: string) {
         quantity: 0,
         value: BigInt(0),
       };
-      row.quantity += Number(item.quantity);
+      const [whole, frac = ""] = String(item.quantity).split(".");
+      const scaled = BigInt(whole || "0") * BigInt(10000) + BigInt(frac.padEnd(4, "0").slice(0, 4));
+      row.quantity = Number((BigInt(Math.round(row.quantity * 10000)) + scaled)) / 10000;
       row.value += amount(
         calculateQuote({
           items: [item],

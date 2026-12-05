@@ -1,6 +1,6 @@
-import {saleAdjustments} from '@/lib/server/returns';
 import {revalidateTag} from "next/cache";
 import {ZodError,z} from "zod";
+import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
 import {hasAccess} from "@/lib/business/access";
 import {authorize,principal,HttpError,requireOrigin,jsonBody} from "@/lib/server/security";
@@ -115,13 +115,25 @@ async function handle(request:Request,{params}:Context) {
       }
       if(["products","categories","services","company","content","projects"].includes(resource))revalidateTag("public-cms",{expire:0});
     }
-    if(resource==='sales'&&request.method==='GET'&&hasAccess(actor,'payments.view')&&Array.isArray(result))result=await Promise.all(result.map(async sale=>({...sale,adjustments:await saleAdjustments(prisma,sale.id)})));
+    if(resource==='sales'&&request.method==='GET'&&hasAccess(actor,'payments.view')&&Array.isArray(result)&&result.length){
+      const saleIds=result.map(sale=>String((sale as {id:string}).id));
+      const returns=await prisma.saleReturn.findMany({where:{saleId:{in:saleIds},state:'POSTED'},include:{refunds:true}});
+      const bySale=new Map<string,{credit:Prisma.Decimal;refunded:Prisma.Decimal}>();
+      for(const r of returns){
+        const entry=bySale.get(r.saleId)||{credit:new Prisma.Decimal(0),refunded:new Prisma.Decimal(0)};
+        entry.credit=entry.credit.add(r.credit);
+        for(const f of r.refunds)entry.refunded=entry.refunded.add(f.amount);
+        bySale.set(r.saleId,entry);
+      }
+      result=result.map(sale=>{const id=String((sale as {id:string}).id);return {...sale,adjustments:bySale.get(id)||{credit:new Prisma.Decimal(0),refunded:new Prisma.Decimal(0)}};});
+    }
     let serialized=JSON.parse(JSON.stringify(result,(_,value)=>typeof value==='bigint'?value.toString():value));
     if(!actor.root)serialized=redactIdentities(serialized,await privateIdentityEmails(prisma));
     return Response.json(serialized,{headers:privateHeaders});
   } catch(error) {
-    const status=error instanceof HttpError?error.status:error instanceof ZodError?422:503;
-    return Response.json({error:error instanceof HttpError?error.code:error instanceof ZodError?"INVALID_INPUT":"BUSINESS_SERVICE_UNAVAILABLE",...(error instanceof ZodError?{issues:error.issues.map(i=>({path:i.path,message:i.message}))}:{})},{status,headers:privateHeaders});
+    const isDuplicate=error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2002';
+    const status=error instanceof HttpError?error.status:error instanceof ZodError?422:isDuplicate?409:503;
+    return Response.json({error:error instanceof HttpError?error.code:error instanceof ZodError?"INVALID_INPUT":isDuplicate?"DUPLICATE_RECORD":"BUSINESS_SERVICE_UNAVAILABLE",...(error instanceof ZodError?{issues:error.issues.map(i=>({path:i.path,message:i.message}))}:{})},{status,headers:privateHeaders});
   }
 }
 export const GET=handle;export const POST=handle;export const PUT=handle;export const PATCH=handle;

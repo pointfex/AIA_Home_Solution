@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {z} from 'zod';
+import {z,ZodError} from 'zod';
 import {prisma} from '@/lib/prisma';
 import {authorize,requireOrigin,jsonBody,HttpError,serializable,audit} from '@/lib/server/security';
 import {issuedPreview} from '@/lib/server/commercial';
@@ -17,5 +17,5 @@ export async function POST(request:Request,{params}:{params:Promise<{resource:st
   const bytes=await pdfBytes(preview.html),objectKey=`documents/${randomUUID()}.pdf`,bucket=await putObject(objectKey,bytes,'application/pdf');
   const asset=await serializable(async tx=>{const row=await tx.mediaAsset.create({data:{objectKey,bucket,visibility:'PRIVATE',status:'READY',mimeType:'application/pdf',bytes:bytes.length,sha256:digest(bytes),alt:{en:'Issued document archive',bn:'',rootOnly}}});await tx.generatedDocument.create({data:{...reference,assetId:row.id,rendererVersion,contentHash:preview.hash}});await audit(tx,actor.id,'document.archive','MediaAsset',row.id,{version,resource,sha256:row.sha256});return row;});
   return Response.json({id:asset.id,url:`/api/media/${asset.id}`},{status:201,headers});
- }catch(error){return Response.json({error:error instanceof HttpError?error.code:'ARCHIVAL_UNAVAILABLE'},{status:error instanceof HttpError?error.status:503,headers});}
+ }catch(error){return Response.json({error:error instanceof HttpError?error.code:error instanceof ZodError?'INVALID_INPUT':'ARCHIVAL_UNAVAILABLE'},{status:error instanceof HttpError?error.status:error instanceof ZodError?422:503,headers});}
 }

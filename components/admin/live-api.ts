@@ -3,7 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 
 export async function api<T>(path:string,method="GET",body?:unknown):Promise<T> {
   const response=await fetch(`/api/admin/${path}`,{method,cache:"no-store",headers:body===undefined?{}:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const result=await response.json();
+  const result=await response.json().catch(()=>({}));
   if(!response.ok){if(response.status===401){const lang=location.pathname.startsWith('/bn/')?'bn':'en';location.replace(new URL(`/${lang}/login`,location.origin).href);}throw Error(result.error==='STALE_REVISION'?'This record changed. Reload before saving.':result.issues?.map((i:{path:string[];message:string})=>`${i.path.join('.')}: ${i.message}`).join('; ')||result.error||'Request failed.');}
   return result as T;
 }

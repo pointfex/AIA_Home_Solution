@@ -6,8 +6,8 @@ import {validateCart} from '../lib/cart.ts';
 import {redactIdentities} from '../lib/business/identity-redaction.ts';
 import {canOpenModule,canonicalModule} from '../lib/business/workspace-access.ts';
 import {workspaceModules} from '../lib/business/modules.ts';
-import {authenticatorCode,base32} from '../lib/business/totp.ts';
-test('authenticator rotation follows RFC 6238 SHA-1 vectors and Base32 encoding',()=>{assert.equal(base32(Buffer.from('foo')),'MZXW6');assert.equal(authenticatorCode('12345678901234567890',59000),'287082');assert.equal(authenticatorCode('12345678901234567890',1111111109000),'081804');});
+import {authenticatorCode,base32,verifyAuthenticator} from '../lib/business/totp.ts';
+test('authenticator rotation follows RFC 6238 SHA-1 vectors and Base32 encoding',()=>{assert.equal(base32(Buffer.from('foo')),'MZXW6');assert.equal(authenticatorCode('12345678901234567890',59000),'287082');assert.equal(authenticatorCode('12345678901234567890',1111111109000),'081804');assert.equal(verifyAuthenticator('12345678901234567890','287082',59000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',89000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',120000),false);assert.equal(verifyAuthenticator('12345678901234567890','28708a',59000),false);});
 const staff={id:'test-only',active:true,root:false,customerOnly:false,roles:['TEST ONLY'],allowed:['products.view'],denied:[]};
 test('premium module routes enforce effective permissions, canonical aliases and Root-only areas',()=>{
  assert.equal(canOpenModule(staff,'products'),true);

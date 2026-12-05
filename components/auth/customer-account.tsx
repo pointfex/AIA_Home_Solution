@@ -15,8 +15,8 @@ export function CustomerAccount({ locale }: { locale: Locale }) {
     let active = true;
     fetch('/api/portal', { cache: 'no-store' })
       .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw Error(data.error || 'Request failed.');
         if (active) setRows(data);
       })
       .catch((e) => {
@@ -30,8 +30,8 @@ export function CustomerAccount({ locale }: { locale: Locale }) {
     setError('');
     try {
       const response = await fetch('/api/portal?version=' + encodeURIComponent(id) + '&lang=' + locale, { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw Error(data.error);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(data.error || 'Request failed.');
       setHtml(data.html);
     } catch (e) {
       setHtml('');

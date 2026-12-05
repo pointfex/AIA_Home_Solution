@@ -28,6 +28,18 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-05 — Phase 7 & 8 code quality audit, review fixes, and lean cleanup
+- **Summary**: Completed `ponytail-audit` and `ponytail-review` across backend, frontend, and test suites; fixed correctness, reliability, N+1, idempotency, error-mapping, and dead-code issues.
+- **Changes**:
+  - `app/[lang]/layout.tsx`: Imported `../public-updates.css` so `.update-announcement`, `.public-contact-notice`, and `.catalog-collection-intro` styles are active.
+  - `components/admin/live-operations.tsx`, `components/admin/live-commercial.tsx`, `components/admin/live-email-management.tsx`: Persisted idempotency keys across retries for payment recording, sale commit, and email composition; passed `locale={locale}` to `MemoStudio` instead of `"en"`; replaced literal `?` separators; fixed `.json().catch(() => ({}))` handling.
+  - `components/admin/live-api.ts`, `components/auth/customer-account.tsx`, `components/admin/live-customers.tsx`, `components/site/career-application.tsx`: Added safe `.json().catch(() => ({}))` parsing, replaced literal `?` labels, and replaced missing `.button-primary` with `.button-gold`.
+  - `lib/server/credit-notes.ts`, `lib/server/commercial.ts`, `lib/server/pdf-archive.ts`, `lib/server/identity-privacy.ts`, `lib/server/published.ts`, `lib/business/sales.ts`: Checked `rootOnly` before allocating `CN` sequence numbers; filtered `recordPayment` allocations to `POSTED` payments; wrapped `calculateQuote` errors as `422` and validated `validUntil` in `saveCommercialDraft`; cleared `fontCache` on rejection; threw `HttpError(422)` in `assertPublicIdentitySafe`; used `.safeParse()` for public pages/company settings; replaced float accumulation in `aggregateSales` with scaled `BigInt`.
+  - `app/api/admin/[[...path]]/route.ts`, `app/api/admin/media/upload/route.ts`, `app/api/admin/archive/[resource]/[version]/route.ts`: Replaced N+1 `saleAdjustments` query in `GET /api/admin/sales` with a single batched `saleReturn.findMany`; mapped `ZodError` to `422` and Prisma `P2002` to `409`.
+  - `scripts/phase-b.test.mjs`: Added `verifyAuthenticator` RFC 6238 window and invalid-code tests.
+  - Removed 5 unreferenced dead components (`components/site/{home-sections,product-showcase,inquiry-contact}.tsx`, `components/admin/directories.tsx`, `components/ui/section-heading.tsx`).
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm db:restore:check` (7/7), and `pnpm build` (70 routes + PDF packaging) passed.
+
 ### 2026-12-05 — Phase 6 security audit fixes & hardening
 - **Summary**: Completed full `security-audit` across 14 coverage units (`~/security-audit-skill/aia-home-solution-bd/run-1/`) and fixed all 5 confirmed findings plus safe code-level hardening.
 - **Changes**:

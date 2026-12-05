@@ -13,6 +13,7 @@ import type {SalesDraft} from '@/lib/business/sales';
 import {serializable,HttpError,audit} from "./security";
 import {hasAccess,type AccessProfile} from "@/lib/business/access";
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function quoteTotals(draft:Parameters<typeof calculateQuote>[0]){try{return calculateQuote(draft);}catch{throw new HttpError(422,'INVALID_QUOTATION_TOTALS');}}
 const date=(value:string)=>{const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)throw new HttpError(422,'INVALID_DOCUMENT_DATE');return d;};
 async function companySnapshot(tx:Prisma.TransactionClient){const row=await tx.companySettings.findUnique({where:{id:'company'}});if(!row)return currentCompanySnapshot('en');const contact=row.contact as {address:{en:string};email:string;phone:string},logos=row.logoVariants as {document?:string};return {...currentCompanySnapshot('en'),name:row.name,address:contact.address.en,email:contact.email,phone:contact.phone,logo:logos.document||currentCompanySnapshot('en').logo,documentFooter:(row.documentFooter as {en?:string})?.en||''};}
 async function reference(tx:Prisma.TransactionClient,scope:string){const year=String(new Date().getUTCFullYear());const [row]=await tx.$queryRaw<{value:bigint}[]>`SELECT aia_next_number(${scope},${year}) AS value`;return `${scope}-${year}-${String(row.value).padStart(6,'0')}`;}
@@ -56,7 +57,7 @@ export async function issuedPreview(resource:string,id:string,locale:'en'|'bn'){
  return {html:renderSalesDocument(draft,row.companySnapshot as unknown as CompanySnapshot,locale,'',{mode:'issued',number:row.document.reference}),hash:row.contentHash};
 }
 export async function saveQuotation(actor:AccessProfile,raw:unknown) {
-  const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:quotationSchema}).strict().parse(raw),totals=calculateQuote(input.draft);
+  const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:quotationSchema}).strict().parse(raw),totals=quoteTotals(input.draft);
   const documentDate=date(input.draft.date),validUntil=input.draft.validUntil?date(input.draft.validUntil):null;if(validUntil&&validUntil<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
     const old=input.id?await tx.quotation.findUnique({where:{id:input.id},include:{versions:{orderBy:{revision:'desc'},take:1}}}):null;
@@ -90,7 +91,7 @@ export async function quoteAction(actor:AccessProfile,id:string,action:'submit'|
 }
 const memoInput=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:quotationSchema,issuer:z.string().max(160)}).strict();
 export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
-  const input=memoInput.parse(raw);calculateQuote(input.draft);date(input.draft.date);
+  const input=memoInput.parse(raw);quoteTotals(input.draft);const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
     let sourceCustomerId:string|null=null;
     if(input.sourceQuotationVersionId){const source=await tx.quotationVersion.findUnique({where:{id:input.sourceQuotationVersionId},include:{quotation:true}});sourceCustomerId=source?.quotation.customerId||null;if(!source||!['APPROVED','ISSUED','SENT','VIEWED','ACCEPTED'].includes(source.status))throw new HttpError(422,'APPROVED_SOURCE_REQUIRED');}
@@ -143,7 +144,7 @@ export async function recordPayment(actor:AccessProfile,raw:unknown) {
   if(amount(input.amount)<=BigInt(0))throw new HttpError(422,'POSITIVE_AMOUNT_REQUIRED');
   return serializable(async tx=>{
     const duplicate=await tx.paymentRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{allocations:true}});if(duplicate){if(!duplicate.amount.equals(input.amount)||duplicate.methodId!==input.methodId||duplicate.externalRef!==input.externalRef||!duplicate.allocations.some(a=>a.saleId===input.saleId))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-    const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{allocations:true}}),method=await tx.paymentMethod.findUnique({where:{id:input.methodId}});
+    const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{allocations:{where:{payment:{state:'POSTED'}}}}}),method=await tx.paymentMethod.findUnique({where:{id:input.methodId}});
     if(!sale||sale.state!=='COMMITTED'||sale.demoScope||!method?.active)throw new HttpError(422,'COMMITTED_SALE_AND_ACTIVE_METHOD_REQUIRED');
     const adjustments=await saleAdjustments(tx,sale.id);const paid=sale.allocations.reduce((sum,a)=>sum+amount(a.amount.toFixed(2)),BigInt(0));if(paid+amount(input.amount)>amount(sale.total.sub(adjustments.credit).add(adjustments.refunded).toFixed(2)))throw new HttpError(422,'OVERPAYMENT_REJECTED');
     const payment=await tx.paymentRecord.create({data:{reference:await reference(tx,'PAY'),idempotencyKey:input.idempotencyKey,methodId:method.id,externalRef:input.externalRef,receivedAt:new Date(input.receivedAt),amount:input.amount,state:'POSTED',evidence:{recordedBy:actor.id,manualRecord:true,noGatewayTransaction:true},allocations:{create:{saleId:sale.id,amount:input.amount}}}});
