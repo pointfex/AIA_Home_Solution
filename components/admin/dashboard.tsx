@@ -18,6 +18,20 @@ import { Button, download } from "./ui";
 import {LiveRevenue,type RevenuePoint} from './live-revenue';
 export type LiveDashboardData = {returnCredits?:string|null;refunds?:string|null;collection?:number[]|null;days?:number;series?:RevenuePoint[]|null;activity?:{id:string;action:string;entityType:string;createdAt:string}[];customers?:number|null;quotations?:number|null;services?:number|null;source:"POSTGRESQL"; financial:boolean;salesCount:number|null;salesTotal:string|null;paid:string|null;balance:string|null; requests:number|null; products:number|null; categories:number|null; projects:number|null};
 
+const ACTIVITY_LABELS: Record<string, string> = {
+  "auth.mfa.verified": "MFA verified",
+  "auth.sign-in.email": "Email sign-in",
+  "auth.sign-out": "Signed out",
+  "auth.password.change": "Password changed",
+  "auth.mfa.rotate": "Authenticator rotated",
+};
+
+function formatActivityAction(action: string) {
+  if (ACTIVITY_LABELS[action]) return ACTIVITY_LABELS[action];
+  const cleaned = action.replace(/[._-]+/g, " ").trim();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 function RevenueChart({
   sales,
   days,
@@ -321,7 +335,7 @@ export function Dashboard({
         </section>
       ) : (
         <>
-          {live&&!kpis.length&&<section className="a-panel"><h2>No dashboard indicators assigned</h2><p>Your current permissions do not include dashboard data. Contact your administrator to request access.</p></section>}
+          {live&&!kpis.length&&<section className="a-panel a-panel-pad"><h2>No dashboard indicators assigned</h2><p>Your current permissions do not include dashboard data. Contact your administrator to request access.</p></section>}
           <section
             className="a-kpi-grid"
             aria-label={live?"Authorized executive indicators":"Demonstration executive indicators"}
@@ -375,7 +389,7 @@ export function Dashboard({
           </div>
           }
           {live&&<div className="a-insight-strip">{([['Products',live.products,'products'],['Categories',live.categories,'categories'],['Projects',live.projects,'projects']] as const).filter(([,value])=>value!==null).map(([label,value,id])=><button key={id} onClick={()=>navigate(id)}><Icon name="box"/><span>{label}<strong>{value} records</strong></span><small>PostgreSQL</small></button>)}</div>}
-          {live&&<section className="a-panel"><h2>Customers, quotations and services</h2><div className="a-insight-strip">{([['Customers',live.customers,'customers'],['Quotations',live.quotations,'quotation-register'],['Services',live.services,'services']] as const).filter(([,value])=>value!==null&&value!==undefined).map(([label,value,id])=><button key={id} onClick={()=>navigate(id)}><span>{label}<strong>{value} records</strong></span></button>)}</div><h3>Recent authorized activity</h3>{live.activity?.map(a=><p key={a.id}>{a.action} · {a.entityType} · {new Date(a.createdAt).toLocaleString()}</p>)}{!live.activity?.length&&<p>No activity recorded.</p>}</section>}
+          {live&&<section className="a-panel a-panel-pad"><h2>Customers, quotations and services</h2><div className="a-insight-strip">{([['Customers',live.customers,'customers'],['Quotations',live.quotations,'quotation-register'],['Services',live.services,'services']] as const).filter(([,value])=>value!==null&&value!==undefined).map(([label,value,id])=><button key={id} onClick={()=>navigate(id)}><span>{label}<strong>{value} records</strong></span></button>)}</div><h3>Recent authorized activity</h3>{live.activity?.length?<ul className="a-record-list a-activity-list">{live.activity.map(a=><li key={a.id}><span><strong>{formatActivityAction(a.action)}</strong> · {a.entityType}</span><span className="a-activity-meta">{new Date(a.createdAt).toLocaleString()}</span></li>)}</ul>:<p className="a-support">No activity recorded.</p>}</section>}
           <div className="a-dashboard-grid">
             {(!live||live.financial)&&<><section className="a-panel a-revenue-panel">
               <header className="a-panel-header">
@@ -493,8 +507,8 @@ export function Dashboard({
                   <option value="UNPAID">Unpaid</option>
                 </select>
               </div>
-              <div className="a-table-wrap">
-                <table className="a-table">
+              <div className="a-table-wrap" tabIndex={0} role="region" aria-label="Recent recorded sales">
+                <table className="a-table a-table-responsive">
                   <thead>
                     <tr>
                       <th>Sale / customer</th>
@@ -510,14 +524,14 @@ export function Dashboard({
                         p = paymentSummary(total.total, s.payments);
                       return (
                         <tr key={s.id}>
-                          <td>
+                          <td data-label="Sale / customer">
                             <strong>{s.customer}</strong>
                             <small>{s.id}</small>
                           </td>
-                          <td>{s.date.slice(5)}</td>
-                          <td className="a-money">{money(total.total)}</td>
-                          <td className="a-money">{money(p.balance)}</td>
-                          <td>
+                          <td data-label="Date">{s.date.slice(5)}</td>
+                          <td data-label="Total · BDT" className="a-money">{money(total.total)}</td>
+                          <td data-label="Balance · BDT" className="a-money">{money(p.balance)}</td>
+                          <td data-label="Status">
                             <span
                               className={`a-status-label ${p.status === "PAID" ? "status-good" : p.status === "PARTIAL" ? "status-warn" : "status-muted"}`}
                             >

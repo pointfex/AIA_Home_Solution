@@ -174,6 +174,7 @@ export function MemoStudio({
           </span>
         </div>
         <select
+          name="memoSourceQuotation"
           aria-label="Source quotation"
           value={source}
           onChange={(e) => setSource(e.target.value)}
@@ -231,6 +232,7 @@ export function MemoStudio({
             <div className="a-form-grid">
               <Field label="Document type">
                 <select
+                  name="memoKind"
                   value={draft.kind}
                   disabled={!!connected?.persisted}
                   onChange={(e) => update("kind", e.target.value)}
@@ -243,6 +245,7 @@ export function MemoStudio({
               </Field>
               <Field label="Document date">
                 <input
+                  name="memoDate"
                   type="date"
                   value={draft.date}
                   onChange={(e) => update("date", e.target.value)}
@@ -250,6 +253,7 @@ export function MemoStudio({
               </Field>
               {!connected&&<Field label="Choose demo customer" wide>
                 <select
+                  name="memoDemoCustomer"
                   defaultValue=""
                   onChange={(e) => {
                     const c = dataset.customers.find(
@@ -276,6 +280,7 @@ export function MemoStudio({
               </Field>}
               <Field label="Client / company" wide>
                 <input
+                  name="memoClient"
                   value={draft.client}
                   maxLength={200}
                   onChange={(e) => update("client", e.target.value)}
@@ -284,6 +289,7 @@ export function MemoStudio({
               </Field>
               <Field label="Client email">
                 <input
+                  name="memoEmail"
                   type="email"
                   value={draft.email}
                   onChange={(e) => update("email", e.target.value)}
@@ -291,12 +297,14 @@ export function MemoStudio({
               </Field>
               <Field label="Contact person">
                 <input
+                  name="memoAttention"
                   value={draft.attention}
                   onChange={(e) => update("attention", e.target.value)}
                 />
               </Field>
               <Field label="Client / site address" wide>
                 <textarea
+                  name="memoAddress"
                   rows={2}
                   value={draft.address}
                   onChange={(e) => update("address", e.target.value)}
@@ -304,6 +312,7 @@ export function MemoStudio({
               </Field>
               <Field label="Project / site" wide>
                 <input
+                  name="memoProject"
                   value={draft.project}
                   onChange={(e) => update("project", e.target.value)}
                 />
@@ -320,6 +329,7 @@ export function MemoStudio({
             </header>
             <div className="a-item-picker">
               <select
+                name="memoSelectedProduct"
                 aria-label={connected?"Add catalog product":"Add demo catalog product"}
                 value={selectedProduct}
                 onChange={(e) => setSelectedProduct(e.target.value)}
@@ -369,6 +379,7 @@ export function MemoStudio({
                   </header>
                   <Field label={`Memo item ${i + 1} description`} wide>
                     <textarea
+                      name={`memo-item-${i}-description`}
                       rows={2}
                       maxLength={4000}
                       value={item.description}
@@ -395,6 +406,7 @@ export function MemoStudio({
                     ).map(([key, label]) => (
                       <Field label={`Item ${i + 1} ${label}`} key={key}>
                         <input
+                          name={`memo-item-${i}-${key}`}
                           value={item[key]}
                           inputMode={
                             key === "quantity" || key === "unitPrice"
@@ -433,6 +445,7 @@ export function MemoStudio({
               ).map(([key, label]) => (
                 <Field key={key} label={label}>
                   <input
+                    name={`memo-${key}`}
                     inputMode="decimal"
                     value={draft[key]}
                     onChange={(e) => update(key, e.target.value)}
@@ -441,12 +454,14 @@ export function MemoStudio({
               ))}
               <Field label="Issuer / prepared by">
                 <input
+                  name="memoIssuer"
                   value={draft.issuer}
                   onChange={(e) => update("issuer", e.target.value)}
                 />
               </Field>
               <Field label="Memo payment terms" wide>
                 <textarea
+                  name="memoPaymentTerms"
                   rows={2}
                   value={draft.paymentTerms}
                   onChange={(e) => update("paymentTerms", e.target.value)}
@@ -454,6 +469,7 @@ export function MemoStudio({
               </Field>
               <Field label="Memo notes" wide>
                 <textarea
+                  name="memoNotes"
                   rows={2}
                   value={draft.notes}
                   onChange={(e) => update("notes", e.target.value)}
@@ -491,6 +507,7 @@ export function MemoStudio({
             <div className="a-form-grid">
               <Field label="Demo payment amount">
                 <input
+                  name="memoDemoPaymentAmount"
                   inputMode="decimal"
                   value={paymentAmount}
                   onChange={(e) => setPaymentAmount(e.target.value)}
@@ -498,6 +515,7 @@ export function MemoStudio({
               </Field>
               <Field label="Demo payment method">
                 <select
+                  name="memoDemoPaymentMethod"
                   value={method}
                   onChange={(e) =>
                     setMethod(e.target.value as PaymentEntry["method"])
@@ -585,6 +603,7 @@ export function MemoStudio({
             <label>
               Layout{" "}
               <select
+                name="memoPreviewMode"
                 value={previewMode}
                 onChange={(e) => setPreviewMode(e.target.value)}
               >
@@ -597,6 +616,7 @@ export function MemoStudio({
             <label>
               Language{" "}
               <select
+                name="memoDocumentLocale"
                 value={documentLocale}
                 onChange={(e) =>
                   setDocumentLocale(e.target.value as "en" | "bn")
