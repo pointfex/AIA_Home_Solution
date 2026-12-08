@@ -28,6 +28,11 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Compact English design guide and local reference exclusions
+
+- **Changes**: Simplified `design.md` into shared color tokens, typography and component tables, retaining all 30 colors and removing source/extraction commentary. Added `/colours.pdf` to `.gitignore` and `.dockerignore`; `.vercelignore` already excludes it. Application behavior is unchanged.
+- **Verification**: Lint, TypeScript, all 49 Node 24 tests, Markdown table/token checks, palette preservation and Git ignore checks passed. No application source or build settings changed.
+
 ### 2026-12-08 — uncommitted — Review admin workspace polish before commit
 
 - **Summary**: Reviewed the uncommitted admin workspace UI changes documented below, including responsive tables, form controls, navigation, connected modules, and their callers. Corrected account-panel keyboard dismissal so Escape restores focus to its trigger; the nonmodal panel now uses group semantics.

@@ -116,3 +116,5 @@ supabase/
 .agents/
 skills-lock.json
 
+# Local design reference
+/colours.pdf
