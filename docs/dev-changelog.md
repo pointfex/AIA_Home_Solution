@@ -28,6 +28,22 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-08 — uncommitted — Review admin workspace polish before commit
+
+- **Summary**: Reviewed the uncommitted admin workspace UI changes documented below, including responsive tables, form controls, navigation, connected modules, and their callers. Corrected account-panel keyboard dismissal so Escape restores focus to its trigger; the nonmodal panel now uses group semantics.
+- **Changes**: `components/admin/workspace.tsx` (account trigger ref, Escape focus restoration, panel semantics); `docs/dev-changelog.md` (this review entry). The remaining 2026-12-06 changes are described in the entry below.
+- **Verification**: `pnpm lint`, `pnpm exec tsc --noEmit`, all 49 Node 24 unit tests, `git diff --check`, and `pnpm build` passed. Local Chrome checked the development admin preview at 375px: account Escape restores focus, mobile search and close work, the dashboard table has no unlabeled cells, and the page has no horizontal overflow or runtime errors. Authenticated connected-module workflows were not exercised during this review.
+
+### 2026-12-06 — Admin workspace UI, responsive table, accessibility, and polish fixes
+
+- **Summary**: Fixed layout, spacing, responsive table, chart axis, form accessibility, label, and mobile drawer issues across `/[lang]/admin/` using `modern-web-guidance`, `impeccable`, `impeccable-design-polish`, and `web-design-guidelines`.
+- **Changes**:
+  - `app/admin.css`: Added `.a-live-content` vertical flex rhythm (`22px` desktop / `18px` mobile), `.a-panel-pad`, `.a-panel-body`, `.a-panel[role="status"|"alert"]`, `.a-activity-list`, `.a-table-responsive` stacked mobile card rules (`<= 639px`) + `.a-table-wrap` horizontal scroll shadows, mobile drawer `.a-drawer-close` & `.a-mobile-search`, `.a-main` mobile `100dvh` height so the footer pins cleanly, stacked mobile `.a-workspace-footer`, outside-aligned `.a-popover` flex spacing, legible disabled `.a-text-button` contrast, and browser surface polish (`::selection`, `accent-color`, `tabular-nums`, `text-wrap`, `overscroll-behavior`).
+  - `components/admin/workspace.tsx`: Added outside-click dismissal for `.a-popover`, mobile drawer `X` close button and mobile module search input, `.a-panel-pad` on `PanelLoading`, and accurate `Connected` / `Unavailable` sidebar module `title` state for authenticated sessions.
+  - `components/admin/{connected-workspace,dashboard,live-revenue}.tsx`: Added `.a-panel-pad` and semantic `.a-activity-list` formatting for audit/activity/system rows, button group `.a-register-actions` gaps, integer-step Y-axis tick scaling in `LiveRevenue` (eliminating duplicate `"1"` ticks when values are `0`), and responsive table semantics in `Dashboard`.
+  - `components/admin/{live-content-fields,live-document-settings,live-commercial,live-catalog,live-customers,live-requests,live-operations,live-email-management,live-notifications,live-services,live-projects,live-editorial,live-careers,live-applications,live-tasks,live-returns,live-reports,live-access-fields,live-image-fields,live-delivery,live-media,quotation-editor,memo-studio}.tsx`: Added `name` attributes across all admin form fields (`0` DevTools `id`/`name` warnings), replaced raw camelCase schema keys with human-readable labels, balanced Company Settings 2-column grid pairing, wrapped action groups in `.a-register-actions`, and added `data-label` + `.a-table-responsive` on data tables.
+- **Verification**: `pnpm lint` (0 errors), `pnpm exec tsc --noEmit` (0 errors), `pnpm db:restore:check` (7/7 pass), `impeccable detect --json --changed` (0 findings), `pnpm build` verified, and live Chrome verification across `/en/admin/*` at `1440x900` & `375x812` in light and dark themes passed.
+
 ### 2026-12-05 — History rewrite and RLS migration applied
 
 - **History rewrite**: `.onboarding/` and `.media/` were purged from all branches with `git-filter-repo` and force-pushed (`dev`, `main`, `staging/vercel-preview`). All commit hashes changed; the hardening pass is now `e527275` (formerly `fdf6398`), phases 1–8 are `a4fc741`, `020d54a`, `1019184`, `3ea18c2`. Existing clones must re-clone or hard-reset. `frontend/public-contact-update` was not pushed.

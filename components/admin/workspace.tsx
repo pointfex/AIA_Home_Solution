@@ -29,7 +29,7 @@ import {type AccessProfile} from '@/lib/business/access';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
 import {authClient} from '@/lib/auth-client';
 
-const PanelLoading = () => <section className="a-panel" role="status">Loading workspace module…</section>;
+const PanelLoading = () => <section className="a-panel a-panel-pad" role="status">Loading workspace module…</section>;
 const QuotationEditor = dynamic(() => import("./quotation-editor").then((m) => m.QuotationEditor), { loading: PanelLoading });
 const DocumentStudio = dynamic(() => import("./document-studio").then((m) => m.DocumentStudio), { loading: PanelLoading });
 const EmailCenter = dynamic(() => import("./email-center").then((m) => m.EmailCenter), { loading: PanelLoading });
@@ -78,7 +78,9 @@ export function Workspace({
   const [memo, setMemo] = useState<SalesDraft>(() => emptyMemo()),
     [savedMemos, setSavedMemos] = useState<SalesDraft[]>([]);
   const sidebar = useRef<HTMLElement>(null),
-    navigationTrigger = useRef<HTMLButtonElement>(null);
+    navigationTrigger = useRef<HTMLButtonElement>(null),
+    accountTrigger = useRef<HTMLButtonElement>(null),
+    accountArea = useRef<HTMLDivElement>(null);
   const active =
       workspaceModules.find((m) => m.id === section) || workspaceModules[0],
     group = moduleGroups.find((g) => g.modules.some((m) => m.id === section))!;
@@ -130,7 +132,10 @@ export function Workspace({
         }
       }
       if (event.key === "Escape") {
-        setAccountOpen(false);
+        if (accountOpen) {
+          setAccountOpen(false);
+          accountTrigger.current?.focus();
+        }
         if (mobileOpen) {
           setMobileOpen(false);
           navigationTrigger.current?.focus();
@@ -161,7 +166,18 @@ export function Workspace({
       document.removeEventListener("keydown", keys);
       window.removeEventListener("popstate", pop);
     };
-  }, [mobileOpen,actor]);
+  }, [mobileOpen, accountOpen, actor]);
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && !accountArea.current?.contains(target)) {
+        setAccountOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [accountOpen]);
   useEffect(() => {
     let mounted = true;
     void document.fonts.ready.then(() => {
@@ -307,7 +323,27 @@ export function Workspace({
             >
               <Icon name="menu" />
             </button>
+            <button
+              className="a-drawer-close"
+              aria-label="Close navigation"
+              onClick={() => {
+                setMobileOpen(false);
+                navigationTrigger.current?.focus();
+              }}
+            >
+              <Icon name="close" />
+            </button>
           </div>
+          <label className="a-mobile-search">
+            <Icon name="search" />
+            <input
+              name="mobileModuleSearch"
+              aria-label="Search workspace modules"
+              placeholder="Find a module…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
           <div className="a-sidebar-scroll">
             <nav>
               {moduleGroups.map((g) => {
@@ -341,12 +377,18 @@ export function Workspace({
                     </button>
                     {open && !collapsed && (
                       <div className="a-nav-items">
-                        {matches.map((m) => (
+                        {matches.map((m) => {
+                          const moduleState = actor
+                            ? connectedModules.includes(m.id)
+                              ? "Connected"
+                              : "Unavailable"
+                            : m.state;
+                          return (
                           <button
                             key={m.id}
                             className={section === m.id ? "a-nav-active" : ""}
                             aria-current={section === m.id ? "page" : undefined}
-                            title={`${m.label} · ${m.state}`}
+                            title={`${m.label} · ${moduleState}`}
                             onClick={() => navigate(m.id)}
                           >
                             <Icon name={m.icon} />
@@ -360,7 +402,7 @@ export function Workspace({
                               </small>
                             )}
                           </button>
-                        ))}
+                        );})}
                       </div>
                     )}
                   </section>
@@ -422,7 +464,7 @@ export function Workspace({
               />
               <kbd>/</kbd>
             </label>
-            <div className="a-top-actions">
+            <div className="a-top-actions" ref={accountArea}>
               <button aria-label="Toggle workspace theme" onClick={toggleTheme}>
                 <Icon name="sun" />
               </button>
@@ -434,6 +476,7 @@ export function Workspace({
                 <Icon name="bell" />
               </button>
               <button
+                ref={accountTrigger}
                 className="a-avatar"
                 aria-label="Account information"
                 aria-expanded={accountOpen}
@@ -441,19 +484,19 @@ export function Workspace({
               >
                 A
               </button>
+              {accountOpen && (
+                <div className="a-popover" role="group" aria-label="Account information">
+                  {actor?<><strong>{actor.root?'Root Admin':actor.roles.join(' · ')}</strong><p>Authenticated session. Access is checked on the server.</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>void authClient.signOut().then(result=>{if(result.error)setNotice('Sign out failed. Please retry.');else location.replace(new URL(`/${locale}/login`,location.origin).href);}).catch(()=>setNotice('Sign out failed. Please retry.'))}>Sign out</Button></>:<><strong>Development reviewer</strong>
+                  <p>
+                    No authenticated staff session is active. Permission changes
+                    are local simulations.
+                  </p>
+                  <Link href={`/${locale}/login`}>
+                    Unified login <Icon name="arrow" />
+                  </Link></>}
+                </div>
+              )}
             </div>
-            {accountOpen && (
-              <div className="a-popover">
-                {actor?<><strong>{actor.root?'Root Admin':actor.roles.join(' · ')}</strong><p>Authenticated session. Access is checked on the server.</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>void authClient.signOut().then(result=>{if(result.error)setNotice('Sign out failed. Please retry.');else location.replace(new URL(`/${locale}/login`,location.origin).href);}).catch(()=>setNotice('Sign out failed. Please retry.'))}>Sign out</Button></>:<><strong>Development reviewer</strong>
-                <p>
-                  No authenticated staff session is active. Permission changes
-                  are local simulations.
-                </p>
-                <Link href={`/${locale}/login`}>
-                  Unified login <Icon name="arrow" />
-                </Link></>}
-              </div>
-            )}
           </header>
           <div className="a-local-banner">
             <Icon name="shield" />

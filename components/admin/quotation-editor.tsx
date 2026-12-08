@@ -131,6 +131,7 @@ export function QuotationEditor({
             <div className="a-form-grid">
               <Field label="Client / organization" wide>
                 <input
+                  name="quoteClient"
                   value={q.client}
                   onChange={(e) => change("client", e.target.value)}
                   placeholder="Enter a client or external company"
@@ -139,6 +140,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Attention / contact person">
                 <input
+                  name="quoteAttention"
                   value={q.attention}
                   onChange={(e) => change("attention", e.target.value)}
                   maxLength={160}
@@ -146,6 +148,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Recipient email">
                 <input
+                  name="quoteEmail"
                   type="email"
                   value={q.email}
                   onChange={(e) => change("email", e.target.value)}
@@ -154,6 +157,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Client address" wide>
                 <textarea
+                  name="quoteAddress"
                   value={q.address}
                   onChange={(e) => change("address", e.target.value)}
                   rows={2}
@@ -162,6 +166,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Project / site" wide>
                 <input
+                  name="quoteProject"
                   value={q.project}
                   onChange={(e) => change("project", e.target.value)}
                   maxLength={500}
@@ -169,6 +174,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Document date">
                 <input
+                  name="quoteDate"
                   type="date"
                   value={q.date}
                   onChange={(e) => change("date", e.target.value)}
@@ -176,6 +182,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Valid until">
                 <input
+                  name="quoteValidUntil"
                   type="date"
                   min={q.date}
                   value={q.validUntil}
@@ -204,6 +211,7 @@ export function QuotationEditor({
             {showCatalog && (
               <div className="a-catalog-picker">
                 <input
+                  name="quoteCatalogSearch"
                   aria-label="Search catalog items"
                   placeholder="Find a product or service…"
                   value={catalog}
@@ -268,6 +276,7 @@ export function QuotationEditor({
                   </header>
                   <Field label={`Description · item ${i + 1}`} wide>
                     <textarea
+                      name={`quote-item-${i}-description`}
                       value={item.description}
                       onChange={(e) =>
                         line(item.id, "description", e.target.value)
@@ -279,6 +288,7 @@ export function QuotationEditor({
                   <div className="a-line-fields">
                     <Field label="Code">
                       <input
+                        name={`quote-item-${i}-code`}
                         value={item.code}
                         onChange={(e) => line(item.id, "code", e.target.value)}
                         maxLength={80}
@@ -286,6 +296,7 @@ export function QuotationEditor({
                     </Field>
                     <Field label="Unit">
                       <input
+                        name={`quote-item-${i}-unit`}
                         value={item.unit}
                         onChange={(e) => line(item.id, "unit", e.target.value)}
                         maxLength={20}
@@ -293,6 +304,7 @@ export function QuotationEditor({
                     </Field>
                     <Field label="Quantity">
                       <input
+                        name={`quote-item-${i}-quantity`}
                         inputMode="decimal"
                         value={item.quantity}
                         onChange={(e) =>
@@ -302,6 +314,7 @@ export function QuotationEditor({
                     </Field>
                     <Field label="Unit price · BDT">
                       <input
+                        name={`quote-item-${i}-unitPrice`}
                         inputMode="decimal"
                         value={item.unitPrice}
                         onChange={(e) =>
@@ -334,6 +347,7 @@ export function QuotationEditor({
             <div className="a-form-grid">
               <Field label="Discount · fixed BDT">
                 <input
+                  name="quoteDiscount"
                   inputMode="decimal"
                   value={q.discount}
                   onChange={(e) => change("discount", e.target.value)}
@@ -341,6 +355,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Tax percentage">
                 <input
+                  name="quoteTaxPercent"
                   inputMode="decimal"
                   value={q.taxPercent}
                   onChange={(e) => change("taxPercent", e.target.value)}
@@ -348,6 +363,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Service / delivery charges · BDT" wide>
                 <input
+                  name="quoteCharges"
                   inputMode="decimal"
                   value={q.charges}
                   onChange={(e) => change("charges", e.target.value)}
@@ -355,6 +371,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Terms & validity" wide>
                 <textarea
+                  name="quoteTerms"
                   rows={3}
                   value={q.terms}
                   onChange={(e) => change("terms", e.target.value)}
@@ -363,6 +380,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Payment terms" wide>
                 <textarea
+                  name="quotePaymentTerms"
                   rows={2}
                   value={q.paymentTerms}
                   onChange={(e) => change("paymentTerms", e.target.value)}
@@ -371,6 +389,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Delivery & installation" wide>
                 <textarea
+                  name="quoteDeliveryTerms"
                   rows={2}
                   value={q.deliveryTerms}
                   onChange={(e) => change("deliveryTerms", e.target.value)}
@@ -379,6 +398,7 @@ export function QuotationEditor({
               </Field>
               <Field label="Notes" wide>
                 <textarea
+                  name="quoteNotes"
                   rows={2}
                   value={q.notes}
                   onChange={(e) => change("notes", e.target.value)}
@@ -411,6 +431,7 @@ export function QuotationEditor({
           <label className="a-preview-language">
             Document language{" "}
             <select
+              name="quotePreviewLocale"
               value={previewLocale}
               onChange={(e) => setPreviewLocale(e.target.value as "en" | "bn")}
             >
