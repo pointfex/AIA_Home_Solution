@@ -41,6 +41,7 @@ const paths = {
     </>
   ),
   plus: <path d="M5 12h14M12 5v14" />,
+  minus: <path d="M5 12h14" />,
   moon: <path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z" />,
   whatsapp: (
     <>

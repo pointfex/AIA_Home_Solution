@@ -122,26 +122,35 @@ function PageContent({
         </div>
       </section>
     );
-  if (page === "products" && !slug)
+  if (page === "products" && !slug) {
+    const publishedProducts = productConcepts.filter((p) => p.status === "published");
+    const productCopy = pages.products?.[locale]?.body.copy;
+    const rawPageSize = typeof productCopy?.productsPerPage === "string" ? Number(productCopy.productsPerPage) : NaN;
+    const adminSearchPlaceholder = typeof productCopy?.searchPlaceholder === "string" ? productCopy.searchPlaceholder : undefined;
+    const adminTitle = typeof productCopy?.title === "string" ? productCopy.title : d.featured;
+    const adminIntro = typeof productCopy?.catalogIntro === "string" && productCopy.catalogIntro.trim() ? productCopy.catalogIntro : undefined;
+    const showNotice = publishedProducts.some((p) => p.contentKind === "concept") || typeof productCopy?.catalogNotice === "string";
     return (
-      <section className="section-space">
+      <section className="section-space catalog-section">
         <div className="shell">
           <PageIntro
-            label={d.products}
-            title={d.featured}
-            description={d.catalogIntro}
+            title={adminTitle}
+            description={adminIntro}
           />
-          <p className="notice">{d.catalogNotice}</p>
+          {showNotice && <p className="notice">{typeof productCopy?.catalogNotice === "string" ? productCopy.catalogNotice : d.catalogNotice}</p>}
           <Suspense fallback={<BrandedLoading locale={locale} compact />}>
             <Catalog
               locale={locale}
-              products={productConcepts.filter((p) => p.status === "published")}
+              products={publishedProducts}
               categories={categories}
+              pageSize={Number.isFinite(rawPageSize) ? rawPageSize : 6}
+              searchPlaceholder={adminSearchPlaceholder}
             />
           </Suspense>
         </div>
       </section>
     );
+  }
   if (page === "services" && !slug)
     return (
       <>

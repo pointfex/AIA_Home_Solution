@@ -53,6 +53,7 @@ export function ProductQuickView({ product, locale, onClose }: {
   product: ProductConcept | undefined; locale: Locale; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cleanupClosing = useRef(false);
   const titleId = useId();
   const d = dictionaries[locale];
   useEffect(() => {
@@ -60,10 +61,13 @@ export function ProductQuickView({ product, locale, onClose }: {
     if (!product || !node) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
+    cleanupClosing.current = false;
     node.showModal();
     document.body.style.overflow = "hidden";
     return () => {
+      cleanupClosing.current = true;
       node.close();
+      cleanupClosing.current = false;
       document.body.style.overflow = overflow;
       previous?.focus({ preventScroll: true });
     };
@@ -72,7 +76,7 @@ export function ProductQuickView({ product, locale, onClose }: {
     <dialog ref={dialog} className="product-quick-view" aria-labelledby={titleId}
       {...({ closedby: "any" } as Record<string, string>)}
       onClose={() => {
-        if (product) onClose();
+        if (product && !cleanupClosing.current) onClose();
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {

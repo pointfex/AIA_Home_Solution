@@ -19,29 +19,42 @@ function categoryLabel(
     if (nested) return nested;
   }
 }
+function hasActiveBranch(node: CategoryNode, selected: string): boolean {
+  if (node.id === selected) return true;
+  return Boolean(node.children?.some((child) => hasActiveBranch(child, selected)));
+}
 function CategoryOption({
   node,
   selected,
   onSelect,
   locale,
+  counts,
 }: {
   node: CategoryNode;
   selected: string;
   onSelect: (id: string) => void;
   locale: Locale;
+  counts?: Record<string, number>;
 }) {
-  const [open, setOpen] = useState(false);
+  const activeBranch = hasActiveBranch(node, selected);
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? activeBranch;
   const id = useId(),
     d = dictionaries[locale];
+  const count = counts?.[node.id];
   return (
-    <li>
+    <li data-active-branch={activeBranch || undefined}>
       <div className="category-option">
         <button
           type="button"
           aria-pressed={selected === node.id}
-          onClick={() => onSelect(node.id)}
+          onClick={() => {
+            onSelect(node.id);
+            if (node.children?.length && selected !== node.id) setToggled(true);
+          }}
         >
-          {node.label}
+          <span>{node.label}</span>
+          {typeof count === "number" && count > 0 && <span className="category-count">{count}</span>}
         </button>
         {!!node.children?.length && (
           <button
@@ -50,9 +63,9 @@ function CategoryOption({
             aria-expanded={open}
             aria-controls={id}
             aria-label={`${open ? d.collapseCategory : d.expandCategory}: ${node.label}`}
-            onClick={() => setOpen(!open)}
+            onClick={() => setToggled(!open)}
           >
-            <Icon name="plus" />
+            <Icon name="chevron" />
           </button>
         )}
       </div>
@@ -65,6 +78,7 @@ function CategoryOption({
               selected={selected}
               onSelect={onSelect}
               locale={locale}
+              counts={counts}
             />
           ))}
         </ul>
@@ -80,6 +94,8 @@ export function CategoryFilter({
   label,
   allLabel,
   inline = false,
+  counts,
+  totalCount,
 }: {
   locale: Locale;
   nodes: CategoryNode[];
@@ -88,6 +104,8 @@ export function CategoryFilter({
   label: string;
   allLabel: string;
   inline?: boolean;
+  counts?: Record<string, number>;
+  totalCount?: number;
 }) {
   const desktop = useMediaQuery("(min-width: 768px)");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -125,7 +143,8 @@ export function CategoryFilter({
               aria-pressed={!selected}
               onClick={() => select("")}
             >
-              {allLabel}
+              <span>{allLabel}</span>
+              {typeof totalCount === "number" && <span className="category-count">{totalCount}</span>}
             </button>
           </li>
           {nodes.map((node) => (
@@ -135,6 +154,7 @@ export function CategoryFilter({
               selected={selected}
               onSelect={select}
               locale={locale}
+              counts={counts}
             />
           ))}
         </ul>
