@@ -15,7 +15,28 @@ async function check(width) {
       pageErrors.push(message.text());
     }
   });
-  await page.route("**/*", (route) => route.request().url().startsWith(base) ? route.continue() : route.abort());
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === base) return route.continue();
+    if (url.href === "https://www.youtube.com/iframe_api") {
+      return route.fulfill({ contentType: "text/javascript", body: `
+        window.YT = { Player: class {
+          constructor(iframe, { events }) {
+            this.iframe = iframe;
+            queueMicrotask(() => events.onReady({ target: this }));
+          }
+          mute() {}
+          playVideo() {}
+          getPlayerState() { return 1; }
+          destroy() { this.iframe.remove(); }
+        } };
+      ` });
+    }
+    if (url.origin === "https://www.youtube-nocookie.com" && url.pathname.startsWith("/embed/")) {
+      return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Hero test frame</title>" });
+    }
+    return route.abort();
+  });
   const header = page.locator(".storefront-header");
   const footer = page.locator(".storefront-footer");
   const search = header.getByRole("button", { name: "Search products", exact: true });
@@ -25,6 +46,18 @@ async function check(width) {
     await header.waitFor();
     assert.equal(await header.count(), 1);
     assert.equal(await footer.count(), 1);
+    const catalogLinks = footer.getByRole("navigation", { name: "Lighting and catalogs" }).getByRole("link");
+    const categories = await catalogLinks.evaluateAll(links => links.map(link => ({
+      name: link.getAttribute("aria-label"),
+      title: link.title,
+      text: link.textContent.trim(),
+      icon: !!link.querySelector("svg[aria-hidden=true]"),
+      width: link.getBoundingClientRect().width,
+    })));
+    assert.ok(categories.length);
+    for (const { name, title, text, icon, width } of categories) {
+      assert.ok(name && name === title && text === "" && icon && width >= 44);
+    }
     assert.equal(await search.count(), 1);
     assert.equal(await header.locator(".storefront-nav-actions button:visible svg").count(), width < 1024 ? 3 : 2);
     assert.equal(await field.count(), 0);
@@ -39,6 +72,36 @@ async function check(width) {
   assert.equal(await header.count(), 0);
   await page.locator(".auth-top a").click();
   await storefront("/en");
+  const hero = page.locator(".storefront-hero");
+  const image = hero.locator(".storefront-hero-backdrop img");
+  await image.waitFor();
+  assert.equal((await hero.boundingBox()).width, width);
+  assert.equal((await image.boundingBox()).width, width);
+  await hero.locator(".storefront-hero-actions a").first().click({ trial: true });
+  const videoToggle = hero.getByRole("button", { name: /play video|stop video/i });
+  if (process.env.AIA_TEST_REQUIRE_HERO_VIDEO === "true") await videoToggle.waitFor();
+  if (await videoToggle.count()) {
+    if (await videoToggle.textContent().then(text => /play video/i.test(text))) await videoToggle.click();
+    const player = hero.locator(".storefront-hero-player[data-ready=true]");
+    await player.waitFor();
+    const iframe = player.locator("iframe");
+    const canvas = await hero.boundingBox();
+    const frame = await iframe.boundingBox();
+    assert.ok(frame.width >= canvas.width - 1 && frame.height >= canvas.height - 1);
+    assert.ok(Math.abs(frame.width / frame.height - 16 / 9) < 0.002);
+    assert.ok(Math.abs(frame.x + frame.width / 2 - canvas.x - canvas.width / 2) < 1);
+    assert.ok(Math.abs(frame.y + frame.height / 2 - canvas.y - canvas.height / 2) < 1);
+    assert.equal(await player.getAttribute("aria-hidden"), "true");
+    assert.equal(await player.evaluate(node => getComputedStyle(node).pointerEvents), "none");
+    assert.equal(await hero.locator(".storefront-hero-scrim").evaluate(node => getComputedStyle(node).pointerEvents), "none");
+    const embed = new URL(await iframe.getAttribute("src"));
+    assert.equal(embed.origin, "https://www.youtube-nocookie.com");
+    assert.equal(embed.searchParams.get("playlist"), embed.pathname.split("/").at(-1));
+    assert.equal(embed.searchParams.get("controls"), "0");
+    await hero.getByRole("button", { name: "Stop video", exact: true }).click();
+    await iframe.waitFor({ state: "detached" });
+    assert.equal(await image.isVisible(), true);
+  }
   await search.click();
   await field.waitFor();
   assert.equal(await search.count(), 1);

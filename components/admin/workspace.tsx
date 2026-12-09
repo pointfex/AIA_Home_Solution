@@ -23,7 +23,7 @@ import { moduleGroups, workspaceModules } from "@/lib/business/modules";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Button, getFontCss } from "./ui";
 import { LocalDraftProvider } from "./local-drafts";
-import { Dashboard } from "./dashboard";
+import { Dashboard, type LiveDashboardData } from "./dashboard";
 import { DemoRegister, PlannedModule } from "./module-pages";
 import {type AccessProfile} from '@/lib/business/access';
 import {canAccessAdminProfile} from '@/lib/business/admin-profile';
@@ -50,19 +50,25 @@ export function Workspace({
   initialSection,
   actor,
   avatar,
+  initialDashboard,
 }: {
   locale: "en" | "bn";
   initialSection: string;
   actor?: AccessProfile;
   avatar?: AccountAvatar;
+  initialDashboard?: LiveDashboardData;
 }) {
   const [section, setSection] = useState(initialSection),
     [prevInitial, setPrevInitial] = useState(initialSection),
     [collapsed, setCollapsed] = useState(false),
     [mobileOpen, setMobileOpen] = useState(false);
+  const [dashboardSeed, setDashboardSeed] = useState(initialDashboard);
   if (prevInitial !== initialSection) {
     setPrevInitial(initialSection);
     setSection(initialSection);
+    setDashboardSeed(initialDashboard);
+  } else if (section !== "dashboard" && dashboardSeed) {
+    setDashboardSeed(undefined);
   }
   const [search, setSearch] = useState(""),
     [notice, setNotice] = useState(""),
@@ -583,7 +589,7 @@ export function Workspace({
                 </button>
               </div>
             )}
-            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice}/> : active.state === "Planned" ? (
+            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed}/> : active.state === "Planned" ? (
               <PlannedModule module={active} />
             ) : (
               <>

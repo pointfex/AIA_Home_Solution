@@ -55,6 +55,7 @@ function createAuth() {
     emailAndPassword:{enabled:true,disableSignUp:true,minPasswordLength:8,maxPasswordLength:128,revokeSessionsOnPasswordReset:true,password:{hash:hashPassword,verify:verifyPassword}},
     socialProviders:googleConfigured()?{google:{
       clientId:process.env.GOOGLE_CLIENT_ID!,clientSecret:process.env.GOOGLE_CLIENT_SECRET!,
+      prompt:"select_account",
       overrideUserInfoOnSignIn:true,
       mapProfileToUser:profile=>({image:googleAvatarUrl(profile.picture)??undefined}),
     }}:{},

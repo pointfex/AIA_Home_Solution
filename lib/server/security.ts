@@ -35,9 +35,11 @@ export async function authorize(scope:string,requestHeaders?:Headers) {
   if(!hasAccess(user,scope))throw new HttpError(403,"PERMISSION_DENIED");
   return user;
 }
-export function requireOrigin(request:Request) {
+export function requireOrigin(request:Request, format:"json"|"multipart"="json") {
   if(request.headers.get("origin")!==authConfiguration().baseURL)throw new HttpError(403,"ORIGIN_REJECTED");
-  if(!request.headers.get("content-type")?.startsWith("application/json"))throw new HttpError(415,"JSON_REQUIRED");
+  const type=request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase();
+  if(format==="multipart"&&type!=="multipart/form-data")throw new HttpError(415,"MULTIPART_REQUIRED");
+  if(format==="json"&&type!=="application/json")throw new HttpError(415,"JSON_REQUIRED");
 }
 export async function jsonBody(request:Request) {
   if(Number(request.headers.get("content-length"))>128*1024)throw new HttpError(413,"BODY_TOO_LARGE");
