@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { z } from "zod";
 import type { productInput, categoryInput, productPublicSchema } from "@/lib/business/validation";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
@@ -57,6 +57,17 @@ const ILLUSTRATIONS: readonly IllustrationKind[] = [
   "network",
 ];
 const COLLECTIONS: readonly CollectionKind[] = ["featured", "new-arrivals", "new-designs", "hikvision"];
+
+/** URL-safe slug from a name; non-Latin names give "" so the admin types one. */
+function slugify(name: string) {
+  return name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
 
 function categoryName(category?: CategoryRow) {
   return category?.translations.find((t) => t.locale === "en")?.name || category?.slug || "";
@@ -325,7 +336,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                         {hasAccess(actor, "products.publish") && (
                           <>
                             <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => void state(row, "publish")}>
-                              Publish draft
+                              {row.status === "PUBLISHED" ? "Publish changes" : "Publish draft"}
                             </Button>
                             {row.status === "PUBLISHED" && (
                               <Button secondary disabled={busy} onClick={() => void state(row, "unpublish")}>
@@ -394,15 +405,18 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                       required
                       maxLength={160}
                       value={editing.editorial.name.en}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const old = editing.editorial.slug;
+                        const follows = !editing.id && (old === "" || old === slugify(editing.editorial.name.en));
                         setEditing({
                           ...editing,
                           editorial: {
                             ...editing.editorial,
                             name: { ...editing.editorial.name, en: e.target.value },
+                            ...(follows ? { slug: slugify(e.target.value) } : {}),
                           },
-                        })
-                      }
+                        });
+                      }}
                     />
                   </Field>
                   <Field label="Description">
@@ -426,7 +440,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                   <input
                     name="productSlug"
                     required
-                    pattern="[a-z0-9][a-z0-9-]*"
+                    pattern="[a-z0-9][a-z0-9\-]*"
                     value={editing.editorial.slug}
                     onChange={(e) =>
                       setEditing({ ...editing, editorial: { ...editing.editorial, slug: e.target.value } })
@@ -723,6 +737,14 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   const [editing, setEditing] = useState<z.infer<typeof categoryInput> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const formPanel = useRef<HTMLElement>(null);
+  const formKey = editing ? (editing.id ?? "new") : null;
+  // The form renders below the long category table: bring it into view and focus the name.
+  useEffect(() => {
+    if (!formKey) return;
+    formPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    formPanel.current?.querySelector<HTMLInputElement>('input[name="category-name-en"]')?.focus({ preventScroll: true });
+  }, [formKey]);
 
   const ordered = orderedTwoLayerCategories(records.data);
   const hasChildren = Boolean(
@@ -790,8 +812,10 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
               {ordered.map(({ row, layer, parentName }) => (
                 <tr key={row.id}>
                   <td data-label="Category">
-                    {layer === 2 ? "↳ " : ""}
-                    <strong>{categoryName(row)}</strong>
+                    <strong>
+                      {layer === 2 ? "↳ " : ""}
+                      {categoryName(row)}
+                    </strong>
                     <small>{row.slug}</small>
                   </td>
                   <td data-label="Layer / Parent">
@@ -838,7 +862,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
         )}
       </section>
       {editing && (
-        <section className="a-panel a-gap-top">
+        <section className="a-panel a-gap-top" ref={formPanel}>
           <header className="a-panel-header">
             <h2>{editing.id ? "Edit 2-layer category" : "Add 2-layer category"}</h2>
           </header>
@@ -850,9 +874,14 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     name="category-name-en"
                     required
                     value={editing.name.en}
-                    onChange={(e) =>
-                      setEditing({ ...editing, name: { ...editing.name, en: e.target.value } })
-                    }
+                    onChange={(e) => {
+                      const follows = !editing.id && (editing.slug === "" || editing.slug === slugify(editing.name.en));
+                      setEditing({
+                        ...editing,
+                        name: { ...editing.name, en: e.target.value },
+                        ...(follows ? { slug: slugify(e.target.value) } : {}),
+                      });
+                    }}
                   />
                 </Field>
                 <Field label="Description">
@@ -869,7 +898,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                 <input
                   name="categorySlug"
                   required
-                  pattern="[a-z0-9][a-z0-9-]*"
+                  pattern="[a-z0-9][a-z0-9\-]*"
                   value={editing.slug}
                   onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
                 />

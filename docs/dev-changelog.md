@@ -28,6 +28,13 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Admin Products and Categories bug fixes (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Walked the admin Products and Categories screens against a local database (create, edit, publish, price toggle, public catalog check) and fixed what broke or confused.
+- **Fixes** (`components/admin/live-catalog.tsx`): (1) the slug `pattern` was an invalid regex under the browser's `v` flag (`[a-z0-9-]` → `[a-z0-9\-]`), which logged a console error and disabled slug validation on both forms; (2) URL slug now auto-fills from the name for new products and categories until the admin edits it; (3) "Add category" opens its form below the 60-row table, so the click looked dead: it now scrolls to the form and focuses the name; (4) sub-category "↳" no longer sits on its own line (rows were doubly tall); (5) the button on already-published products reads "Publish changes" instead of "Publish draft".
+- **Verified**: tsc and eslint clean; in the browser: product create/edit/publish, price toggle (public catalog shows "BDT 1,500"), category create with auto slug, console free of the pattern error. Not changed: the register tables still scroll sideways on narrow screens.
+- **Local data**: a test product "Test Linear Pendant 1200" (published) and a draft category "Garden & Patio Lights" exist only in the local test database.
+
 ### 2026-12-09 — Admin phone search for requests and quotations (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Guests already submit quotation requests without login (`/api/requests` needs only same-origin; name + phone required, email optional; stored as `GuestIdentity`). Admin could not find them by phone. The Customer requests search and the new Quotations register search now match phone numbers in any typed format (`+880 1711-000000`, `01711000000`, `1711`) for guests and registered customers, plus name, reference/quotation number and email. The Quotations register also shows a "Customer / phone" column.
