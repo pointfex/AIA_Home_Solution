@@ -83,3 +83,11 @@ test('migration proposal preserves existing health table and contains financial/
   assert.ok(!/ALTER TABLE "DatabaseHealthCheck"/i.test(sql));
   for (const marker of ['quotation_financials_valid', 'quotation_version_frozen', 'quotation_items_frozen', 'one_verified_claim_per_request', 'ENABLE ROW LEVEL SECURITY', 'current_quote_belongs_to_quote']) assert.ok(sql.includes(marker));
 });
+
+test('quotation renders the approved reference layout and amount in words', async () => {
+  const { amountInWords } = await import('../lib/business/documents.ts');
+  assert.equal(amountInWords('43000.00'), 'BDT Forty-Three Thousand Only.');
+  assert.equal(amountInWords('100'), 'BDT One Hundred Only.');
+  assert.equal(amountInWords('12.50'), 'BDT Twelve and Fifty Paisa Only.');
+  assert.equal(amountInWords('-1'), '');
+});

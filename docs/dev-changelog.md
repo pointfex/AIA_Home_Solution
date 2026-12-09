@@ -28,6 +28,26 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Quotation PDF rebuilt to the Specification v2 Attachment A reference (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: `renderQuotation` now follows the quotation reference on page 6 of the Team Oxygen specification PDF: two-tone green/brass top bar, large logo with company block and website, brass rule, "Commercial proposal / Quotation" title with an "OFFICIAL ESTIMATE" tag (issued) or DRAFT/DEMO, "Prepared for" block beside Quotation no. / Issue date / Valid until / Prepared by, a "Project / Site" bar, dark-green item table with zebra rows and "Amount (BDT)", faint diagonal logo watermark, "Amount in words" with the Sales Memo note beside the totals, and two-column bulleted Terms & Conditions / Payment Terms.
+- **Changes**: `lib/business/documents.ts` (quotation-scoped `.quote-doc` styles via a `quote` flag on `frame`, new `amountInWords`, bulleted terms, `summaryBlock`); `scripts/phase-a.test.mjs` (amount-in-words test). Memo, receipt, challan, letter and credit-note layouts are unchanged apart from the shared "Amount (BDT)" column heading and widths.
+- **Notes**: website line is derived from the company email domain (snapshot has no website field); amount in words is English-only and uses thousands grouping to match `money()`; Bengali quotations show the note without words. Verified in the browser from rendered HTML only; the Chromium PDF export was not run locally.
+
+### 2026-12-09 — Add to Cart fly-to-cart animation + prominent WhatsApp/Email buttons (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Upgraded Antigravity's basic "Added to Cart" state. Click now sweeps the button green, draws the check, bursts sparks, flies the product thumbnail in an arc to the header cart (which bumps and rings), and respects `prefers-reduced-motion`. Email/WhatsApp became solid 48px buttons (WhatsApp green, Email obsidian + brass icon) under an "Ask us directly" divider.
+- **Changes**: new `lib/cart-fly.ts` (`flyToCart`, WAAPI, no deps); `components/site/product-actions.tsx`, `components/site/header.tsx` (`data-cart-target`), `app/design-tokens.css`.
+- **Verification**: tsc + eslint clean. Visuals checked in a static harness only (DB unreachable locally); NOT VISUALLY VERIFIED on the real catalog, dark theme, or Bengali.
+
+### 2026-12-09 — Remote Supabase pooler taxonomy timeout fix & verified product upload (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Added `{ maxWait: 10000, timeout: 30000 }` to the interactive transaction in `prisma/seed-catalog-taxonomy.ts` so remote Supabase pooler connections do not hit Prisma's default 5s P2028 timeout when seeding all 52 two-layer categories. With owner approval, deployed the 2 pending migrations (`20261209000000_phone_auth_protected_root`, `20261209010000_administration_step_up`), seeded the 2-layer categories, and uploaded all 10 verified Dahua & Hikvision cameras (`contentKind: "verified-product"`, no fabricated prices).
+- **Changes**:
+  - `prisma/seed-catalog-taxonomy.ts`: Raised CLI `$transaction` timeout to `30000ms` (`maxWait: 10000`).
+  - `components/site/product-card.tsx`, `components/site/catalog.tsx`: Guarded `ProductQuickView` unmount/Activity `node.close()` cleanup and `Catalog.update()` `replaceState` so navigating via `Request Quotation` inside Quick View preserves `?product=<slug>` on `/en/request`.
+  - `app/design-tokens.css`, `components/ui/icon.tsx`, `components/site/{category-filter,catalog,product-actions,public-page,request-flow,cart-page}.tsx`: Aligned Catalog, Cart, and Request pages strictly to `design.md` (`--sf-*` / `--ui-*`, Cormorant + Geist, `8px`/`14px` radii, 44px targets), switched product model names on cards/Quick View/detail/Cart to upright `Geist` (`--sf-sans` `600`), added tactile `Added to Cart` animation + `View cart` link + prominent `Email AIA` & `WhatsApp` icon action pills, fixed WCAG contrast on `.card-brand`/`.filter-reset-link`, redesigned Category sidebar tree, modernized Search & Filter toolbar, added URL-synced pagination (default 6/page, Admin-customizable), rebuilt `/en/cart`, and fixed `/en/request` `<legend>` overflow, ungrouped follow-up/consent alignment, and Tab order.
+
 ### 2026-12-09 — Product catalog, 2-layer categories, public price toggle, and admin customization (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Implemented the v2 Product Section across public catalog, Quick View, Quotation handoff, and Admin Product/Category CMS without any Prisma schema migration.
