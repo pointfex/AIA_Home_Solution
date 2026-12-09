@@ -46,8 +46,9 @@ Copy [.env.example](.env.example); never commit `.env`, `.env.local`, or other s
 | Group | Variables |
 | --- | --- |
 | Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `DATABASE_URL`, `DIRECT_URL` |
-| Auth / business | `AIA_BUSINESS_ENABLED`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `AIA_MFA_ENABLED`, `AIA_PRODUCTION_AUTH_VERIFIED`, `AIA_TRUSTED_IP_HEADER` |
-| Storage | `AIA_STORAGE_DRIVER`, `AIA_STORAGE_PRIVATE_VERIFIED` |
+| Auth / business | `AIA_BUSINESS_ENABLED`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AIA_MFA_ENABLED`, `AIA_PRODUCTION_AUTH_VERIFIED`, `AIA_TRUSTED_IP_HEADER` |
+| Root bootstrap (CLI-only) | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PHONE` (used only by `scripts/provision-root.mjs`) |
+| Storage | `AIA_STORAGE_DRIVER`, `AIA_STORAGE_PRIVATE_VERIFIED`, `AIA_S3_BUCKET`, `AIA_S3_ENDPOINT`, `AIA_S3_REGION`, `AIA_S3_PATH_STYLE`, `AIA_S3_ACCESS_KEY_ID`, `AIA_S3_SECRET_ACCESS_KEY` |
 | PDF | `AIA_PDF_BROWSER_WS`, `AIA_PDF_EXECUTABLE` |
 | Email | `AIA_EMAIL_PROVIDER`, `AIA_EMAIL_SENDING_ENABLED`, `AIA_EMAIL_PROVIDER_VERIFIED`, `AIA_EMAIL_FROM`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `AIA_EMAIL_WORKER_SECRET` |
 
@@ -86,6 +87,8 @@ docs/               Architecture, deployment, database, status and changelog
 - Better Auth resolves a phone number or email to a credential account and accepts Google OAuth when configured. Users who sign in with Google complete phone binding before entering the workspace or customer portal.
 - The server checks the live session and role for protected requests. The four tiers are `SUPER_ADMIN`, `ADMIN`, `STAFF`, and `CUSTOMER`. The database protects the provisioned Super Admin record. Staff are limited to assigned operational views, and customers use the quotation portal.
 - Administrator sign-in does not prompt for TOTP. `SUPER_ADMIN` and `ADMIN` enroll an authenticator and supply a fresh code when saving protected Administration changes, including account management, company settings, and document defaults, or when changing their own passwords. The code is consumed in the same database transaction as the write. Customer password changes require the current password.
+- **Admin Profile & Security** (`/[lang]/admin/settings?tab=account` and the Admin account menu) is strictly restricted to `SUPER_ADMIN` and `ADMIN` roles (`STAFF` and `CUSTOMER` receive HTTP `403` and do not see the UI entry point). Eligible administrators can update their `displayName` (`phone` and `email` are read-only and immutable; `PATCH /api/admin/profile` rejects `phone` modifications with `403 PHONE_IMMUTABLE`), change their password with their current password plus a fresh 6-digit MFA code (revoking other active sessions), and rotate their TOTP authenticator with their current 6-digit MFA code (generating a new QR code, setup key, and recovery codes, and committing only after verifying a code from the new app so cancelling mid-rotation never locks out the account).
+- Initial authenticator enrollment (`/[lang]/security/mfa-setup`) hides the password step once the QR code, setup key, and recovery codes are generated, and renders recovery codes in a responsive wrap-safe grid across mobile and desktop themes.
 - The public storefront reads published catalog data, verified reviews, and approved editorial records. Empty views remain empty when no published records match.
 
 ## Verification
@@ -119,4 +122,10 @@ The pull-request workflow uses an unreachable placeholder database and disables 
 
 ## Deployment
 
-Docker (standalone output) and Vercel are supported; see the deployment docs above. Automatic Git deployments are disabled until a reviewed release workflow is approved. Don't apply production migrations or destructive DB commands without explicit approval.
+Docker (standalone output via `BUILD_STANDALONE=1`) and Vercel (native Next.js output) are supported; see the deployment docs above. Automatic Git deployments are disabled in [vercel.json](vercel.json) until a reviewed release workflow is approved. Don't apply production migrations or destructive DB commands without explicit approval.
+
+### Vercel + Supabase Checklist
+1. **Runtime & Package Manager**: Pin Node `24.x` and set `ENABLE_EXPERIMENTAL_COREPACK=1` in Vercel project settings so `pnpm@12.16.1` runs `prisma generate && next build && node scripts/package-pdf-assets.mjs`. Leave `BUILD_STANDALONE` unset on Vercel (Prisma automatically targets `rhel-openssl-3.0.x` on Vercel and `debian-openssl-3.0.x` in Docker; set `PRISMA_CLI_BINARY_TARGETS` only if sharing a local build across mismatched Linux OpenSSL distros).
+2. **Supabase URLs**: Set `DATABASE_URL` to the Supabase **Transaction pooler** (`:6543/postgres?pgbouncer=true`) and `DIRECT_URL` to the **Session pooler** (`:5432/postgres`), URL-encoding reserved password characters (such as `@` → `%40`).
+3. **Auth & MFA**: Set `BETTER_AUTH_URL` to the canonical `https://` production origin (non-HTTPS URLs outside loopback fail closed), a random 32+ byte `BETTER_AUTH_SECRET`, `AIA_BUSINESS_ENABLED=true`, and `AIA_MFA_ENABLED=true`.
+4. **Migrations & Super Admin Bootstrap**: From a trusted operator shell against the target database, run `prisma migrate deploy` (uses `DIRECT_URL`), then run `node --env-file=.env.local scripts/provision-root.mjs` once with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PHONE` set, complete onboarding + TOTP MFA enrollment, and delete the local `.onboarding/` directory immediately.

@@ -425,7 +425,7 @@ export function SecurityPanel({
     </section>
   );
 
-  const setupSection = signedIn && (step === "setup" || (!step && mfaRequired)) && (
+  const setupSection = signedIn && !uri && (step === "setup" || (!step && mfaRequired)) && (
     <section className="security-card">
       <h2>
         {!enrolled
