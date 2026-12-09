@@ -5,7 +5,7 @@ import {
   Geist,
   Hind_Siliguri,
 } from "next/font/google";
-import { dictionaries } from "@/lib/i18n";
+import { dictionaries, isLocale } from "@/lib/i18n";
 import { company } from "@/lib/public-content";
 import { brandingDefaults } from "@/lib/branding";
 import { ThemeInitialization } from "@/components/site/theme-initialization";
@@ -51,7 +51,7 @@ const bengaliHeadings = Anek_Bangla({
 });
 
 export function generateStaticParams() {
-  return [{ lang: "en" }];
+  return [{ lang: "en" }, { lang: "bn" }];
 }
 
 export const metadata: Metadata = {
@@ -74,12 +74,16 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: Promise<{ lang: string }>;
 }) {
+  const { lang } = await params;
+  const locale = isLocale(lang) ? lang : "en";
   return (
     <html
-      lang="en"
+      lang={locale}
       className={`${geistSans.variable} ${editorial.variable} ${bengali.variable} ${bengaliHeadings.variable} h-full antialiased`}
       suppressHydrationWarning
       data-scroll-behavior="smooth"
@@ -89,7 +93,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-full" suppressHydrationWarning>
         <a className="skip-link" href="#main-content">
-          {dictionaries.en.skip}
+          {dictionaries[locale].skip}
         </a>
         <Suspense fallback={null}><PublishedFrame>{children}
         <Suspense fallback={null}>

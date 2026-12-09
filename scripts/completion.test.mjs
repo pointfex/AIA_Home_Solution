@@ -5,6 +5,8 @@ import {verifyEmailWebhook,emailSendingConfigured,ResendProvider,DeliveryError} 
 import {processEmailJob,reconcileDelivery} from '../lib/business/email-delivery.ts';
 import {renderCreditNote} from '../lib/business/credit-note.ts';
 import {navigationSchema} from '../lib/business/editorial.ts';
+import {contentInput, publishedContentBodySchema} from "../lib/business/validation.ts";
+import {infoPageKeys, infoPath, resolveInfoRoute} from "../lib/info-routes.ts";
 import {navigationKeys} from '../lib/navigation.ts';
 test('Email sending defaults closed; provider uses stable idempotency and bounded errors',async()=>{assert(!emailSendingConfigured({}));assert(!emailSendingConfigured({AIA_EMAIL_SENDING_ENABLED:'true'}));let captured;const provider=new ResendProvider('unit-key','sender@example.invalid',async(url,request)=>{captured={url,request};return Response.json({id:'unit-provider-id'});});const email={id:'unit',revision:1,subject:'Safe subject',html:'<p>Escaped content</p>',from:'sender@example.invalid',replyTo:null,to:['recipient@example.invalid'],cc:[],bcc:[]};assert.equal((await provider.send(email,'stable-key')).providerId,'unit-provider-id');assert.equal(captured.request.headers['Idempotency-Key'],'stable-key');assert.equal(captured.url,'https://api.resend.com/emails');await assert.rejects(provider.send({...email,from:'other@example.invalid'},'key'),DeliveryError);const busy=new ResendProvider('key',email.from,async()=>new Response('',{status:429}));await assert.rejects(busy.send(email,'key'),e=>e.retryable&&e.code==='PROVIDER_HTTP_429');});
 test('Webhook verification uses exact bytes, timestamp bounds, versioned signatures and replay IDs',()=>{const secret='whsec_'+Buffer.alloc(32,7).toString('base64'),raw=Buffer.from('{"type":"email.delivered","data":{"email_id":"unit-id"}}'),now=Date.now(),time=String(Math.floor(now/1000)),id='unit-event',sign=createHmac('sha256',Buffer.alloc(32,7)).update(id+'.'+time+'.').update(raw).digest('base64'),headers=new Headers({'svix-id':id,'svix-timestamp':time,'svix-signature':'v2,ignored v1,'+sign});assert.deepEqual(verifyEmailWebhook(raw,headers,secret,now),{eventId:id,providerId:'unit-id',type:'email.delivered'});assert.throws(()=>verifyEmailWebhook(Buffer.concat([raw,Buffer.from(' ')]),headers,secret,now));assert.throws(()=>verifyEmailWebhook(raw,headers,secret,now+301000));});
@@ -61,4 +63,33 @@ test('processEmailJob and reconcileDelivery handle retry, lease recovery, and we
  assert.ok(state.audits.some(a=>a.action==='email.retry_scheduled'));
  assert.ok(state.audits.some(a=>a.action==='email.provider_event'));
  await reconcileDelivery(tx,'unknown-provider-id');
+});
+
+
+test("Info routes and structured CMS drafts use the same fixed page keys", () => {
+  const infoPage = {
+    menuLabel: "Info",
+    intro: "Company overview",
+    sections: [{ heading: "Our work", text: "Lighting", image: { src: "/api/media/certificate", alt: "Certificate scan" } }],
+  };
+  const draft = {
+    revision: 0, kind: "PAGE", slug: "certificate",
+    title: { en: "Certificates", bn: "সনদপত্র" },
+    body: { en: { infoPage }, bn: { infoPage: { ...infoPage, menuLabel: "সনদপত্র" } } },
+    seo: { en: { title: "", description: "" }, bn: { title: "", description: "" } },
+  };
+  for (const slug of infoPageKeys) {
+    assert.equal(resolveInfoRoute(infoPath(slug).split("/")), slug);
+    assert.ok(contentInput.safeParse({ ...draft, slug }).success);
+  }
+  assert.equal(resolveInfoRoute(["info", "other"]), undefined);
+  assert.equal(resolveInfoRoute(["info", "privacy", "typo"]), undefined);
+  assert.ok(!contentInput.safeParse({ ...draft, slug: "home" }).success);
+  assert.ok(!contentInput.safeParse({ ...draft, body: { ...draft.body, bn: {} } }).success);
+  assert.ok(!contentInput.safeParse({ ...draft, title: { ...draft.title, bn: " " } }).success);
+  assert.ok(!contentInput.safeParse({ ...draft, body: { ...draft.body, en: { infoPage: { ...infoPage, html: "<b>raw HTML</b>" } } } }).success);
+  assert.ok(!contentInput.safeParse({ ...draft, body: { ...draft.body, en: { infoPage: { ...infoPage, image: { src: "https://example.org/image", alt: "image" } } } } }).success);
+  const oversized = { ...infoPage, sections: Array.from({ length: 5 }, () => ({ heading: "বিবরণ", text: "ক".repeat(10000) })) };
+  assert.ok(!contentInput.safeParse({ ...draft, body: { ...draft.body, bn: { infoPage: oversized } } }).success);
+  assert.ok(publishedContentBodySchema.safeParse({ copy: { aboutCopy: "Legacy policy" } }).success);
 });

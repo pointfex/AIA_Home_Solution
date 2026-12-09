@@ -1,4 +1,5 @@
 import {reviewSchema,navigationSchema} from './editorial.ts';
+import {isInfoSlug} from "../info-routes.ts";
 import {z} from "zod";
 import {youtubeVideoId} from "./youtube.ts";
 export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000)}).strict();
@@ -51,7 +52,35 @@ export const officeLocationSchema=z.object({
   coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().nullable(),
 }).strict();
 
-export const contentBodySchema=z.object({review:reviewSchema.optional(),navigation:navigationSchema.optional(),job:jobPublicSchema.optional(),project:projectPublicSchema.optional(),copy:z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.string().max(15000),z.array(z.string().max(2000)).max(30)])).default({}),leadership:z.object({name:z.string().max(160),designation:z.string().max(160),biography:z.string().max(10000),photo:imagePath.optional()}).optional(),heroImage:imagePath.optional(),homepage:homepageSectionsSchema.optional(),officeLocation:officeLocationSchema.optional(),hiddenSections:z.array(z.enum(["categories","services","projects","reviews","trust","cta"])).max(6).default([])}).strict();
+export const infoLimits = {
+  title: 180, menuLabel: 60, intro: 1200, summary: 240, sections: 40, body: 10000, list: 3000, alt: 500,
+} as const;
+export const maxJsonBodyBytes = 128 * 1024;
+
+const infoImageSchema = z.object({
+  src: imagePath,
+  alt: z.string().trim().min(1).max(infoLimits.alt),
+}).strict();
+const infoSectionSchema = z.object({
+  heading: z.string().trim().max(infoLimits.title),
+  detail: z.string().trim().max(infoLimits.title).optional(),
+  text: z.string().trim().max(infoLimits.body),
+  list: z.string().trim().max(infoLimits.list).optional(),
+  image: infoImageSchema.optional(),
+}).strict().refine(section => Boolean(section.heading || section.text), {
+  path: ["heading"], message: "Enter a heading or body text.",
+});
+export const infoPageSchema = z.object({
+  menuLabel: z.string().trim().min(1).max(infoLimits.menuLabel),
+  contactLabel: z.string().trim().max(infoLimits.menuLabel).optional(),
+  intro: z.string().trim().max(infoLimits.intro),
+  summary: z.string().trim().max(infoLimits.summary).optional(),
+  image: infoImageSchema.optional(),
+  sections: z.array(infoSectionSchema).max(infoLimits.sections),
+}).strict();
+export type InfoContent = z.infer<typeof infoPageSchema>;
+
+export const contentBodySchema=z.object({review:reviewSchema.optional(),navigation:navigationSchema.optional(),job:jobPublicSchema.optional(),project:projectPublicSchema.optional(),copy:z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.string().max(15000),z.array(z.string().max(2000)).max(30)])).default({}),leadership:z.object({name:z.string().max(160),designation:z.string().max(160),biography:z.string().max(10000),photo:imagePath.optional()}).optional(),heroImage:imagePath.optional(),homepage:homepageSectionsSchema.optional(),officeLocation:officeLocationSchema.optional(),infoPage:infoPageSchema.optional(),hiddenSections:z.array(z.enum(["categories","services","projects","reviews","trust","cta"])).max(6).default([])}).strict();
 // A malformed stored video URL must not hide the rest of the published homepage.
 export const publishedContentBodySchema=z.preprocess(raw=>{
   if(!raw||typeof raw!=="object"||!("homepage" in raw))return raw;
@@ -66,8 +95,18 @@ export const contentInput=z.object({
   body:z.object({en:contentBodySchema,bn:contentBodySchema}).strict(),
   seo:z.object({en:z.object({title:z.string().max(160),description:z.string().max(320)}),bn:z.object({title:z.string().max(160),description:z.string().max(320)})}).strict(),
 }).strict().superRefine((input,ctx)=>{
+  const isInfoDraft = Boolean(input.body.en.infoPage || input.body.bn.infoPage);
+  if (isInfoDraft && new TextEncoder().encode(JSON.stringify(input)).length > maxJsonBodyBytes) {
+    ctx.addIssue({code:"custom",message:"This page is too large to save. Shorten the page copy in English or Bengali."});
+  }
   for(const locale of ["en","bn"] as const){
     const body=input.body[locale];
+    if (body.infoPage && (input.kind !== "PAGE" || (input.slug !== "info" && !isInfoSlug(input.slug)))) {
+      ctx.addIssue({code:"custom",path:["body",locale,"infoPage"],message:"Info content belongs on an Info page."});
+    }
+    if (isInfoDraft && (!body.infoPage || !input.title[locale] || input.title[locale].length > infoLimits.title)) {
+      ctx.addIssue({code:"custom",path:["title",locale],message:"Enter an Info page title and content in both languages."});
+    }
     if(body.homepage&&(input.kind!=="PAGE"||input.slug!=="home"))ctx.addIssue({code:"custom",path:["body",locale,"homepage"],message:"Homepage settings belong on the homepage."});
     if(body.officeLocation&&(input.kind!=="PAGE"||input.slug!=="contact"))ctx.addIssue({code:"custom",path:["body",locale,"officeLocation"],message:"Office details belong on the contact page."});
   }

@@ -28,6 +28,13 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-10 — Admin-managed Info pages (`feat/admin-managed-info-pages`)
+
+- **Storefront** (`app/[lang]/(public)`, `proxy.ts`, `components/site/info-*`, `header.tsx`, `footer.tsx`): The Info dropdown and landing page link to About Us, Our Team, Certificate, Terms & Conditions, Privacy Policy, and Return Policy in English and Bengali. Standalone legacy URLs return permanent redirects. Published labels feed the header, footer, and related-page links.
+- **Responsive Info design** (`components/site/{header,footer,floating-tools,info-*}`, `storefront.css`): Company and policy links appear in two desktop columns and stack on mobile. Policy pages provide section navigation and a reading column. Portrait and certificate displays use separate image treatments. The floating contact control avoids Info links and policy copy.
+- **CMS** (`components/admin/info-editor.tsx`, `lib/info-*`, `lib/business/validation.ts`, `lib/server/{published,security}.ts`): Website & CMS → Info Pages manages bilingual page copy, navigation labels, directory summaries, section order, portraits and credential images, and SEO. Existing permissions, revision checks, audit events, media validation, and publication caching apply. Unpublishing restores the built-in public copy and retains the saved draft. The existing CMS stores all changes without a schema migration.
+- **Verification**: Node 24 lint, TypeScript, 68 tests, and the production build with PDF font packaging passed. Chromium against a disposable PostgreSQL database covered Admin draft and publication, Staff access denial, image upload, and production cache invalidation. The final design sweep covered all seven Info routes at 320, 390, 768, 1024, and 1440px in English light and Bengali dark, including keyboard dismissal and policy jump links. New team profiles and certificates require approved company content.
+
 ### 2026-12-10 — Customer portal, homepage CMS, and storefront media
 
 - **Customer account** (`app/[lang]/account`, `components/auth/customer-account.tsx`): Empty and populated accounts share the portal navigation, identity summary, quotation counters, and sign-out control. The empty state links to quotation requests and the catalog. Sign-out uses the shared confirmation dialog. Existing account routing and quotation access grants still apply.

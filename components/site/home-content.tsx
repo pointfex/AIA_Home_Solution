@@ -280,7 +280,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
               <h2 id="storefront-warranty-title">{warranty?.title || "Warranty & support"}</h2>
               <p>{warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
             </div>
-            <SectionLink href="/en/return-policy" label="Read the return policy" />
+            <SectionLink href="/en/info/return-policy" label="Read the return policy" />
           </div>
           <ul className="storefront-assurances">
             {approvedAssurances.length ? approvedAssurances.map((point, index) => (
