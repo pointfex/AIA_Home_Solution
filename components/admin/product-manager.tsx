@@ -174,7 +174,7 @@ export function ProductManager({
             <Icon name="search" />
             <input
               aria-label="Search demo products"
-              placeholder="Search name, SKU or বাংলা…"
+              placeholder="Search name or SKU…"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -411,14 +411,6 @@ export function ProductManager({
                     value={editing.name}
                     onChange={(e) =>
                       setEditing({ ...editing, name: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="বাংলা নাম" wide>
-                  <input
-                    value={editing.nameBn}
-                    onChange={(e) =>
-                      setEditing({ ...editing, nameBn: e.target.value })
                     }
                   />
                 </Field>

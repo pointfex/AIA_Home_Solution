@@ -31,7 +31,6 @@ export function QuotationEditor({
 }) {
   const [catalog, setCatalog] = useState(""),
     [showCatalog, setShowCatalog] = useState(false);
-  const [previewLocale, setPreviewLocale] = useState(locale);
   function change(key: keyof QuotationDraft, value: string) {
     setQuote({ ...q, [key]: value });
   }
@@ -62,7 +61,7 @@ export function QuotationEditor({
     totals: ReturnType<typeof calculateQuote> | null = null;
   try {
     totals = calculateQuote(q);
-    html = renderQuotation(q, company, previewLocale, fontCss);
+    html = renderQuotation(q, company, locale, fontCss);
   } catch (e) {
     error = (e as Error).message;
   }
@@ -428,17 +427,6 @@ export function QuotationEditor({
           </div>
         </div>
         <div className="a-preview-column">
-          <label className="a-preview-language">
-            Document language{" "}
-            <select
-              name="quotePreviewLocale"
-              value={previewLocale}
-              onChange={(e) => setPreviewLocale(e.target.value as "en" | "bn")}
-            >
-              <option value="en">English</option>
-              <option value="bn">বাংলা</option>
-            </select>
-          </label>
           {error ? (
             <div className="a-validation" role="alert">
               {error}
