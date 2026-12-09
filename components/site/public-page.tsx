@@ -169,7 +169,8 @@ function PageContent({
   if (page === "services") {
     const service = publicServices.find(
       (s) => s.slug === slug && s.status === "published",
-    )!;
+    );
+    if (!service) return null;
     return (
       <section className="section-space">
         <div className="shell">
@@ -230,7 +231,8 @@ function PageContent({
   if (page === "projects") {
     const project = portfolio.find(
       (p) => p.slug === slug && p.status === "published",
-    )!;
+    );
+    if (!project) return null;
     return (
       <section className="section-space">
         <div className="shell">

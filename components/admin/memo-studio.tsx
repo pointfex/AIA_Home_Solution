@@ -158,7 +158,7 @@ export function MemoStudio({
             <Icon name="plus" />
             New custom memo
           </Button>
-          <Button disabled={!!connected&&(!connected.canSave||connected.busy)} onClick={save}>{connected?'Save to PostgreSQL':'Save local draft'}</Button>
+          <Button disabled={!!connected&&(!connected.canSave||connected.busy)} onClick={save}>{connected?'Save Document':'Save local draft'}</Button>
         </div>
       </div>
       {!connected&&<section className="a-conversion-bar">

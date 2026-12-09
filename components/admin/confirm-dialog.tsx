@@ -1,0 +1,142 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useState,
+  type ReactNode,
+} from "react";
+import { Button, useDialogFocus } from "./ui";
+
+export type ConfirmOptions = {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: "primary" | "danger";
+  onConfirm: () => void | Promise<void>;
+};
+
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  variant = "primary",
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: "primary" | "danger";
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const titleId = useId();
+  const messageId = useId();
+  const dialog = useDialogFocus(open);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="a-modal-backdrop a-confirm-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <section
+        {...dialog}
+        className="a-modal a-confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={messageId}
+        onKeyDown={(event) => {
+          dialog.onKeyDown(event);
+          if (event.key === "Escape" && !busy) onCancel();
+        }}
+      >
+        <header>
+          <h2 id={titleId}>{title}</h2>
+        </header>
+        <div className="a-confirm-body">
+          <p id={messageId}>{message}</p>
+        </div>
+        <footer className="a-modal-footer a-confirm-actions">
+          <Button secondary disabled={busy} onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+          <button
+            type="button"
+            className={`a-button ${variant === "danger" ? "a-button-danger" : ""}`}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy ? "Please wait…" : confirmLabel}
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+const ConfirmContext = createContext<((options: ConfirmOptions) => void) | null>(
+  null,
+);
+
+export function useConfirm() {
+  const ctx = useContext(ConfirmContext);
+  if (!ctx) {
+    throw new Error("useConfirm must be used inside ConfirmDialogProvider.");
+  }
+  return ctx;
+}
+
+export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
+  const [pending, setPending] = useState<ConfirmOptions | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const openConfirm = useCallback((options: ConfirmOptions) => {
+    setPending(options);
+  }, []);
+
+  async function handleConfirm() {
+    if (!pending || busy) return;
+    setBusy(true);
+    try {
+      await pending.onConfirm();
+    } finally {
+      setBusy(false);
+      setPending(null);
+    }
+  }
+
+  return (
+    <ConfirmContext.Provider value={openConfirm}>
+      {children}
+      <ConfirmDialog
+        open={!!pending}
+        title={pending?.title || ""}
+        message={pending?.message || ""}
+        confirmLabel={pending?.confirmLabel}
+        cancelLabel={pending?.cancelLabel}
+        variant={pending?.variant}
+        busy={busy}
+        onConfirm={() => void handleConfirm()}
+        onCancel={() => {
+          if (!busy) setPending(null);
+        }}
+      />
+    </ConfirmContext.Provider>
+  );
+}
+

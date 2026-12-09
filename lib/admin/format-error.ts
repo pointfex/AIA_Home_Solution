@@ -1,0 +1,292 @@
+export type ValidationIssue = {
+  path?: (string | number)[];
+  message?: string;
+  code?: string;
+};
+
+export type ApiErrorPayload = {
+  status?: number;
+  error?: string;
+  issues?: ValidationIssue[];
+};
+
+export class AdminApiError extends Error {
+  code?: string;
+  status?: number;
+
+  constructor(message: string, code?: string, status?: number) {
+    super(message);
+    this.name = "AdminApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{0,100}$/;
+
+export function isValidSlug(value: string): boolean {
+  return SLUG_REGEX.test(value.trim());
+}
+
+export function validateSlugField(
+  value: string,
+  example = "sales-executive",
+): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return `Web Page Link is required. Use lowercase letters, numbers, and hyphens (for example: ${example}).`;
+  }
+  if (!SLUG_REGEX.test(trimmed)) {
+    return `Please enter a valid page link using only lowercase letters, numbers, and hyphens (for example: ${example}).`;
+  }
+  return null;
+}
+
+const ERROR_CODE_MESSAGES: Record<string, string> = {
+  STALE_REVISION:
+    "This item was updated by someone else. Please reload the page before saving your changes.",
+  CONTENT_SLUG_EXISTS:
+    "An item with this name or link already exists. Please choose a different one.",
+  SLUG_EXISTS:
+    "An item with this web page link already exists. Please choose a different link.",
+  SKU_EXISTS:
+    "A product with this product code (SKU) already exists. Please use a different code.",
+  DUPLICATE_ENTRY:
+    "An item with this name or link already exists. Please choose a different one.",
+  PERMISSION_DENIED:
+    "You do not have permission to perform this action. Please contact an Administrator.",
+  UNAUTHORIZED: "Your session has expired. Please sign in again.",
+  MFA_REQUIRED:
+    "Please verify your authenticator code before continuing.",
+  SENSITIVE_REAUTH_REQUIRED:
+    "Please confirm your password and authenticator code to continue.",
+  ADMIN_MFA_SETUP_REQUIRED:
+    "Set up your authenticator app before making administration changes.",
+  ADMIN_MFA_CODE_REQUIRED:
+    "Enter the six-digit code from your authenticator app.",
+  ADMIN_MFA_CODE_INVALID:
+    "That authenticator code did not match or has expired. Please enter the current code.",
+  ADMIN_MFA_CODE_USED:
+    "That code was already used. Please wait for a new code and try again.",
+  ADMIN_MFA_UNAVAILABLE:
+    "Your authenticator could not be verified. Please sign in again and check your security settings.",
+  TRY_AGAIN_LATER:
+    "Too many attempts. Please wait a few minutes before trying again.",
+  USER_CHANGE_FORBIDDEN:
+    "You do not have permission to update this user account.",
+  PASSWORD_RESET_FORBIDDEN:
+    "You do not have permission to reset this person's password.",
+  USER_ACCESS_UNCHANGED: "This account already has that level of access.",
+  PHONE_REQUIRED:
+    "This person must add a phone number before joining the team.",
+  IDENTITY_UNAVAILABLE:
+    "That phone number or email address is already in use.",
+  ACCOUNT_SUSPENDED:
+    "Restore access to this account before resetting its password.",
+  MODULE_NOT_ENABLED_FOR_RELEASE:
+    "This feature is currently unavailable for direct updates.",
+  PROJECT_NOT_FOUND:
+    "This project could not be found. Please refresh the list.",
+  NOTIFICATION_NOT_FOUND:
+    "This notification could not be found. Please refresh the list.",
+  USE_REVIEWED_ARCHIVE_ACTION:
+    "Direct deletion is disabled. Please archive the item instead.",
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  slug: "Web Page Link",
+  sku: "Product Code (SKU)",
+  title: "Title",
+  name: "Name",
+  description: "Description",
+  categoryId: "Category",
+  category: "Category",
+  unit: "Unit",
+  unitPrice: "Unit Price",
+  sortOrder: "Display Order",
+  email: "Email Address",
+  phone: "Phone Number",
+  whatsapp: "WhatsApp Number",
+  address: "Address",
+  client: "Customer Name",
+  items: "Line Items",
+  quantity: "Quantity",
+  validUntil: "Valid Until Date",
+  team: "Team / Department",
+  location: "Location",
+  responsibilities: "Responsibilities",
+  requirements: "Requirements",
+  reason: "Reason",
+  evidenceRef: "Reference / Evidence",
+  evidence: "Verification Evidence",
+  quote: "Review Text",
+  rating: "Rating",
+  subject: "Email Subject",
+  body: "Message Content",
+  to: "Recipient Email",
+  templateId: "Email Template",
+  key: "Template Name",
+  paymentId: "Original Payment",
+  amount: "Amount",
+  saleId: "Sale Reference",
+  note: "Note",
+  dueAt: "Due Date",
+  scheduledAt: "Scheduled Date & Time",
+  image: "Image",
+  images: "Images",
+  logo: "Logo Image",
+  heroImage: "Banner Image",
+  cover: "Cover Image",
+  deliveryReference: "Delivery Reference",
+  mfaCode: "Authenticator Code",
+};
+
+function labelForPath(path?: (string | number)[]): string {
+  if (!path || !path.length) return "";
+  const ignored = new Set(["body", "en", "bn", "editorial", "job", "project", "review", "draft", "seo"]);
+  const meaningful = path
+    .filter((segment) => typeof segment === "string" && !ignored.has(segment))
+    .map(String);
+  const last = meaningful.at(-1) || String(path.at(-1) || "");
+  if (FIELD_LABELS[last]) return FIELD_LABELS[last];
+  if (!last || /^\d+$/.test(last)) return "";
+  return last
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/^\w/, (c) => c.toUpperCase());
+}
+
+function formatIssue(issue: ValidationIssue): string {
+  const path = issue.path || [];
+  const raw = (issue.message || "").trim();
+  const lower = raw.toLowerCase();
+  const isSlugPath = path.some((segment) => String(segment).toLowerCase().includes("slug"));
+
+  if (
+    isSlugPath &&
+    (lower.includes("pattern") ||
+      lower.includes("regex") ||
+      lower.includes("invalid") ||
+      lower.includes("match") ||
+      lower.includes("small") ||
+      lower.includes("required"))
+  ) {
+    return "Please enter a valid page link using only lowercase letters, numbers, and hyphens (for example: sales-executive).";
+  }
+
+  const label = labelForPath(path);
+
+  if (
+    lower.includes("invalid email") ||
+    (label === "Email Address" && lower.includes("invalid"))
+  ) {
+    return "Please enter a valid email address.";
+  }
+
+  if (lower.includes("invalid url") || lower.includes("url")) {
+    return label
+      ? `Please enter a valid web address for ${label}.`
+      : "Please enter a valid web address.";
+  }
+
+  if (
+    lower.includes("required") ||
+    lower.includes("expected string") ||
+    lower.includes("too_small") ||
+    lower.includes("at least 1") ||
+    lower.includes("nonempty")
+  ) {
+    return label
+      ? `${label} is required.`
+      : "Please fill in all required fields before saving.";
+  }
+
+  if (lower.includes("too_big") || lower.includes("at most") || lower.includes("maximum")) {
+    return label
+      ? `${label} is too long. Please shorten it and try again.`
+      : "One of the fields is too long. Please shorten it and try again.";
+  }
+
+  if (lower.includes("invalid_type") || lower.includes("expected number") || lower.includes("nan")) {
+    return label
+      ? `Please enter a valid value for ${label}.`
+      : "Please check the entered values and try again.";
+  }
+
+  if (lower.includes("pattern") || lower.includes("regex") || lower.includes("invalid")) {
+    return label
+      ? `Please enter a valid ${label.toLowerCase()}.`
+      : "Some details are not in the expected format. Please check your entries and try again.";
+  }
+
+  return label
+    ? `Please check ${label} and try again.`
+    : "Please fill in all required fields before saving.";
+}
+
+const TECHNICAL_PATTERN =
+  /prisma|zod|sql|econnrefused|syntaxerror|typeerror|unexpected token|regex|\/\^|body\.|editorial\.|invalid_type|too_small|p20\d\d|http\s*\d{3}|status\s*\d{3}|stack|json/i;
+
+export function formatAdminError(input: ApiErrorPayload | unknown): string {
+  if (input instanceof AdminApiError) {
+    return input.message;
+  }
+
+  if (input && typeof input === "object" && !(input instanceof Error)) {
+    const payload = input as ApiErrorPayload;
+    const code = typeof payload.error === "string" ? payload.error.trim() : "";
+
+    if (payload.status === 401) {
+      return "Your session has expired. Please sign in again.";
+    }
+    if (payload.status === 403) {
+      return "You do not have permission to perform this action. Please contact an Administrator.";
+    }
+    if (code && Object.hasOwn(ERROR_CODE_MESSAGES, code)) {
+      return ERROR_CODE_MESSAGES[code];
+    }
+    if (Array.isArray(payload.issues) && payload.issues.length > 0) {
+      const messages = Array.from(new Set(payload.issues.map(formatIssue)));
+      return messages.slice(0, 3).join(" ");
+    }
+    if (payload.status === 409 || /unique|duplicate|already exists|p2002/i.test(code)) {
+      return "An item with this name or link already exists. Please choose a different one.";
+    }
+    if (payload.status === 404) {
+      return "This item could not be found. Please refresh and try again.";
+    }
+    if (payload.status === 422 || payload.status === 400) {
+      return "Please fill in all required fields with valid details before saving.";
+    }
+    if (payload.status === 429) {
+      return "Too many attempts. Please wait a moment and try again.";
+    }
+    if (payload.status && payload.status >= 500) {
+      return "Something went wrong while saving your changes. Please try again.";
+    }
+    if (code && !TECHNICAL_PATTERN.test(code) && !/^[A-Z0-9_]+$/.test(code)) {
+      return code;
+    }
+    return "Something went wrong while saving your changes. Please try again.";
+  }
+
+  const raw = input instanceof Error ? input.message : typeof input === "string" ? input : "";
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "Something went wrong while saving your changes. Please try again.";
+  }
+  if (Object.hasOwn(ERROR_CODE_MESSAGES, trimmed)) {
+    return ERROR_CODE_MESSAGES[trimmed];
+  }
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(trimmed)) {
+    return "Unable to connect to the server. Please check your internet connection and try again.";
+  }
+  if (/unique|duplicate|already exists|p2002/i.test(trimmed)) {
+    return "An item with this name or link already exists. Please choose a different one.";
+  }
+  if (TECHNICAL_PATTERN.test(trimmed) || /^[A-Z0-9_]+$/.test(trimmed)) {
+    return "Something went wrong while saving your changes. Please try again.";
+  }
+  return trimmed;
+}
+
