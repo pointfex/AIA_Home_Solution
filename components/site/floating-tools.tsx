@@ -1,172 +1,131 @@
 "use client";
-import {usePublished,useSiteCopy} from "./published-provider";
+
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useParams } from "next/navigation";
-import { href, isLocale } from "@/lib/i18n";
-
-import { themeStorageKey } from "@/lib/theme";
-import { whatsappUrl } from "@/lib/whatsapp";
+import { usePathname } from "next/navigation";
+import { useLayoutEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { whatsappUrl } from "@/lib/whatsapp";
+import { usePublished } from "./published-provider";
+import { ThemeToggle } from "./theme-toggle";
 
-function applyPreference() {
-  let preference: string | null = null;
-  try {
-    preference = localStorage.getItem(themeStorageKey);
-  } catch {}
-  const theme =
-    preference === "dark" || preference === "light"
-      ? preference
-      : window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
+const protectedControls =
+  'footer a, button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
+
+function cornerBottom(width: number, height: number, right: number, minimumBottom: number, obstacles: DOMRect[]) {
+  const topLimit = 80;
+  let top = window.innerHeight - minimumBottom - height;
+  const blocking = obstacles.filter((rect) => rect.right > right - width - 8 && rect.left < right + 8);
+  for (const rect of blocking.toSorted((a, b) => b.top - a.top)) {
+    if (top < rect.bottom + 8 && top + height > rect.top - 8) top = rect.top - height - 8;
+  }
+  return top >= topLimit ? window.innerHeight - top - height : null;
 }
-function subscribeTheme(notify: () => void) {
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
-  const changed = () => {
-    applyPreference();
-    notify();
-  };
-  const storage = (event: StorageEvent) => {
-    if (event.key === themeStorageKey || event.key === null) changed();
-  };
-  window.addEventListener("aia-theme-change", notify);
-  window.addEventListener("storage", storage);
-  media.addEventListener("change", changed);
-  return () => {
-    window.removeEventListener("aia-theme-change", notify);
-    window.removeEventListener("storage", storage);
-    media.removeEventListener("change", changed);
-  };
-}
-function themeSnapshot() {
-  return document.documentElement.dataset.theme || "system";
-}
-function serverTheme() {
-  return "system";
-}
-export function FloatingTools() {
-  const params = useParams();
-  const locale =
-    typeof params.lang === "string" && isLocale(params.lang)
-      ? params.lang
-      : "en";
-  const {company}=usePublished();
-  const d = useSiteCopy(locale);
-  const theme = useSyncExternalStore(
-    subscribeTheme,
-    themeSnapshot,
-    serverTheme,
-  );
-  // Re-apply stored/system theme when [lang] layout navigation reconciles <html>.
+
+function ContactDock() {
+  const { company } = usePublished();
+  const chat = whatsappUrl(company.contact.whatsapp, company.contact.whatsappMessage.en);
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [inline, setInline] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+
+  function dismiss(restoreFocus = true) {
+    setOpen(false);
+    setInline(false);
+    if (restoreFocus) trigger.current?.focus({ preventScroll: true });
+  }
+
   useLayoutEffect(() => {
-    applyPreference();
-    window.dispatchEvent(new Event("aia-theme-change"));
-  }, [locale]);
-  const [contactOpen, setContactOpen] = useState(false);
-  const contactTrigger = useRef<HTMLButtonElement>(null);
-  function closeContact() {
-    setContactOpen(false);
-    contactTrigger.current?.focus();
-  }
-  const chat = whatsappUrl(
-    company.contact.whatsapp,
-    company.contact.whatsappMessage[locale],
-  );
-  function toggleTheme() {
-    const selected = themeSnapshot() === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = selected;
-    document.documentElement.style.colorScheme = selected;
-    try {
-      localStorage.setItem(themeStorageKey, selected);
-    } catch {}
-    window.dispatchEvent(new Event("aia-theme-change"));
-  }
-  const whatsappIcon = (
-    <>
-      <span className="whatsapp-rays" aria-hidden="true" />
-      <span className="whatsapp-center">
-        <Icon name="whatsapp" />
-      </span>
-    </>
-  );
-  return (
-    <aside
-      className="floating-tools"
-      aria-label={d.quickActions}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && contactOpen) {
-          closeContact();
-          event.stopPropagation();
+    let frame = 0;
+    let layoutChanged = false;
+    function place() {
+      if (!root.current || !dock.current || !dock.current.offsetWidth) return;
+      const box = dock.current.getBoundingClientRect();
+      const obstacles = Array.from(document.querySelectorAll(protectedControls)).flatMap((control) => {
+        if (root.current?.contains(control) || !control.getClientRects().length) return [];
+        const rect = control.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < window.innerHeight ? [rect] : [];
+      });
+      const bottom = cornerBottom(box.width, box.height, box.right, 20, obstacles);
+      dock.current.style.setProperty("--dock-offset", bottom === null ? "" : `${bottom}px`);
+      dock.current.toggleAttribute("data-obstructed", bottom === null && !open);
+
+      if (open && panel.current && !layoutChanged) {
+        const height = panel.current.offsetHeight;
+        const width = Math.min(320, window.innerWidth - 40);
+        const position = bottom === null ? null : cornerBottom(width, height, box.right, bottom + box.height + 8, obstacles);
+        panel.current.style.setProperty("--chat-offset", position === null ? "" : `${position}px`);
+        if (position === null) {
+          layoutChanged = true;
+          setInline(true);
         }
-      }}
-    >
-      <span className="quick-tools-label">{d.quickActions}</span>
-      <button
-        type="button"
-        className="theme-toggle floating-button"
-        onClick={toggleTheme}
-        aria-label={theme === "light" ? d.switchDark : d.switchLight}
-        title={theme === "light" ? d.switchDark : d.switchLight}
-      >
-        <Icon name={theme === "light" ? "moon" : "sun"} />
-      </button>
-      {chat ? (
-        <a
-          className="whatsapp-button floating-button"
-          href={chat}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={d.whatsappChat}
-          title={d.whatsappChat}
-        >
-          {whatsappIcon}
-        </a>
-      ) : (
-        <button
-          ref={contactTrigger}
-          type="button"
-          className="whatsapp-button floating-button"
-          aria-label={d.whatsappInfo}
-          aria-expanded={contactOpen}
-          aria-controls="whatsapp-availability"
-          onClick={() => setContactOpen(!contactOpen)}
-        >
-          {whatsappIcon}
+      }
+    }
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    }
+    place();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(document.body);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (open && inline) panel.current?.scrollIntoView({ block: "end", behavior: "instant" });
+  }, [open, inline]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) dismiss(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) dismiss(root.current?.contains(document.activeElement));
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  return (
+    <aside className="site-quick-tools" aria-label="Website tools" ref={root} data-inline={inline || undefined}>
+      <div className="site-quick-dock" ref={dock}>
+        <ThemeToggle className="site-quick-theme" />
+        <button type="button" className="site-chat-trigger" ref={trigger} aria-label="WhatsApp contact"
+          aria-expanded={open} aria-controls={id} onClick={() => open ? dismiss() : setOpen(true)}>
+          <Icon name="whatsapp" />
         </button>
-      )}
-      {!chat && (
-        <div
-          className="whatsapp-notice"
-          id="whatsapp-availability"
-          hidden={!contactOpen}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              closeContact();
-              event.stopPropagation();
-            }
-          }}
-        >
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={d.closeMenu}
-            onClick={closeContact}
-          >
-            <Icon name="close" />
-          </button>
-          <p>{d.whatsappPending}</p>
-          <Link
-            className="text-link"
-            href={href(locale, "contact")}
-            onClick={() => setContactOpen(false)}
-          >
-            {d.contact}
-          </Link>
+      </div>
+      <section id={id} className="site-chat-card" ref={panel} hidden={!open} aria-labelledby={`${id}-title`}>
+        <div className="site-chat-heading">
+          <h2 id={`${id}-title`}>AI Home Solution BD Limited</h2>
+          <button type="button" aria-label="Close WhatsApp contact" onClick={() => dismiss()}><Icon name="close" /></button>
         </div>
-      )}
+        <p>Need a quotation or product guidance? Chat directly with our team.</p>
+        {chat ? (
+          <a className="site-chat-action" href={chat} target="_blank" rel="noopener noreferrer">Start WhatsApp Chat</a>
+        ) : (
+          <><p>WhatsApp contact is currently unavailable.</p><Link className="site-chat-action" href="/en/contact" onNavigate={() => dismiss(false)}>Contact Us</Link></>
+        )}
+      </section>
     </aside>
   );
+}
+
+export function FloatingTools() {
+  return <ContactDock key={usePathname()} />;
 }

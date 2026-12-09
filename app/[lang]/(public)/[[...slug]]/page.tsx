@@ -4,11 +4,9 @@ import { dictionaries, href, isLocale } from "@/lib/i18n";
 import {
   navigation,
   publicServices,
-  portfolio,
 } from "@/lib/public-content";
-import { ReviewPreview } from "@/components/site/review-preview";
-import { TrustPreview } from "@/components/site/trust-preview";
 import { publishedSite } from "@/lib/server/published";
+import { HomeContent } from "@/components/site/home-content";
 import { PublicPage } from "@/components/site/public-page";
 import { requestCopy } from "@/lib/request-copy";
 
@@ -19,10 +17,8 @@ const routes = [
   ...publicServices
     .filter((p) => p.status === "published")
     .map((p) => `services/${p.slug}`),
-  ...portfolio
-    .filter((p) => p.status === "published")
-    .map((p) => `projects/${p.slug}`),
   "careers/preview",
+  "works",
   "cart",
   "request",
   "privacy",
@@ -71,12 +67,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: customSeo?.description||(item ? item.description[lang] : d.heroDescription),
     alternates: {
       canonical: href(lang, path),
-      languages: { en: href("en", path), bn: href("bn", path) },
     },
     openGraph: {
       title,
       description: item ? item.description[lang] : d.heroDescription,
-      locale: lang === "bn" ? "bn_BD" : "en_BD",
+      locale: "en_BD",
       siteName: company.name,
     },
     ...(["careers/preview", "cart", "request"].includes(path)
@@ -87,13 +82,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function ResolvedPage({ params }: Props) {
   const { lang, slug = [] } = await params;
   if (!isLocale(lang)) notFound();
+  if (!slug.length) return <HomeContent locale={lang} />;
+  if (slug.length === 1 && slug[0] === "works") redirect(href(lang, "projects"));
   const {products:productConcepts,services,portfolio,jobs}=await publishedSite();
   if (slug.length === 2 && slug[0] === "products" && productConcepts.some((p) => p.slug === slug[1] && p.status === "published")) {
     redirect(href(lang, "products") + "?product=" + encodeURIComponent(slug[1]));
   }
   const dynamicItem=slug.length===2&&((slug[0]==='services'&&services.some(s=>s.slug===slug[1]))||(slug[0]==='projects'&&portfolio.some(p=>p.slug===slug[1]))||(slug[0]==='careers'&&jobs.some(j=>j.slug===slug[1])));
   if (!routes.includes(slug.join('/'))&&!dynamicItem) notFound();
-  return <PublicPage locale={lang} segments={slug} extras={<><ReviewPreview locale={lang}/><TrustPreview locale={lang}/></>} />;
+  return <PublicPage locale={lang} segments={slug} />;
 }
 
 export default function Page({ params }: Props) {
