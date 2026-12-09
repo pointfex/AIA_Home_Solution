@@ -32,7 +32,7 @@ const assets = new Set(cssFiles);
 const fontFacePattern =
   /@font-face\s*\{[^}]*font-family:\s*['"]?(?:Geist|Hind Siliguri)['"]?[^}]*\}/g;
 const fontUrlPattern =
-  /url\(\s*['"]?(?:(?:\.\.\/)+|\/_next\/static\/)?media\/([a-zA-Z0-9_.-]+\.woff2)['"]?\s*\)/;
+  /url\(\s*['"]?(?:[^'")\s]*\/)?media\/([a-zA-Z0-9_.-]+\.woff2)(?:[?#][^'")\s]*)?['"]?\s*\)/;
 
 let fontFaces = 0;
 
