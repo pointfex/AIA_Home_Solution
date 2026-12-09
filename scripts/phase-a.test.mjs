@@ -101,3 +101,11 @@ test('admin quotation settings override website, tag, note and prepared-by, with
   const custom = renderQuotation(emptyQuotation(), { ...base, quote: { website: 'aia.test', preparedBy: 'Sales <Desk>', note: { en: 'Custom note', bn: '' }, badge: { en: 'Formal offer', bn: '' } } }, 'en', '', issued);
   assert.ok(custom.includes('aia.test') && custom.includes('FORMAL OFFER') && custom.includes('Custom note') && custom.includes('Sales &lt;Desk&gt;') && !custom.includes('Sales Memo'));
 });
+
+test('phone search normalises Bangladesh number formats to the same digits', async () => {
+  const { phoneSearchDigits } = await import('../lib/business/phone.ts');
+  for (const typed of ['+880 1711-000000', '01711000000', '8801711000000', '1711000000']) assert.equal(phoneSearchDigits(typed), '1711000000');
+  assert.equal(phoneSearchDigits('1711'), '1711');
+  assert.equal(phoneSearchDigits('01'), '');
+  assert.equal(phoneSearchDigits('abc'), '');
+});

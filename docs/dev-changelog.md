@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Admin phone search for requests and quotations (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Guests already submit quotation requests without login (`/api/requests` needs only same-origin; name + phone required, email optional; stored as `GuestIdentity`). Admin could not find them by phone. The Customer requests search and the new Quotations register search now match phone numbers in any typed format (`+880 1711-000000`, `01711000000`, `1711`) for guests and registered customers, plus name, reference/quotation number and email. The Quotations register also shows a "Customer / phone" column.
+- **Changes**: `lib/business/phone.ts` (pure normaliser), `lib/server/phone-search.ts` (digits-only parameterised SQL over `GuestIdentity`/`Customer`, builds the Prisma filters), admin route `requests` and `quotations` GET, `components/admin/live-commercial.tsx`, test in `scripts/phase-a.test.mjs`. No schema change.
+- **Verified**: tsc, eslint, tests; request page confirmed open to guests. Not run against the database or clicked through in the admin (needs login/MFA); the raw SQL is unexecuted. Not re-run: `pnpm build`.
+
 ### 2026-12-09 — Admin-controlled quotation presentation (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Closed the hard-coded gaps in the quotation PDF. Administration → Document defaults now also holds: company website, default "Prepared by" desk, quotation tag (default "Official Estimate") and the note under the totals. Issued quotations previously omitted "Prepared by" because no issuer was passed; it now falls back to the admin default.
