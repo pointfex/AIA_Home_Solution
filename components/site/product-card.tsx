@@ -2,32 +2,46 @@
 import Image from "next/image";
 import { useEffect, useId, useRef } from "react";
 import { dictionaries, type Locale } from "@/lib/i18n";
+import { formatPublicPrice } from "@/lib/business/policy";
 import type { ProductConcept } from "@/lib/public-content";
 import { Icon } from "@/components/ui/icon";
 import { SolutionArt } from "./solution-art";
 import { MediaGallery } from "./media-gallery";
 import { ProductActions } from "./product-actions";
 
+function availabilityLabel(status: ProductConcept["availabilityStatus"]) {
+  return status === "pre-order" ? "Pre Order" : "In Stock";
+}
+
 export function ProductCard({ product, locale, onQuickView }: {
   product: ProductConcept; locale: Locale; onQuickView: () => void;
 }) {
   const d = dictionaries[locale];
+  const availability = product.availabilityStatus || "in-stock";
   return (
     <article className="product-card" data-product-id={product.slug}>
       <button type="button" className="product-visual" onClick={onQuickView}
-        aria-label={`${locale === "bn" ? "এক নজরে দেখুন" : "Quick View"}: ${product.name[locale]}`}>
+        aria-label={`Quick View: ${product.name[locale]}`}>
         {product.images[0] ? <Image src={product.images[0].src} alt={product.images[0].alt[locale]}
           fill sizes="(max-width: 599px) 100vw, (max-width: 1100px) 50vw, 33vw" />
           : <SolutionArt shape={product.illustration} />}
       </button>
       <div className="card-copy">
+        <div className="card-meta-row">
+          {product.brand && <p className="card-brand">{product.brand}</p>}
+          <span className="availability-badge" data-status={availability}>{availabilityLabel(availability)}</span>
+        </div>
         {product.contentKind === "concept" && <p className="card-type">{d.illustration}</p>}
-        {product.brand && <p className="card-brand">{product.brand}</p>}
         <h2>{product.name[locale]}</h2>
         <p>{product.description[locale]}</p>
-        {product.manufacturerUrl && <a className="text-link manufacturer-source" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">{locale === "bn" ? "নির্মাতার তথ্য" : "Manufacturer reference"}</a>}
+        {product.publicPrice?.amount.trim() && (
+          <p className="product-price" aria-label="Unit price">
+            {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
+          </p>
+        )}
+        {product.manufacturerUrl && <a className="text-link manufacturer-source" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">Manufacturer reference</a>}
         <button type="button" className="text-link quick-view-trigger" onClick={onQuickView}>
-          {locale === "bn" ? "এক নজরে দেখুন" : "Quick View"} <Icon name="plus" />
+          Quick View <Icon name="plus" />
         </button>
       </div>
       <ProductActions locale={locale} id={product.slug} />
@@ -39,6 +53,7 @@ export function ProductQuickView({ product, locale, onClose }: {
   product: ProductConcept | undefined; locale: Locale; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cleanupClosing = useRef(false);
   const titleId = useId();
   const d = dictionaries[locale];
   useEffect(() => {
@@ -46,10 +61,13 @@ export function ProductQuickView({ product, locale, onClose }: {
     if (!product || !node) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
+    cleanupClosing.current = false;
     node.showModal();
     document.body.style.overflow = "hidden";
     return () => {
+      cleanupClosing.current = true;
       node.close();
+      cleanupClosing.current = false;
       document.body.style.overflow = overflow;
       previous?.focus({ preventScroll: true });
     };
@@ -58,7 +76,7 @@ export function ProductQuickView({ product, locale, onClose }: {
     <dialog ref={dialog} className="product-quick-view" aria-labelledby={titleId}
       {...({ closedby: "any" } as Record<string, string>)}
       onClose={() => {
-        if (product) onClose();
+        if (product && !cleanupClosing.current) onClose();
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -81,19 +99,30 @@ export function ProductQuickView({ product, locale, onClose }: {
       }}>
       {product && <div className="quick-view-content">
         <button type="button" className="quick-view-close" onClick={onClose}
-          aria-label={locale === "bn" ? "বন্ধ করুন" : "Close Quick View"} autoFocus><Icon name="close" /></button>
+          aria-label="Close Quick View" autoFocus><Icon name="close" /></button>
         {product.images.length ? <MediaGallery images={product.images} locale={locale} /> : <SolutionArt shape={product.illustration} />}
         <div>
-          <p className="section-label">{locale === "bn" ? "পণ্যের বিবরণ" : "Product details"}</p>
+          <div className="card-meta-row">
+            <p className="section-label">Product details</p>
+            <span className="availability-badge" data-status={product.availabilityStatus || "in-stock"}>
+              {availabilityLabel(product.availabilityStatus)}
+            </span>
+          </div>
           <h2 id={titleId}>{product.name[locale]}</h2>
+          {product.brand && <p className="card-brand">{product.brand}</p>}
+          {product.publicPrice?.amount.trim() && (
+            <p className="product-price product-price-detail" aria-label="Unit price">
+              {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
+            </p>
+          )}
           <p>{product.description[locale]}</p>
-          {product.manufacturerUrl && <a className="text-link" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">{locale === "bn" ? "নির্মাতার তথ্য" : "Manufacturer reference"}</a>}
+          {product.manufacturerUrl && <a className="text-link" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">Manufacturer reference</a>}
           {product.contentKind === "concept" && <p className="notice">{d.catalogNotice}</p>}
           <h3>{d.specifications}</h3>
           {product.specifications.length ? <dl className="specifications">
-            {product.specifications.map((spec) => <div key={spec.label.en}><dt>{spec.label[locale]}</dt><dd>{spec.value[locale]}</dd></div>)}
+            {product.specifications.map((spec, index) => <div key={`${spec.label.en}-${index}`}><dt>{spec.label[locale]}</dt><dd>{spec.value[locale]}</dd></div>)}
           </dl> : <p>{d.specificationPending}</p>}
-          <p>{d.availability}: {d.confirmation}</p>
+          <p>{d.availability}: {availabilityLabel(product.availabilityStatus)}</p>
           <ProductActions key={product.slug} locale={locale} id={product.slug} detail />
         </div>
       </div>}

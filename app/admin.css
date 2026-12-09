@@ -3108,6 +3108,12 @@ body:has(.a-workspace) .floating-tools {
 .a-live-content pre {overflow-wrap:anywhere;}
 .a-live-content .a-revenue-chart {position:relative;}
 .a-chart-empty {position:absolute;inset:40px 30px;display:grid;place-content:center;text-align:center;color:var(--a-muted);}
+.a-inline-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.a-spec-editor { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--a-border); border-radius: 10px; }
+.a-spec-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+@media (max-width: 799px) {
+  .a-spec-row { grid-template-columns: 1fr; }
+}
 @media (max-width: 799px) {
   .a-live-content {
     gap: 18px;

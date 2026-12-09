@@ -93,12 +93,20 @@ const catalogArtwork = {
   </>,
 } satisfies Record<CatalogDomainId, ReactNode>;
 
-export function CatalogDomainIcon({ domain }: { domain: CatalogDomainId }) {
+export function CatalogDomainIcon({ domain }: { domain: string }) {
+  const art = Object.hasOwn(catalogArtwork, domain)
+    ? catalogArtwork[domain as CatalogDomainId]
+    : (
+        <>
+          <rect x="8" y="10" width="24" height="28" rx="3" />
+          <path d="M14 18h12M14 24h12M14 30h8" />
+        </>
+      );
   return (
     <svg className="storefront-domain-icon" width="40" height="48" viewBox="0 0 40 48"
       fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" focusable="false">
-      {catalogArtwork[domain]}
+      {art}
     </svg>
   );
 }

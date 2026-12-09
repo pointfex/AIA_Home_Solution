@@ -28,6 +28,89 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Merge `dev` (PR #9 admin streamlining) into `feat/catalog-admin-cms-pdf`
+
+- **Summary**: Resolved conflicts with PR #9. `components/admin/live-catalog.tsx` was rewritten on both sides: kept the v2 product section (2-layer categories, price visibility, availability, specs) and ported PR #9's behaviour into it: confirmation dialogs for publish/unpublish/archive (`useConfirm`), `validateSlugField`/`formatAdminError` messages, `noValidate` forms (the HTML slug `pattern` is gone, so the earlier regex bug is moot), status labels and business-friendly field labels. `components/admin/live-commercial.tsx` takes PR #9's markup plus the quotation phone search box and "Customer / phone" column. Changelog entries from both sides kept.
+- **Verified**: tsc, eslint (0 errors), 64 tests; in the browser the merged Products page loads data and the Unpublish confirmation dialog appears. `pnpm build` not re-run after the merge.
+
+### 2026-12-09 — Admin Products and Categories bug fixes (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Walked the admin Products and Categories screens against a local database (create, edit, publish, price toggle, public catalog check) and fixed what broke or confused.
+- **Fixes** (`components/admin/live-catalog.tsx`): (1) the slug `pattern` was an invalid regex under the browser's `v` flag (`[a-z0-9-]` → `[a-z0-9\-]`), which logged a console error and disabled slug validation on both forms; (2) URL slug now auto-fills from the name for new products and categories until the admin edits it; (3) "Add category" opens its form below the 60-row table, so the click looked dead: it now scrolls to the form and focuses the name; (4) sub-category "↳" no longer sits on its own line (rows were doubly tall); (5) the button on already-published products reads "Publish changes" instead of "Publish draft".
+- **Verified**: tsc and eslint clean; in the browser: product create/edit/publish, price toggle (public catalog shows "BDT 1,500"), category create with auto slug, console free of the pattern error. Not changed: the register tables still scroll sideways on narrow screens.
+- **Local data**: a test product "Test Linear Pendant 1200" (published) and a draft category "Garden & Patio Lights" exist only in the local test database.
+
+### 2026-12-09 — Admin phone search for requests and quotations (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Guests already submit quotation requests without login (`/api/requests` needs only same-origin; name + phone required, email optional; stored as `GuestIdentity`). Admin could not find them by phone. The Customer requests search and the new Quotations register search now match phone numbers in any typed format (`+880 1711-000000`, `01711000000`, `1711`) for guests and registered customers, plus name, reference/quotation number and email. The Quotations register also shows a "Customer / phone" column.
+- **Changes**: `lib/business/phone.ts` (pure normaliser), `lib/server/phone-search.ts` (digits-only parameterised SQL over `GuestIdentity`/`Customer`, builds the Prisma filters), admin route `requests` and `quotations` GET, `components/admin/live-commercial.tsx`, test in `scripts/phase-a.test.mjs`. No schema change.
+- **Verified**: tsc, eslint, tests; request page confirmed open to guests. Not run against the database or clicked through in the admin (needs login/MFA); the raw SQL is unexecuted. Not re-run: `pnpm build`.
+
+### 2026-12-09 — Admin-controlled quotation presentation (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Closed the hard-coded gaps in the quotation PDF. Administration → Document defaults now also holds: company website, default "Prepared by" desk, quotation tag (default "Official Estimate") and the note under the totals. Issued quotations previously omitted "Prepared by" because no issuer was passed; it now falls back to the admin default.
+- **Changes**: `lib/server/document-settings.ts` (new optional fields with defaults; stored inside the existing `quotationTerms` JSON, **no schema migration**), `lib/server/commercial.ts` (copies them into the immutable company snapshot), `lib/business/company-settings.ts` (optional `quote` on `CompanySnapshot`; older snapshots still render), `lib/business/documents.ts`, `components/admin/live-document-settings.tsx`, test in `scripts/phase-a.test.mjs`.
+- **Verified**: tsc, eslint, 56 tests, `pnpm build`. Admin screen itself not clicked through (needs login + MFA step-up). Settings apply to newly issued quotations only; already-issued ones keep their snapshot.
+
+### 2026-12-09 — Quotation PDF fits one A4 page (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Exported the quotation through Playwright Chromium with the app's print settings (A4, backgrounds, print media) and compared to Specification v2 page 6. Layout matched; Terms and footer spilled to a second page, so spacing in the quotation-scoped styles was tightened (row/header padding, logo height, section gaps). A 4-line quotation with two terms columns now fits one page.
+- **Changes**: `lib/business/documents.ts` (`.quote-doc` CSS only). Sample export kept at `.claude/quotation-sample.pdf` (untracked).
+- **Not covered**: exported from sample HTML, not through the admin UI; quotations with many lines paginate normally.
+
+### 2026-12-09 — WhatsApp/Email buttons redesigned (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: The stacked solid green/black bars were heavy. Now one compact row: WhatsApp (filled green, official logo glyph) and Email (outlined, fills on hover), 44px tall. `Icon` `whatsapp` is now the recognisable filled logo everywhere it is used.
+- **Changes**: `app/design-tokens.css`, `components/ui/icon.tsx`. Seen in browser on `/en/products` (light, desktop); dark theme, Bengali and mobile not yet viewed.
+
+### 2026-12-09 — Add-to-cart confirmation popup (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Replaced the inline "Added to your consultation cart / View cart →" text under the buttons with a global popup card (top-right; bottom sheet on mobile): product thumbnail, name and quantity, green check badge, **View cart** and **Continue browsing** buttons, close button, Escape to dismiss, and a countdown bar that pauses on hover/focus and dismisses at the end. It appears after the fly-to-cart orb lands; reduced-motion shows it immediately without animation. Bengali copy included.
+- **Changes**: new `components/site/cart-toast.tsx` (mounted in `FloatingTools`), `announceCartAdded` event in `lib/cart-fly.ts`, `components/site/product-actions.tsx` (inline feedback removed; button now also renders the sweep label and spark burst), `app/design-tokens.css`.
+- **Verified**: tsc/eslint clean; popup seen in the browser on `/en/products` (light theme, desktop). Dark theme, Bengali and mobile not yet viewed.
+
+### 2026-12-09 — Local dev fix: Prisma debian engine; card link spacing (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Local DB-backed pages failed because the generated Prisma client only had the `rhel-openssl-3.0.x` engine while the preview runtime needs `debian-openssl-3.0.x`. Fixed locally with `PRISMA_CLI_BINARY_TARGETS=rhel-openssl-3.0.x,debian-openssl-3.0.x pnpm exec prisma generate` (no schema change). Note: plain `pnpm build`/`prisma generate` regenerates the native engine only; re-run with that variable for this preview. Also spaced "Manufacturer reference" from "Quick View" on product cards.
+- **Verified**: `/en/products` Add to Cart animation + WhatsApp/Email buttons and `/en/cart` (no price) in the browser; `pnpm build` passes.
+
+### 2026-12-09 — Hide prices throughout the customer quotation flow (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: The quotation cart (`/en/cart`) no longer renders `publicPrice` even when the admin public-price toggle is on; every line shows "Pricing provided via official quotation". `/en/request` already had no price rendering. Catalog cards and Quick View still follow the admin toggle.
+- **Changes**: `components/site/cart-page.tsx` (removed `formatPublicPrice` branch and import).
+
+### 2026-12-09 — Quotation PDF rebuilt to the Specification v2 Attachment A reference (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: `renderQuotation` now follows the quotation reference on page 6 of the Team Oxygen specification PDF: two-tone green/brass top bar, large logo with company block and website, brass rule, "Commercial proposal / Quotation" title with an "OFFICIAL ESTIMATE" tag (issued) or DRAFT/DEMO, "Prepared for" block beside Quotation no. / Issue date / Valid until / Prepared by, a "Project / Site" bar, dark-green item table with zebra rows and "Amount (BDT)", faint diagonal logo watermark, "Amount in words" with the Sales Memo note beside the totals, and two-column bulleted Terms & Conditions / Payment Terms.
+- **Changes**: `lib/business/documents.ts` (quotation-scoped `.quote-doc` styles via a `quote` flag on `frame`, new `amountInWords`, bulleted terms, `summaryBlock`); `scripts/phase-a.test.mjs` (amount-in-words test). Memo, receipt, challan, letter and credit-note layouts are unchanged apart from the shared "Amount (BDT)" column heading and widths.
+- **Notes**: website line is derived from the company email domain (snapshot has no website field); amount in words is English-only and uses thousands grouping to match `money()`; Bengali quotations show the note without words. Verified in the browser from rendered HTML only; the Chromium PDF export was not run locally.
+
+### 2026-12-09 — Add to Cart fly-to-cart animation + prominent WhatsApp/Email buttons (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Upgraded Antigravity's basic "Added to Cart" state. Click now sweeps the button green, draws the check, bursts sparks, flies the product thumbnail in an arc to the header cart (which bumps and rings), and respects `prefers-reduced-motion`. Email/WhatsApp became solid 48px buttons (WhatsApp green, Email obsidian + brass icon) under an "Ask us directly" divider.
+- **Changes**: new `lib/cart-fly.ts` (`flyToCart`, WAAPI, no deps); `components/site/product-actions.tsx`, `components/site/header.tsx` (`data-cart-target`), `app/design-tokens.css`.
+- **Verification**: tsc + eslint clean. Visuals checked in a static harness only (DB unreachable locally); NOT VISUALLY VERIFIED on the real catalog, dark theme, or Bengali.
+
+### 2026-12-09 — Remote Supabase pooler taxonomy timeout fix & verified product upload (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Added `{ maxWait: 10000, timeout: 30000 }` to the interactive transaction in `prisma/seed-catalog-taxonomy.ts` so remote Supabase pooler connections do not hit Prisma's default 5s P2028 timeout when seeding all 52 two-layer categories. With owner approval, deployed the 2 pending migrations (`20261209000000_phone_auth_protected_root`, `20261209010000_administration_step_up`), seeded the 2-layer categories, and uploaded all 10 verified Dahua & Hikvision cameras (`contentKind: "verified-product"`, no fabricated prices).
+- **Changes**:
+  - `prisma/seed-catalog-taxonomy.ts`: Raised CLI `$transaction` timeout to `30000ms` (`maxWait: 10000`).
+  - `components/site/product-card.tsx`, `components/site/catalog.tsx`: Guarded `ProductQuickView` unmount/Activity `node.close()` cleanup and `Catalog.update()` `replaceState` so navigating via `Request Quotation` inside Quick View preserves `?product=<slug>` on `/en/request`.
+  - `app/design-tokens.css`, `components/ui/icon.tsx`, `components/site/{category-filter,catalog,product-actions,public-page,request-flow,cart-page}.tsx`: Aligned Catalog, Cart, and Request pages strictly to `design.md` (`--sf-*` / `--ui-*`, Cormorant + Geist, `8px`/`14px` radii, 44px targets), switched product model names on cards/Quick View/detail/Cart to upright `Geist` (`--sf-sans` `600`), added tactile `Added to Cart` animation + `View cart` link + prominent `Email AIA` & `WhatsApp` icon action pills, fixed WCAG contrast on `.card-brand`/`.filter-reset-link`, redesigned Category sidebar tree, modernized Search & Filter toolbar, added URL-synced pagination (default 6/page, Admin-customizable), rebuilt `/en/cart`, and fixed `/en/request` `<legend>` overflow, ungrouped follow-up/consent alignment, and Tab order.
+
+### 2026-12-09 — Product catalog, 2-layer categories, public price toggle, and admin customization (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Implemented the v2 Product Section across public catalog, Quick View, Quotation handoff, and Admin Product/Category CMS without any Prisma schema migration.
+- **Changes**:
+  - `lib/business/policy.ts`, `lib/business/validation.ts`, `lib/public-content.ts`, `lib/public-snapshot.ts`: Added `availabilityStatus` (`in-stock` / `pre-order`), `priceVisibility` (`inherit` / `show` / `hide`), `resolvePublicPriceVisibility`, `formatPublicPrice`, `readShowPublicPrice`, `categoryHierarchyError`, and `priceVisibilitySettingsInput` (`.strict()`, required `expected` boolean).
+  - `lib/catalog-taxonomy.ts`: Updated `publishedCatalogDomains` to render canonical and admin-created 2-layer categories dynamically (excluding `"spaces"` and removing the legacy `audio-digital` grouping).
+  - `lib/server/catalog.ts`, `lib/server/published.ts`, `app/api/admin/[[...path]]/route.ts`: Enforced strict 2-layer category limits (`CATEGORY_MAX_TWO_LAYERS`, `CATEGORY_HAS_CHILDREN`, `PUBLISH_PARENT_CATEGORY_FIRST`), added `POST /api/admin/products/price-visibility` (`products.publish` + `pricing.update`, optimistic `expected` check, `product.price_visibility.update` audit, `public-cms` cache invalidation), and serialized `publicPrice` in `publishedSite()` strictly when `resolvePublicPriceVisibility` evaluates to true (omitting `publicPrice` when OFF and never exposing `Inventory.quantity`).
+  - `components/site/{catalog,product-card,product-actions,home-content}.tsx`, `app/business.css`: Added `In Stock` / `Pre Order` badges and URL-synced `availability` filter, conditional price rendering (hidden by default when OFF), direct `Request Quotation` handoff (`/en/request?entry=product&type=quotation...`), and dynamic category icon fallback.
+  - `components/admin/live-catalog.tsx`, `app/admin.css`: Added global `View Price: ON/OFF` switch, per-product `availabilityStatus`, `priceVisibility`, brand, camera type, manufacturer URL, content kind, illustration, collections, and dynamic technical specifications editor, plus strict 2-layer category ordering and parent guard.
+  - `scripts/phase-b.test.mjs`: Added unit coverage for `resolvePublicPriceVisibility`, `readShowPublicPrice`, `formatPublicPrice`, `categoryHierarchyError`, `priceVisibilitySettingsInput`, `productPublicSchema`, and `publishedCatalogDomains`.
+- **Verification**: `pnpm lint` (0 errors), `pnpm exec tsc --noEmit` (0 errors), 61/61 Node `--experimental-strip-types` unit tests, `pnpm build` (52 static/partial routes + PDF packaging), `scripts/verify-header-navigation.mjs` (`320`, `375`, `1024`, `1440`), and headless Chrome checks on `/en/products`, `/en/cart`, `/en/request`, and `/en/admin-preview/products` (`1440x900` & `375x812`, light & dark) passed. Live DB multi-role API verification remains unrun locally because `.env.local` / PostgreSQL is not configured in this workspace.
+
 ### 2026-12-09 — Admin workspace streamlining, Overview lead actions, business copy & confirmations
 
 - **Sidebar streamlining**: Reorganized `lib/business/modules.ts` and `components/admin/workspace.tsx` into 6 non-duplicate groups (Overview, Sales & Billing, Catalog & Services, Website & CMS, Careers, Reports & Admin) while preserving every existing route path, API endpoint, and RBAC permission via `sidebarHidden: true`.

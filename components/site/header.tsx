@@ -211,7 +211,7 @@ function QuoteCart({ active }: { active: boolean }) {
   const count = items.reduce((total, { id, quantity }) => total + (publishedIds.has(id) ? quantity : 0), 0);
 
   return (
-    <Link href="/en/cart" className="storefront-cart" aria-current={active ? "page" : undefined}
+    <Link href="/en/cart" className="storefront-cart" data-cart-target aria-current={active ? "page" : undefined}
       aria-label={`Quotation cart, ${count} ${count === 1 ? "item" : "items"}`}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3" />

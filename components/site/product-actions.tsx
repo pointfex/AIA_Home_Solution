@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "@/components/ui/icon";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { usePublished } from "./published-provider";
 import { inquiryEmail, inquiryWhatsApp, contactText } from "@/lib/public-contact";
 import { addToCart, useCart } from "@/lib/cart";
+import { announceCartAdded, flyToCart } from "@/lib/cart-fly";
 
 export function CartLink({ locale }: { locale: Locale }) {
   const { products } = usePublished();
@@ -20,7 +22,7 @@ export function CartLink({ locale }: { locale: Locale }) {
       href={href(locale, "cart")}
       aria-label={`${c.cart}: ${count}`}
     >
-      {locale === "bn" ? "কার্ট" : "Cart"}{" "}
+      Cart{" "}
       <span aria-live="polite">
         {new Intl.NumberFormat(locale).format(count)}
       </span>
@@ -38,54 +40,127 @@ export function ProductActions({
 }) {
   const c = requestCopy(locale);
   const { products: productConcepts } = usePublished();
-  const product = productConcepts.find(p => p.slug === id);
-  const message = locale === "bn" ? `AIA Home Solutions BD, ${product?.name[locale] || id} সম্পর্কে জানতে চাই।` : `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
-  const [quantity, setQuantity] = useState(1),
-    [added, setAdded] = useState(false);
+  const product = productConcepts.find((p) => p.slug === id);
+  const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
+  const [quantity, setQuantity] = useState(1);
+  const [justAdded, setJustAdded] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const qtyId = useId();
   const { storageAvailable } = useCart();
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const updateQuantity = (next: number) => {
+    setQuantity(Math.max(1, Math.min(99, Math.trunc(next) || 1)));
+    setJustAdded(false);
+  };
+
+  const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
+    flyToCart(event.currentTarget);
+    addToCart(id, quantity);
+    announceCartAdded({
+      name: product?.name[locale] || id,
+      image: product?.images[0]?.src ?? null,
+      quantity,
+      locale,
+      storageNote: !storageAvailable,
+    });
+    setJustAdded(false);
+    requestAnimationFrame(() => setJustAdded(true));
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setJustAdded(false), 1800);
+  };
+
   return (
     <div className="product-actions">
       {detail && (
-        <label>
-          {c.quantity}
-          <input
-            name={`quantity-${id}`}
-            aria-label={c.quantity}
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="99"
-            value={quantity}
-            onChange={(e) => {
-              setQuantity(
-                Math.max(
-                  1,
-                  Math.min(99, Math.trunc(Number(e.target.value) || 1)),
-                ),
-              );
-              setAdded(false);
-            }}
-          />
-        </label>
+        <div className="qty-field">
+          <label htmlFor={qtyId}>{c.quantity}</label>
+          <div className="qty-stepper" role="group" aria-label={c.quantity}>
+            <button
+              type="button"
+              className="qty-step-btn"
+              aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
+              disabled={quantity <= 1}
+              onClick={() => updateQuantity(quantity - 1)}
+            >
+              <Icon name="minus" />
+            </button>
+            <input
+              id={qtyId}
+              name={`quantity-${id}`}
+              aria-label={c.quantity}
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="99"
+              value={quantity}
+              onChange={(e) => updateQuantity(Number(e.target.value))}
+            />
+            <button
+              type="button"
+              className="qty-step-btn"
+              aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
+              disabled={quantity >= 99}
+              onClick={() => updateQuantity(quantity + 1)}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+        </div>
       )}
       <div className="action-row">
         <button
           type="button"
           className="product-action-primary"
-          onClick={() => {
-            addToCart(id, quantity);
-            setAdded(true);
-          }}
+          data-just-added={justAdded ? "true" : undefined}
+          onClick={handleAddToCart}
         >
-          {c.add}
+          {justAdded ? (
+            <>
+              <span className="cart-add-check" aria-hidden="true">
+                <Icon name="check" />
+              </span>
+              <span>{locale === "bn" ? "কার্টে যুক্ত হয়েছে" : "Added to Cart"}</span>
+            </>
+          ) : (
+            <span>{c.add}</span>
+          )}
         </button>
-        <a className="product-action-secondary" href={inquiryEmail(`${message} Quantity: ${quantity}`)}>{contactText(locale, "email")}</a>
-        <a className="product-consultation" href={inquiryWhatsApp(`${message} Quantity: ${quantity}`) || inquiryEmail(message)} target="_blank" rel="noopener noreferrer">{contactText(locale, "whatsapp")}</a>
+        <Link
+          className="product-action-secondary"
+          href={`${href(locale, "request")}?entry=product&type=quotation&product=${encodeURIComponent(id)}&quantity=${quantity}`}
+        >
+          Request Quotation
+        </Link>
+        <div className="product-contact">
+          <p className="product-contact-label">
+            <span>{locale === "bn" ? "সরাসরি জিজ্ঞাসা করুন" : "Ask us directly"}</span>
+          </p>
+          <div className="product-contact-row">
+            <a
+              className="product-consultation product-consultation-whatsapp"
+              href={inquiryWhatsApp(`${message} Quantity: ${quantity}`) || inquiryEmail(message)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span className="consult-icon"><Icon name="whatsapp" /></span>
+              <span>{contactText(locale, "whatsapp")}</span>
+            </a>
+            <a
+              className="product-consultation product-consultation-email"
+              href={inquiryEmail(`${message} Quantity: ${quantity}`)}
+            >
+              <span className="consult-icon"><Icon name="mail" /></span>
+              <span>{contactText(locale, "email")}</span>
+            </a>
+          </div>
+        </div>
       </div>
-      <span role="status" className="action-feedback">
-        {added ? c.added : ""}
-        {added && !storageAvailable ? ` ${c.storageNote}` : ""}
-      </span>
     </div>
   );
 }

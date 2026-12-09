@@ -1055,9 +1055,21 @@ html[data-theme="light"] .request-form .form-error {
 .product-action-secondary { background: transparent; color: var(--foreground); }
 .product-action-primary:hover { background: #ead2a2; }
 .product-action-secondary:hover { background: var(--background); }
-.product-consultation { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 0; color: var(--foreground); font-size: 12px; text-decoration: none; }
-.product-consultation:hover { text-decoration: none; }
-.card-brand { margin: 0 0 5px; color: var(--gold); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.product-consultation { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 8px; color: var(--foreground); font-size: 12px; text-decoration: none; }
+.product-consultation:hover { text-decoration: underline; text-underline-offset: 3px; }
+.product-contact-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; border-top: 1px solid var(--border); padding-top: 4px; }
+.card-meta-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.card-meta-row .section-label { margin: 0; }
+.availability-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--sf-success-tint); color: var(--sf-success); border: 1px solid var(--border); }
+.availability-badge[data-status="pre-order"] { background: var(--sf-warning-tint); color: var(--sf-warning); }
+.product-price { margin: 10px 0 4px; font-family: var(--sf-sans); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.product-price-detail { font-size: 20px; margin: 8px 0 12px; }
+.catalog-filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.catalog-filter-row .collection-filter { min-width: 0; }
+.card-brand { margin: 0; color: var(--sf-brass-deep); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+html[data-theme="dark"] .card-brand { color: var(--sf-brass); }
+html[data-theme="dark"] .availability-badge { background: rgba(30, 111, 78, 0.22); color: var(--sf-mineral); }
+html[data-theme="dark"] .availability-badge[data-status="pre-order"] { background: rgba(180, 105, 14, 0.24); color: var(--sf-brass); }
 .catalog-camera-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .catalog-camera-filters .collection-filter { min-width: 0; }
 .product-actions .action-feedback { min-height: 0; margin: 0; }
@@ -1140,7 +1152,7 @@ html[data-theme="light"] .request-form .form-error {
   .product-card .card-copy h2 { font-size: 23px; }
   .product-card .card-copy { padding: 16px 16px 10px; }
   .product-actions { padding: 0 16px 16px; }
-  .catalog-camera-filters { grid-template-columns: 1fr; }
+  .catalog-camera-filters, .catalog-filter-row { grid-template-columns: 1fr; }
   .catalog-layout { padding-right: 0; }
   .category-panel > ul { padding-right: 0; }
   .overview-card.category-preview { padding: 18px 16px; gap: 14px; }

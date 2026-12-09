@@ -107,21 +107,42 @@ function filteredProducts(id: string) {
 
 export function publishedCatalogDomains(categories: SolutionCategory[]) {
   const roots = new Map(categories.map((category) => [category.id, category]));
-  return catalogTaxonomy.flatMap(({ id, name, children }) => {
-    const root = roots.get(id);
-    // The existing catalog combines its legacy audio and digital branch filters.
-    if (!root && !(id === "audio" && roots.has("digital"))) return [];
+  const taxonomyById = new Map<string, ProductDomain>(catalogTaxonomy.map((domain) => [domain.id, domain]));
+  const orderedIds: string[] = [
+    ...catalogTaxonomy.map((domain) => domain.id as string).filter((id) => roots.has(id)),
+    ...categories.map((category) => category.id).filter((id) => !taxonomyById.has(id) && id !== "spaces"),
+  ];
 
-    const publishedChildren = new Set(root?.children?.map((child) => child.id));
-    const directChildren: readonly Subcategory[] = children;
-    return [{
+  return orderedIds.map((id) => {
+    const root = roots.get(id)!;
+    const canonical = taxonomyById.get(id);
+    const liveChildren = new Map((root.children ?? []).map((child) => [child.id, child]));
+    const canonicalChildIds = new Set<string>(canonical?.children.map((child) => child.id) ?? []);
+
+    const children = [
+      ...(canonical?.children ?? [])
+        .filter((child) => liveChildren.has(child.id))
+        .map((child) => ({
+          id: child.id,
+          name: liveChildren.get(child.id)?.name.en.trim() || child.name,
+          description: liveChildren.get(child.id)?.description.en.trim() || child.description,
+          href: filteredProducts(child.id),
+        })),
+      ...(root.children ?? [])
+        .filter((child) => !canonicalChildIds.has(child.id))
+        .map((child) => ({
+          id: child.id,
+          name: child.name.en.trim() || child.id,
+          description: child.description.en.trim() || undefined,
+          href: filteredProducts(child.id),
+        })),
+    ];
+
+    return {
       id,
-      name,
-      href: filteredProducts(id === "audio" ? "audio-digital" : id),
-      children: directChildren.filter((child) => publishedChildren.has(child.id)).map((child) => ({
-        ...child,
-        href: filteredProducts(child.id),
-      })),
-    }];
+      name: root.name.en.trim() || canonical?.name || id,
+      href: filteredProducts(id),
+      children,
+    };
   });
 }

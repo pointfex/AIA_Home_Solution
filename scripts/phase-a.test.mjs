@@ -83,3 +83,38 @@ test('migration proposal preserves existing health table and contains financial/
   assert.ok(!/ALTER TABLE "DatabaseHealthCheck"/i.test(sql));
   for (const marker of ['quotation_financials_valid', 'quotation_version_frozen', 'quotation_items_frozen', 'one_verified_claim_per_request', 'ENABLE ROW LEVEL SECURITY', 'current_quote_belongs_to_quote']) assert.ok(sql.includes(marker));
 });
+
+test('quotation renders the approved reference layout and amount in words', async () => {
+  const { amountInWords } = await import('../lib/business/documents.ts');
+  assert.equal(amountInWords('43000.00'), 'BDT Forty-Three Thousand Only.');
+  assert.equal(amountInWords('100'), 'BDT One Hundred Only.');
+  assert.equal(amountInWords('12.50'), 'BDT Twelve and Fifty Paisa Only.');
+  assert.equal(amountInWords('-1'), '');
+});
+
+test('admin quotation settings override website, tag, note and prepared-by, with safe defaults', async () => {
+  const { renderQuotation, emptyQuotation } = await import('../lib/business/documents.ts');
+  const base = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '' };
+  const issued = { mode: 'issued', number: 'QUO-2026-000001' };
+  const def = renderQuotation(emptyQuotation(), base, 'en', '', issued);
+  assert.ok(def.includes('www.example.com') && def.includes('OFFICIAL ESTIMATE') && def.includes('Sales Memo') && !def.includes('Prepared by'));
+  const custom = renderQuotation(emptyQuotation(), { ...base, quote: { website: 'aia.test', preparedBy: 'Sales <Desk>', note: { en: 'Custom note', bn: '' }, badge: { en: 'Formal offer', bn: '' } } }, 'en', '', issued);
+  assert.ok(custom.includes('aia.test') && custom.includes('FORMAL OFFER') && custom.includes('Custom note') && custom.includes('Sales &lt;Desk&gt;') && !custom.includes('Sales Memo'));
+});
+
+test('phone search normalises Bangladesh number formats to the same digits', async () => {
+  const { phoneSearchDigits } = await import('../lib/business/phone.ts');
+  for (const typed of ['+880 1711-000000', '01711000000', '8801711000000', '1711000000']) assert.equal(phoneSearchDigits(typed), '1711000000');
+  assert.equal(phoneSearchDigits('1711'), '1711');
+  assert.equal(phoneSearchDigits('01'), '');
+  assert.equal(phoneSearchDigits('abc'), '');
+});
+
+test('quotation tag treats $ literally and memos keep their compact terms layout', async () => {
+  const { renderQuotation, renderSalesDocument, emptyQuotation } = await import('../lib/business/documents.ts');
+  const company = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '', quote: { badge: { en: '$$ $1 offer', bn: '' } } };
+  const quote = renderQuotation({ ...emptyQuotation(), terms: 'Valid 14 days' }, company, 'en', '', { mode: 'issued', number: 'QUO-2026-000001' });
+  assert.ok(quote.includes('>$$ $1 OFFER<') && quote.includes('<ul><li>Valid 14 days</li></ul>') && quote.includes('<h2>Terms & Conditions</h2>'));
+  const memo = renderSalesDocument({ ...emptyQuotation(), kind: 'MEMO', payments: [], issuer: '', demo: false, terms: 'Valid 14 days' }, company);
+  assert.ok(memo.includes('<h2>Terms</h2><p>Valid 14 days</p>') && !memo.includes('<ul><li>'));
+});

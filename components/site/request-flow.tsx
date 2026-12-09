@@ -10,6 +10,7 @@ import {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Icon } from "@/components/ui/icon";
 import { useCart, validateCart, type CartLine } from "@/lib/cart";
 
 import { dictionaries, href, type Locale } from "@/lib/i18n";
@@ -408,6 +409,7 @@ function RequestForm({
             <label>
               {c.purpose}
               <select
+                className="branded-select"
                 name="purpose"
                 value={draft.purpose}
                 onChange={(e) =>
@@ -425,6 +427,7 @@ function RequestForm({
             <label>
               {c.mode}
               <select
+                className="branded-select"
                 name="mode"
                 value={draft.mode}
                 onChange={(e) =>
@@ -438,6 +441,24 @@ function RequestForm({
                 ))}
               </select>
             </label>
+            {connected && (
+              <label>
+                {locale === "bn" ? "যোগাযোগের মাধ্যম" : "Preferred follow-up method"}
+                <select
+                  className="branded-select"
+                  name="preferredCommunication"
+                  value={preferredCommunication}
+                  onChange={(e) => {
+                    setPreferredCommunication(e.target.value);
+                    submissionKey.current = null;
+                  }}
+                >
+                  <option value="phone">{locale === "bn" ? "ফোন" : "Phone"}</option>
+                  <option value="email">{locale === "bn" ? "ইমেইল" : "Email"}</option>
+                  <option value="whatsapp">WhatsApp</option>
+                </select>
+              </label>
+            )}
             {draft.mode === "office" && (
               <p>{company.contact.address?.[locale]}</p>
             )}
@@ -464,60 +485,71 @@ function RequestForm({
             )}
             {!!draft.lines.length && (
               <ul className="request-selected">
-                {draft.lines.map((line) => (
+                {draft.lines.map((line) => {
+                  const updateLineQty = (nextQty: number) =>
+                    patch({
+                      lines: validateCart(
+                        draft.lines.map((item) =>
+                          item.id === line.id
+                            ? { ...item, quantity: Math.max(1, Math.min(99, Math.trunc(nextQty) || 1)) }
+                            : item,
+                        ),
+                      ),
+                    });
+                  return (
                   <li key={line.id}>
-                    <span>
+                    <span className="request-selected-title">
                       {products.find((p) => p.slug === line.id)!.name[locale]}
                     </span>
-                    <label>
-                      {c.quantity}
-                      <input
-                        name={"quantity-" + line.id}
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        max="99"
-                        required
-                        value={line.quantity}
-                        onChange={(e) =>
+                    <div className="request-selected-controls">
+                      <div className="qty-stepper" role="group" aria-label={c.quantity}>
+                        <button
+                          type="button"
+                          className="qty-step-btn"
+                          aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
+                          disabled={line.quantity <= 1}
+                          onClick={() => updateLineQty(line.quantity - 1)}
+                        >
+                          <Icon name="minus" />
+                        </button>
+                        <input
+                          name={"quantity-" + line.id}
+                          aria-label={c.quantity}
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          max="99"
+                          required
+                          value={line.quantity}
+                          onChange={(e) => updateLineQty(Number(e.target.value))}
+                        />
+                        <button
+                          type="button"
+                          className="qty-step-btn"
+                          aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
+                          disabled={line.quantity >= 99}
+                          onClick={() => updateLineQty(line.quantity + 1)}
+                        >
+                          <Icon name="plus" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-link request-remove-btn"
+                        onClick={() =>
                           patch({
-                            lines: validateCart(
-                              draft.lines.map((item) =>
-                                item.id === line.id
-                                  ? {
-                                      ...item,
-                                      quantity: Math.max(
-                                        1,
-                                        Math.min(
-                                          99,
-                                          Math.trunc(
-                                            Number(e.target.value) || 1,
-                                          ),
-                                        ),
-                                      ),
-                                    }
-                                  : item,
-                              ),
+                            lines: draft.lines.filter(
+                              (item) => item.id !== line.id,
                             ),
                           })
                         }
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() =>
-                        patch({
-                          lines: draft.lines.filter(
-                            (item) => item.id !== line.id,
-                          ),
-                        })
-                      }
-                    >
-                      {c.remove}
-                    </button>
+                      >
+                        {c.remove}
+                      </button>
+                    </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             <details className="selection-disclosure">
@@ -593,16 +625,31 @@ function RequestForm({
             <div className="request-field-grid">
               <label>{c.date} *<input name="date" type="date" required min={dhakaToday()} value={draft.date}
                 aria-invalid={(error && !validPreferredDate(draft.date)) || undefined} onChange={(e) => patch({date: e.target.value})} /></label>
-              <label>{c.time}<select name="time" value={draft.time} onChange={(e) => patch({time: e.target.value as RequestDraft["time"]})}>
+              <label>{c.time}<select className="branded-select" name="time" value={draft.time} onChange={(e) => patch({time: e.target.value as RequestDraft["time"]})}>
                 {Object.entries(timeWindows).map(([id,label]) => <option key={id} value={id}>{label[locale]}</option>)}
               </select></label>
               <label>{c.alternative}<input name="alternative" maxLength={300} value={draft.alternative} onChange={(e) => patch({alternative: e.target.value})} /></label>
             </div>
           </>}
         </fieldset>
-        {connected&&<label>Preferred follow-up method<select name="preferredCommunication" value={preferredCommunication} onChange={e=>{setPreferredCommunication(e.target.value);submissionKey.current=null;}}><option value="phone">Phone</option><option value="email">Email</option><option value="whatsapp">WhatsApp</option></select></label>}{connected&&<label><input name="consent" type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to AIA storing my contact details and request for follow-up.</label>}{result&&<p role="status">{result}</p>}
+        {connected && (
+          <label className="request-consent-box">
+            <input name="consent" type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+            <span>{locale === "bn" ? "অনুরোধ পর্যালোচনা ও ফলো-আপের জন্য AIA-এর কাছে আমার যোগাযোগের তথ্য সংরক্ষণে সম্মতি দিচ্ছি।" : "I consent to AIA storing my contact details and request for follow-up."}</span>
+          </label>
+        )}
+        {result && <p role="status" className="request-result-notice">{result}</p>}
         <div className="request-download-actions">
-<p id="pdf-instructions">{c.pdfNote}</p>
+          <p id="pdf-instructions" className="request-actions-note">{c.pdfNote}</p>
+          <div className="request-actions-row">
+            <button
+              type="submit"
+              disabled={sending}
+              className="button button-gold"
+              aria-describedby="request-boundary"
+            >
+              {locale === "bn" ? "অনুরোধ জমা দিন" : "Submit Request"}
+            </button>
             <button
               type="button"
               className="button button-outline"
@@ -612,21 +659,14 @@ function RequestForm({
               {c.printPdf}
             </button>
             <button
-              type="submit" disabled={sending}
-              className="button button-gold"
-              aria-describedby="request-boundary"
+              type="button"
+              className="text-link"
+              onClick={downloadText}
             >
-              {locale === "bn" ? "অনুরোধ জমা দিন" : "Submit Request"}
+              {c.download}
             </button>
-            <p>
-              <button
-                type="button"
-                className="text-link"
-                onClick={downloadText}
-              >
-                {c.download}
-              </button>
-            </p>
+          </div>
+          <div className="request-actions-meta">
             {downloaded && <p role="status">{c.downloaded}</p>}
             <p>
               <a className="text-link" href={"tel:" + company.contact.phone}>
@@ -640,7 +680,7 @@ function RequestForm({
             <Link className="text-link" href={href(locale, "privacy")}>
               {c.privacy}
             </Link>
-
+          </div>
         </div>
         {submissionNotice && <p role="alert" className="notice" data-submission-unavailable>
           {locale === "bn" ? "অনলাইনে জমা দেওয়া এখনো চালু হয়নি। আপনার অনুরোধ পাঠানো হয়নি। PDF সংরক্ষণ করে AIA-এর সঙ্গে যোগাযোগ করুন।" : "Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly."}
