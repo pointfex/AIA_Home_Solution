@@ -20,7 +20,7 @@ export function CartLink({ locale }: { locale: Locale }) {
       href={href(locale, "cart")}
       aria-label={`${c.cart}: ${count}`}
     >
-      {locale === "bn" ? "কার্ট" : "Cart"}{" "}
+      Cart{" "}
       <span aria-live="polite">
         {new Intl.NumberFormat(locale).format(count)}
       </span>
@@ -39,7 +39,7 @@ export function ProductActions({
   const c = requestCopy(locale);
   const { products: productConcepts } = usePublished();
   const product = productConcepts.find(p => p.slug === id);
-  const message = locale === "bn" ? `AIA Home Solutions BD, ${product?.name[locale] || id} সম্পর্কে জানতে চাই।` : `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
+  const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1),
     [added, setAdded] = useState(false);
   const { storageAvailable } = useCart();
@@ -79,8 +79,16 @@ export function ProductActions({
         >
           {c.add}
         </button>
-        <a className="product-action-secondary" href={inquiryEmail(`${message} Quantity: ${quantity}`)}>{contactText(locale, "email")}</a>
-        <a className="product-consultation" href={inquiryWhatsApp(`${message} Quantity: ${quantity}`) || inquiryEmail(message)} target="_blank" rel="noopener noreferrer">{contactText(locale, "whatsapp")}</a>
+        <Link
+          className="product-action-secondary"
+          href={`${href(locale, "request")}?entry=product&type=quotation&product=${encodeURIComponent(id)}&quantity=${quantity}`}
+        >
+          Request Quotation
+        </Link>
+        <div className="product-contact-row">
+          <a className="product-consultation" href={inquiryEmail(`${message} Quantity: ${quantity}`)}>{contactText(locale, "email")}</a>
+          <a className="product-consultation" href={inquiryWhatsApp(`${message} Quantity: ${quantity}`) || inquiryEmail(message)} target="_blank" rel="noopener noreferrer">{contactText(locale, "whatsapp")}</a>
+        </div>
       </div>
       <span role="status" className="action-feedback">
         {added ? c.added : ""}

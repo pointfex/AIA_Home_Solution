@@ -1,27 +1,939 @@
 "use client";
-import {useState,type FormEvent} from "react";
-import type {z} from "zod";
-import type {productInput,categoryInput,productPublicSchema} from "@/lib/business/validation";
-import {hasAccess,type AccessProfile} from "@/lib/business/access";
-import {Button,Field,useDialogFocus} from "./ui";
-import {api,useRemote} from "./live-api";
-import {LiveImageFields} from './live-image-fields';
-type PublicProduct=z.infer<typeof productPublicSchema>;
-type ProductDraft=z.infer<typeof productInput>;
-export type CategoryRow={id:string;slug:string;parentId:string|null;status:string;sortOrder:number;revision:number;translations:{locale:string;name:string;description:string}[]};
-type ProductRow={id:string;slug:string;sku:string;unit:string;categoryId:string;status:string;revision:number;sortOrder:number;draft:PublicProduct|null;inventory:{quantity:string;reorderPoint:string}|null;privatePrice?:{unitPrice:string}|null};
-export function LiveCatalog({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void}){
-  const [page,setPage]=useState(1),[query,setQuery]=useState(''),[statusFilter,setStatusFilter]=useState(''),[categoryFilter,setCategoryFilter]=useState(''),[editing,setEditing]=useState<ProductDraft|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  const records=useRemote<{rows:ProductRow[];total:number;page:number;pageSize:number}>(`products?page=${page}&q=${encodeURIComponent(query)}&status=${statusFilter}&category=${encodeURIComponent(categoryFilter)}`),categories=useRemote<CategoryRow[]>('categories'),dialog=useDialogFocus(!!editing);
-  const canPrice=hasAccess(actor,editing?.id?'pricing.update':'pricing.create');
-  function open(row?:ProductRow){setError('');const category=categories.data?.find(c=>c.id===row?.categoryId)||categories.data?.[0];setEditing({...(row?{id:row.id}:{}),revision:row?.revision||0,sku:row?.sku||'',categoryId:category?.id||'',unit:row?.unit||'pcs',sortOrder:row?.sortOrder||0,...(row?.privatePrice?{unitPrice:row.privatePrice.unitPrice}:{}),editorial:row?.draft||{slug:'',category:category?.slug||'',name:{en:'',bn:''},description:{en:'',bn:''},illustration:'linear',images:[],specifications:[],status:'draft',contentKind:'verified-product'}});}
-  async function save(event:FormEvent){event.preventDefault();if(!editing||busy)return;setBusy(true);setError('');try{await api('products',editing.id?'PUT':'POST',{...editing,...(!canPrice?{unitPrice:undefined}:{})});setEditing(null);records.reload();notify('Product draft saved to PostgreSQL. Publish it when ready for the public catalog.');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
-  async function state(row:ProductRow,action:string){setBusy(true);try{await api(`products/${row.id}/${action}`,'POST',{revision:row.revision});records.reload();notify(action==='publish'?'Product published. The public catalog cache was invalidated.':'Product publication state saved.');}catch(e){notify((e as Error).message);}finally{setBusy(false);}}
-  return <><div className="a-section-tools"><span>PostgreSQL catalog · {records.data?.total||0} products</span><Button disabled={!hasAccess(actor,'products.create')||!categories.data?.length||busy} onClick={()=>open()}>Add product</Button></div>{!categories.loading&&!categories.data?.length&&<p className="a-notice">Create a category before adding products.</p>}<section className="a-panel"><div className="a-filters"><select name="productStatusFilter" aria-label="Product publication filter" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Active products</option>{['DRAFT','PUBLISHED','ARCHIVED'].map(status=><option key={status}>{status}</option>)}</select><select name="productCategoryFilter" aria-label="Product category filter" value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1);}}><option value="">All categories</option>{categories.data?.map(c=><option key={c.id} value={c.id}>{c.translations.find(t=>t.locale==='en')?.name||c.slug}</option>)}</select><input name="productSearchQuery" aria-label="Search products" placeholder="Search name or SKU…" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></div>{records.error&&<p role="alert" className="a-validation">{records.error}</p>}<div className="a-table-wrap" tabIndex={0} role="region" aria-label="Products register"><table className="a-table a-table-responsive"><thead><tr><th>Product / SKU</th><th>Publication</th><th>Stock</th>{hasAccess(actor,'pricing.view')&&<th>Private BDT</th>}<th>Actions</th></tr></thead><tbody>{records.data?.rows.map(row=><tr key={row.id}><td data-label="Product / SKU"><strong>{row.draft?.name.en||row.slug}</strong><small>{row.sku}</small></td><td data-label="Publication">{row.status}</td><td data-label="Stock">{hasAccess(actor,'inventory.view')?row.inventory?.quantity||'0':'Restricted'}</td>{hasAccess(actor,'pricing.view')&&<td data-label="Private BDT" className="a-money">{row.privatePrice?.unitPrice||'Unset'}</td>}<td data-label="Actions"><div className="a-register-actions">{hasAccess(actor,'products.update')&&<Button secondary disabled={busy||row.status==='ARCHIVED'} onClick={()=>open(row)}>Edit</Button>}{hasAccess(actor,'products.publish')&&<><Button secondary disabled={busy||row.status==='ARCHIVED'} onClick={()=>void state(row,'publish')}>Publish draft</Button>{row.status==='PUBLISHED'&&<Button secondary disabled={busy} onClick={()=>void state(row,'unpublish')}>Unpublish</Button>}</>}{hasAccess(actor,'products.archive')&&<Button secondary disabled={busy||row.status==='ARCHIVED'} onClick={()=>void state(row,'archive')}>Archive</Button>}</div></td></tr>)}</tbody></table></div>{!records.loading&&!records.data?.rows.length&&<p className="a-table-empty">No business products yet. Add a product draft to begin.</p>}<footer className="a-pagination"><span>Page {page} · 20 per page</span><div><Button secondary disabled={page===1||records.loading} onClick={()=>setPage(page-1)}>Previous</Button><Button secondary disabled={!records.data||page*20>=records.data.total||records.loading} onClick={()=>setPage(page+1)}>Next</Button></div></footer></section>{editing&&<div className="a-modal-backdrop"><section {...dialog} onKeyDown={e=>{dialog.onKeyDown(e);if(e.key==='Escape'&&!busy)setEditing(null);}} className="a-modal" role="dialog" aria-modal="true" aria-labelledby="live-product-title"><header><h2 id="live-product-title">{editing.id?'Edit product draft':'Add product'}</h2><Button secondary disabled={busy} onClick={()=>setEditing(null)}>Close</Button></header><form onSubmit={save}><div className="a-form-grid">{(['en'] as const).map(lang=><div className="a-wide" key={lang}><Field label={`Product name · ${lang}`}><input name={`product-name-${lang}`} required={lang==='en'} maxLength={160} value={editing.editorial.name[lang]} onChange={e=>setEditing({...editing,editorial:{...editing.editorial,name:{...editing.editorial.name,[lang]:e.target.value}}})}/></Field><Field label={`Description · ${lang}`}><textarea name={`product-description-${lang}`} rows={3} value={editing.editorial.description[lang]} onChange={e=>setEditing({...editing,editorial:{...editing.editorial,description:{...editing.editorial.description,[lang]:e.target.value}}})}/></Field></div>)}<Field label="URL slug"><input name="productSlug" required pattern="[a-z0-9][a-z0-9-]*" value={editing.editorial.slug} onChange={e=>setEditing({...editing,editorial:{...editing.editorial,slug:e.target.value}})}/></Field><Field label="SKU"><input name="productSku" required maxLength={80} value={editing.sku} onChange={e=>setEditing({...editing,sku:e.target.value})}/></Field><Field label="Category"><select name="productCategoryId" required value={editing.categoryId} onChange={e=>{const c=categories.data!.find(c=>c.id===e.target.value)!;setEditing({...editing,categoryId:c.id,editorial:{...editing.editorial,category:c.slug}});}}>{categories.data?.filter(c=>c.status!=='ARCHIVED').map(c=><option key={c.id} value={c.id}>{c.translations.find(t=>t.locale==='en')?.name||c.slug}</option>)}</select></Field><Field label="Unit"><input name="productUnit" value={editing.unit} onChange={e=>setEditing({...editing,unit:e.target.value})}/></Field>{canPrice&&<Field label="Private unit price · BDT"><input name="productUnitPrice" inputMode="decimal" value={editing.unitPrice||''} onChange={e=>setEditing({...editing,unitPrice:e.target.value||undefined})}/></Field>}<Field label="Collections"><div>{(['featured','new-arrivals','new-designs'] as const).map(collection=><label key={collection}><input name={`collection-${collection}`} type="checkbox" checked={editing.editorial.collections?.includes(collection)||false} onChange={e=>setEditing({...editing,editorial:{...editing.editorial,collections:e.target.checked?[...editing.editorial.collections||[],collection]:(editing.editorial.collections||[]).filter(v=>v!==collection)}})}/>{collection}</label>)}</div></Field><Field label="Display order"><input name="productSortOrder" type="number" min="0" value={editing.sortOrder} onChange={e=>setEditing({...editing,sortOrder:Number(e.target.value)})}/></Field><LiveImageFields images={editing.editorial.images} actor={actor} onChange={images=>setEditing(current=>current?{...current,editorial:{...current.editorial,images}}:null)}/></div>{error&&<p role="alert" className="a-validation">{error}</p>}<footer className="a-modal-footer"><button disabled={busy} type="submit" className="a-button">{busy?'Saving…':'Save draft to database'}</button></footer></form></section></div>}</>;
+import { useState, type FormEvent } from "react";
+import type { z } from "zod";
+import type { productInput, categoryInput, productPublicSchema } from "@/lib/business/validation";
+import { hasAccess, type AccessProfile } from "@/lib/business/access";
+import { resolvePublicPriceVisibility } from "@/lib/business/policy";
+import { Button, Field, useDialogFocus } from "./ui";
+import { api, useRemote } from "./live-api";
+import { LiveImageFields } from "./live-image-fields";
+
+type PublicProduct = z.infer<typeof productPublicSchema>;
+type ProductDraft = z.infer<typeof productInput>;
+type IllustrationKind = PublicProduct["illustration"];
+type CollectionKind = NonNullable<PublicProduct["collections"]>[number];
+
+export type CategoryRow = {
+  id: string;
+  slug: string;
+  parentId: string | null;
+  status: string;
+  sortOrder: number;
+  revision: number;
+  translations: { locale: string; name: string; description: string }[];
+};
+
+type ProductRow = {
+  id: string;
+  slug: string;
+  sku: string;
+  unit: string;
+  categoryId: string;
+  status: string;
+  revision: number;
+  sortOrder: number;
+  draft: PublicProduct | null;
+  inventory: { quantity: string; reorderPoint: string } | null;
+  privatePrice?: { unitPrice: string } | null;
+};
+
+type ProductsPayload = {
+  rows: ProductRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  showPublicPrice?: boolean;
+};
+
+const ILLUSTRATIONS: readonly IllustrationKind[] = [
+  "linear",
+  "halo",
+  "lock",
+  "switch",
+  "sensor",
+  "camera",
+  "speaker",
+  "outdoor",
+  "network",
+];
+const COLLECTIONS: readonly CollectionKind[] = ["featured", "new-arrivals", "new-designs", "hikvision"];
+
+function categoryName(category?: CategoryRow) {
+  return category?.translations.find((t) => t.locale === "en")?.name || category?.slug || "";
 }
-export function LiveCategories({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void}){
-  const records=useRemote<CategoryRow[]>('categories'),[editing,setEditing]=useState<z.infer<typeof categoryInput>|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  function open(row?:CategoryRow){const text=(key:'name'|'description',lang:string)=>row?.translations.find(t=>t.locale===lang)?.[key]||'';setError('');setEditing({...(row?{id:row.id}:{}),slug:row?.slug||'',name:{en:text('name','en'),bn:text('name','bn')},description:{en:text('description','en'),bn:text('description','bn')},parentId:row?.parentId||null,revision:row?.revision||0,publish:row?.status==='PUBLISHED',sortOrder:row?.sortOrder||0});}
-  async function save(event:FormEvent){event.preventDefault();setBusy(true);try{await api('categories',editing?.id?'PUT':'POST',editing);setEditing(null);records.reload();notify('Category saved to PostgreSQL. Published categories now feed the public catalog.');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
-  return <><div className="a-section-tools"><span>Categories and subcategories</span><Button disabled={!hasAccess(actor,'categories.create')} onClick={()=>open()}>Add category</Button></div>{records.error&&<p className="a-validation">{records.error}</p>}<section className="a-panel"><div className="a-table-wrap" tabIndex={0} role="region" aria-label="Categories register"><table className="a-table a-table-responsive"><thead><tr><th>Category</th><th>Parent</th><th>State</th><th>Action</th></tr></thead><tbody>{records.data?.map(row=><tr key={row.id}><td data-label="Category">{row.translations.find(t=>t.locale==='en')?.name||row.slug}</td><td data-label="Parent">{records.data?.find(c=>c.id===row.parentId)?.slug||'Top level'}</td><td data-label="State">{row.status}</td><td data-label="Action"><div className="a-register-actions"><Button secondary disabled={row.status==='ARCHIVED'||!hasAccess(actor,'categories.update')} onClick={()=>open(row)}>Edit</Button>{row.status!=='ARCHIVED'&&hasAccess(actor,'categories.archive')&&<Button secondary disabled={busy} onClick={()=>{setBusy(true);void api(`categories/${row.id}/archive`,'POST',{revision:row.revision}).then(()=>{records.reload();notify('Empty category archived.');}).catch(e=>notify(e.message)).finally(()=>setBusy(false));}}>Archive</Button>}</div></td></tr>)}</tbody></table></div>{!records.loading&&!records.data?.length&&<p className="a-table-empty">No categories have been created.</p>}</section>{editing&&<section className="a-panel a-gap-top"><header className="a-panel-header"><h2>Category details</h2></header><form onSubmit={save}><div className="a-form-grid">{(['en'] as const).map(lang=><div key={lang}><Field label={`Name · ${lang}`}><input name={`category-name-${lang}`} required={lang==='en'} value={editing.name[lang]} onChange={e=>setEditing({...editing,name:{...editing.name,[lang]:e.target.value}})}/></Field><Field label={`Description · ${lang}`}><textarea name={`category-description-${lang}`} value={editing.description[lang]} onChange={e=>setEditing({...editing,description:{...editing.description,[lang]:e.target.value}})}/></Field></div>)}<Field label="Slug"><input name="categorySlug" required pattern="[a-z0-9][a-z0-9-]*" value={editing.slug} onChange={e=>setEditing({...editing,slug:e.target.value})}/></Field><Field label="Parent category"><select name="categoryParentId" value={editing.parentId||''} onChange={e=>setEditing({...editing,parentId:e.target.value||null})}><option value="">Top level</option>{records.data?.filter(c=>c.id!==editing.id).map(c=><option key={c.id} value={c.id}>{c.slug}</option>)}</select></Field><Field label="Publication"><select name="categoryPublish" disabled={!hasAccess(actor,'categories.publish')} value={String(editing.publish)} onChange={e=>setEditing({...editing,publish:e.target.value==='true'})}><option value="false">Draft / hidden</option><option value="true">Published</option></select></Field><Field label="Display order"><input name="categorySortOrder" type="number" min="0" value={editing.sortOrder} onChange={e=>setEditing({...editing,sortOrder:Number(e.target.value)})}/></Field></div>{error&&<p role="alert" className="a-validation">{error}</p>}<footer className="a-panel-bottom"><button className="a-button" type="submit" disabled={busy}>Save category</button><Button secondary onClick={()=>setEditing(null)}>Cancel</Button></footer></form></section>}</>;
+
+function orderedTwoLayerCategories(rows?: CategoryRow[] | null) {
+  const list = rows || [];
+  const byOrder = (a: CategoryRow, b: CategoryRow) => a.sortOrder - b.sortOrder || a.slug.localeCompare(b.slug);
+  const parents = list.filter((c) => !c.parentId).sort(byOrder);
+  const orphans = list.filter((c) => c.parentId && !parents.some((p) => p.id === c.parentId)).sort(byOrder);
+  return [
+    ...parents.flatMap((parent) => [
+      { row: parent, layer: 1 as const, parentName: "" },
+      ...list
+        .filter((child) => child.parentId === parent.id)
+        .sort(byOrder)
+        .map((child) => ({ row: child, layer: 2 as const, parentName: categoryName(parent) })),
+    ]),
+    ...orphans.map((row) => ({ row, layer: 2 as const, parentName: "" })),
+  ];
+}
+
+export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (s: string) => void }) {
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [editing, setEditing] = useState<ProductDraft | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const records = useRemote<ProductsPayload>(
+    `products?page=${page}&q=${encodeURIComponent(query)}&status=${statusFilter}&category=${encodeURIComponent(categoryFilter)}`,
+  );
+  const categories = useRemote<CategoryRow[]>("categories");
+  const dialog = useDialogFocus(!!editing);
+
+  const canPrice = hasAccess(actor, editing?.id ? "pricing.update" : "pricing.create");
+  const canTogglePublicPrice = hasAccess(actor, "products.publish") && hasAccess(actor, "pricing.update");
+  const showPublicPrice = records.data?.showPublicPrice === true;
+  const twoLayerCategories = orderedTwoLayerCategories(categories.data);
+  const activeCategories = twoLayerCategories.filter(({ row }) => row.status !== "ARCHIVED");
+
+  function open(row?: ProductRow) {
+    setError("");
+    const category = categories.data?.find((c) => c.id === row?.categoryId) || activeCategories[0]?.row || categories.data?.[0];
+    const draft = row?.draft;
+    setEditing({
+      ...(row ? { id: row.id } : {}),
+      revision: row?.revision || 0,
+      sku: row?.sku || "",
+      categoryId: category?.id || "",
+      unit: row?.unit || "pcs",
+      sortOrder: row?.sortOrder || 0,
+      ...(row?.privatePrice ? { unitPrice: row.privatePrice.unitPrice } : {}),
+      editorial: {
+        slug: draft?.slug || row?.slug || "",
+        category: category?.slug || draft?.category || "",
+        name: draft?.name || { en: "", bn: "" },
+        description: draft?.description || { en: "", bn: "" },
+        illustration: draft?.illustration || "linear",
+        images: draft?.images || [],
+        specifications: draft?.specifications || [],
+        status: draft?.status || "draft",
+        contentKind: draft?.contentKind || "verified-product",
+        brand: draft?.brand,
+        cameraType: draft?.cameraType,
+        manufacturerUrl: draft?.manufacturerUrl,
+        collections: draft?.collections || [],
+        availabilityStatus: draft?.availabilityStatus || "in-stock",
+        priceVisibility: draft?.priceVisibility || "inherit",
+      },
+    });
+  }
+
+  async function toggleGlobalPrice() {
+    if (busy || !canTogglePublicPrice || !records.data) return;
+    setBusy(true);
+    try {
+      const next = !showPublicPrice;
+      await api("products/price-visibility", "POST", {
+        showPublicPrice: next,
+        expected: showPublicPrice,
+      });
+      records.reload();
+      notify(next ? "Public prices are now ON (visible on product catalog)." : "Public prices are now OFF (hidden on public website).");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!editing || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const payload: ProductDraft = {
+        ...editing,
+        ...(!canPrice ? { unitPrice: undefined } : {}),
+        editorial: {
+          ...editing.editorial,
+          brand: editing.editorial.brand?.trim() || undefined,
+          cameraType: editing.editorial.cameraType?.trim() || undefined,
+          manufacturerUrl: editing.editorial.manufacturerUrl?.trim() || undefined,
+          specifications: editing.editorial.specifications
+            .map((spec) => ({
+              label: { en: spec.label.en.trim(), bn: spec.label.bn.trim() },
+              value: { en: spec.value.en.trim(), bn: spec.value.bn.trim() },
+            }))
+            .filter((spec) => spec.label.en || spec.value.en),
+        },
+      };
+      await api("products", editing.id ? "PUT" : "POST", payload);
+      setEditing(null);
+      records.reload();
+      notify("Product draft saved to PostgreSQL. Publish it when ready for the public catalog.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function state(row: ProductRow, action: string) {
+    setBusy(true);
+    try {
+      await api(`products/${row.id}/${action}`, "POST", { revision: row.revision });
+      records.reload();
+      notify(action === "publish" ? "Product published. The public catalog cache was invalidated." : "Product publication state saved.");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateSpec(index: number, field: "label" | "value", text: string) {
+    setEditing((current) => {
+      if (!current) return null;
+      const specs = current.editorial.specifications.map((item, idx) =>
+        idx === index ? { ...item, [field]: { ...item[field], en: text } } : item,
+      );
+      return { ...current, editorial: { ...current.editorial, specifications: specs } };
+    });
+  }
+
+  return (
+    <>
+      <div className="a-section-tools">
+        <span>PostgreSQL catalog · {records.data?.total || 0} products</span>
+        <div className="a-register-actions">
+          <button
+            type="button"
+            className="a-button"
+            data-secondary={!showPublicPrice || undefined}
+            aria-pressed={showPublicPrice}
+            disabled={!canTogglePublicPrice || busy || records.loading || !records.data}
+            onClick={() => void toggleGlobalPrice()}
+          >
+            {showPublicPrice ? "View Price: ON (Click to Hide)" : "View Price: OFF (Click to Show)"}
+          </button>
+          <Button disabled={!hasAccess(actor, "products.create") || !categories.data?.length || busy} onClick={() => open()}>
+            Add product
+          </Button>
+        </div>
+      </div>
+      {!categories.loading && !categories.data?.length && (
+        <p className="a-notice">Create a category before adding products.</p>
+      )}
+      <section className="a-panel">
+        <div className="a-filters">
+          <select
+            name="productStatusFilter"
+            aria-label="Product publication filter"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Active products</option>
+            {["DRAFT", "PUBLISHED", "ARCHIVED"].map((status) => (
+              <option key={status}>{status}</option>
+            ))}
+          </select>
+          <select
+            name="productCategoryFilter"
+            aria-label="Product category filter"
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All categories</option>
+            {twoLayerCategories.map(({ row, layer, parentName }) => (
+              <option key={row.id} value={row.id}>
+                {layer === 2 && parentName ? `${parentName} → ${categoryName(row)}` : categoryName(row)}
+              </option>
+            ))}
+          </select>
+          <input
+            name="productSearchQuery"
+            aria-label="Search products"
+            placeholder="Search name or SKU…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        {records.error && (
+          <p role="alert" className="a-validation">
+            {records.error}
+          </p>
+        )}
+        <div className="a-table-wrap" tabIndex={0} role="region" aria-label="Products register">
+          <table className="a-table a-table-responsive">
+            <thead>
+              <tr>
+                <th>Product / SKU</th>
+                <th>Availability</th>
+                <th>Publication</th>
+                <th>Stock</th>
+                {hasAccess(actor, "pricing.view") && <th>Private / Public BDT</th>}
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.data?.rows.map((row) => {
+                const availability = row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
+                const visibilityMode = row.draft?.priceVisibility || "inherit";
+                const publicShown = resolvePublicPriceVisibility(showPublicPrice, visibilityMode);
+                const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
+                return (
+                  <tr key={row.id}>
+                    <td data-label="Product / SKU">
+                      <strong>{row.draft?.name.en || row.slug}</strong>
+                      <small>
+                        {row.sku}
+                        {categoryMeta
+                          ? ` · ${categoryMeta.layer === 2 && categoryMeta.parentName ? `${categoryMeta.parentName} → ` : ""}${categoryName(categoryMeta.row)}`
+                          : ""}
+                      </small>
+                    </td>
+                    <td data-label="Availability">{availability}</td>
+                    <td data-label="Publication">{row.status}</td>
+                    <td data-label="Stock">{hasAccess(actor, "inventory.view") ? row.inventory?.quantity || "0" : "Restricted"}</td>
+                    {hasAccess(actor, "pricing.view") && (
+                      <td data-label="Private / Public BDT" className="a-money">
+                        <span>{row.privatePrice?.unitPrice || "Unset"}</span>
+                        <small>{row.privatePrice?.unitPrice ? (publicShown ? "Public: ON" : "Public: OFF") : "No price set"}</small>
+                      </td>
+                    )}
+                    <td data-label="Actions">
+                      <div className="a-register-actions">
+                        {hasAccess(actor, "products.update") && (
+                          <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => open(row)}>
+                            Edit
+                          </Button>
+                        )}
+                        {hasAccess(actor, "products.publish") && (
+                          <>
+                            <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => void state(row, "publish")}>
+                              Publish draft
+                            </Button>
+                            {row.status === "PUBLISHED" && (
+                              <Button secondary disabled={busy} onClick={() => void state(row, "unpublish")}>
+                                Unpublish
+                              </Button>
+                            )}
+                          </>
+                        )}
+                        {hasAccess(actor, "products.archive") && (
+                          <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => void state(row, "archive")}>
+                            Archive
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!records.loading && !records.data?.rows.length && (
+          <p className="a-table-empty">No business products yet. Add a product draft to begin.</p>
+        )}
+        <footer className="a-pagination">
+          <span>Page {page} · 20 per page</span>
+          <div>
+            <Button secondary disabled={page === 1 || records.loading} onClick={() => setPage(page - 1)}>
+              Previous
+            </Button>
+            <Button
+              secondary
+              disabled={!records.data || page * 20 >= records.data.total || records.loading}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </footer>
+      </section>
+      {editing && (
+        <div className="a-modal-backdrop">
+          <section
+            {...dialog}
+            onKeyDown={(e) => {
+              dialog.onKeyDown(e);
+              if (e.key === "Escape" && !busy) setEditing(null);
+            }}
+            className="a-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="live-product-title"
+          >
+            <header>
+              <h2 id="live-product-title">{editing.id ? "Edit product draft" : "Add product"}</h2>
+              <Button secondary disabled={busy} onClick={() => setEditing(null)}>
+                Close
+              </Button>
+            </header>
+            <form onSubmit={save}>
+              <div className="a-form-grid">
+                <div className="a-wide">
+                  <Field label="Product name">
+                    <input
+                      name="product-name-en"
+                      required
+                      maxLength={160}
+                      value={editing.editorial.name.en}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          editorial: {
+                            ...editing.editorial,
+                            name: { ...editing.editorial.name, en: e.target.value },
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Description">
+                    <textarea
+                      name="product-description-en"
+                      rows={3}
+                      value={editing.editorial.description.en}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          editorial: {
+                            ...editing.editorial,
+                            description: { ...editing.editorial.description, en: e.target.value },
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+                <Field label="URL slug">
+                  <input
+                    name="productSlug"
+                    required
+                    pattern="[a-z0-9][a-z0-9-]*"
+                    value={editing.editorial.slug}
+                    onChange={(e) =>
+                      setEditing({ ...editing, editorial: { ...editing.editorial, slug: e.target.value } })
+                    }
+                  />
+                </Field>
+                <Field label="SKU">
+                  <input
+                    name="productSku"
+                    required
+                    maxLength={80}
+                    value={editing.sku}
+                    onChange={(e) => setEditing({ ...editing, sku: e.target.value })}
+                  />
+                </Field>
+                <Field label="2-Layer Category">
+                  <select
+                    name="productCategoryId"
+                    required
+                    value={editing.categoryId}
+                    onChange={(e) => {
+                      const cat = categories.data?.find((c) => c.id === e.target.value);
+                      if (!cat) return;
+                      setEditing({
+                        ...editing,
+                        categoryId: cat.id,
+                        editorial: { ...editing.editorial, category: cat.slug },
+                      });
+                    }}
+                  >
+                    {activeCategories.map(({ row, layer, parentName }) => (
+                      <option key={row.id} value={row.id}>
+                        {layer === 2 && parentName ? `${parentName} → ${categoryName(row)}` : categoryName(row)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Unit">
+                  <input
+                    name="productUnit"
+                    required
+                    value={editing.unit}
+                    onChange={(e) => setEditing({ ...editing, unit: e.target.value })}
+                  />
+                </Field>
+                <Field label="Public availability status">
+                  <select
+                    name="productAvailabilityStatus"
+                    value={editing.editorial.availabilityStatus || "in-stock"}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: {
+                          ...editing.editorial,
+                          availabilityStatus: e.target.value as "in-stock" | "pre-order",
+                        },
+                      })
+                    }
+                  >
+                    <option value="in-stock">In Stock</option>
+                    <option value="pre-order">Pre Order</option>
+                  </select>
+                </Field>
+                <Field label="Public price visibility">
+                  <select
+                    name="productPriceVisibility"
+                    value={editing.editorial.priceVisibility || "inherit"}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: {
+                          ...editing.editorial,
+                          priceVisibility: e.target.value as "inherit" | "show" | "hide",
+                        },
+                      })
+                    }
+                  >
+                    <option value="inherit">Inherit global ({showPublicPrice ? "ON" : "OFF"})</option>
+                    <option value="show">Always show on public catalog</option>
+                    <option value="hide">Always hide on public catalog</option>
+                  </select>
+                </Field>
+                {canPrice && (
+                  <Field label="Unit price · BDT">
+                    <input
+                      name="productUnitPrice"
+                      inputMode="decimal"
+                      value={editing.unitPrice || ""}
+                      onChange={(e) => setEditing({ ...editing, unitPrice: e.target.value || undefined })}
+                    />
+                  </Field>
+                )}
+                <Field label="Brand (optional)">
+                  <input
+                    name="productBrand"
+                    maxLength={120}
+                    value={editing.editorial.brand || ""}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: { ...editing.editorial, brand: e.target.value || undefined },
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Camera type (optional)">
+                  <input
+                    name="productCameraType"
+                    maxLength={120}
+                    placeholder="Bullet, Dome, Turret, PTZ…"
+                    value={editing.editorial.cameraType || ""}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: { ...editing.editorial, cameraType: e.target.value || undefined },
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Manufacturer URL (https://, optional)">
+                  <input
+                    name="productManufacturerUrl"
+                    type="url"
+                    placeholder="https://..."
+                    value={editing.editorial.manufacturerUrl || ""}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: { ...editing.editorial, manufacturerUrl: e.target.value || undefined },
+                      })
+                    }
+                  />
+                </Field>
+                <Field label="Content kind">
+                  <select
+                    name="productContentKind"
+                    value={editing.editorial.contentKind}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: {
+                          ...editing.editorial,
+                          contentKind: e.target.value as "verified-product" | "concept",
+                        },
+                      })
+                    }
+                  >
+                    <option value="verified-product">Verified product (shown on public site)</option>
+                    <option value="concept">Concept illustration</option>
+                  </select>
+                </Field>
+                <Field label="Fallback illustration">
+                  <select
+                    name="productIllustration"
+                    value={editing.editorial.illustration}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        editorial: { ...editing.editorial, illustration: e.target.value as IllustrationKind },
+                      })
+                    }
+                  >
+                    {ILLUSTRATIONS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {kind}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Display order">
+                  <input
+                    name="productSortOrder"
+                    type="number"
+                    min="0"
+                    value={editing.sortOrder}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setEditing({ ...editing, sortOrder: Number.isFinite(val) ? Math.max(0, Math.trunc(val)) : 0 });
+                    }}
+                  />
+                </Field>
+                <Field label="Collections">
+                  <div className="a-inline-checks">
+                    {COLLECTIONS.map((collection) => (
+                      <label key={collection}>
+                        <input
+                          name={`collection-${collection}`}
+                          type="checkbox"
+                          checked={editing.editorial.collections?.includes(collection) || false}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              editorial: {
+                                ...editing.editorial,
+                                collections: e.target.checked
+                                  ? [...(editing.editorial.collections || []), collection]
+                                  : (editing.editorial.collections || []).filter((v) => v !== collection),
+                              },
+                            })
+                          }
+                        />
+                        {collection}
+                      </label>
+                    ))}
+                  </div>
+                </Field>
+                <fieldset className="a-wide a-spec-editor">
+                  <legend>Technical specifications (shown in Quick View)</legend>
+                  {editing.editorial.specifications.map((spec, idx) => (
+                    <div key={idx} className="a-spec-row">
+                      <Field label={`Label ${idx + 1}`}>
+                        <input
+                          name={`spec-${idx}-label`}
+                          maxLength={120}
+                          placeholder="e.g. Wattage"
+                          value={spec.label.en}
+                          onChange={(e) => updateSpec(idx, "label", e.target.value)}
+                        />
+                      </Field>
+                      <Field label={`Value ${idx + 1}`}>
+                        <input
+                          name={`spec-${idx}-value`}
+                          maxLength={300}
+                          placeholder="e.g. 12W Warm White 3000K"
+                          value={spec.value.en}
+                          onChange={(e) => updateSpec(idx, "value", e.target.value)}
+                        />
+                      </Field>
+                      <Button
+                        secondary
+                        onClick={() =>
+                          setEditing({
+                            ...editing,
+                            editorial: {
+                              ...editing.editorial,
+                              specifications: editing.editorial.specifications.filter((_, i) => i !== idx),
+                            },
+                          })
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                  <Button
+                    secondary
+                    disabled={editing.editorial.specifications.length >= 50}
+                    onClick={() =>
+                      setEditing({
+                        ...editing,
+                        editorial: {
+                          ...editing.editorial,
+                          specifications: [
+                            ...editing.editorial.specifications,
+                            { label: { en: "", bn: "" }, value: { en: "", bn: "" } },
+                          ],
+                        },
+                      })
+                    }
+                  >
+                    Add specification row
+                  </Button>
+                </fieldset>
+                <LiveImageFields
+                  images={editing.editorial.images}
+                  actor={actor}
+                  onChange={(images) =>
+                    setEditing((current) =>
+                      current ? { ...current, editorial: { ...current.editorial, images } } : null,
+                    )
+                  }
+                />
+              </div>
+              {error && (
+                <p role="alert" className="a-validation">
+                  {error}
+                </p>
+              )}
+              <footer className="a-modal-footer">
+                <button disabled={busy} type="submit" className="a-button">
+                  {busy ? "Saving…" : "Save draft to database"}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify: (s: string) => void }) {
+  const records = useRemote<CategoryRow[]>("categories");
+  const [editing, setEditing] = useState<z.infer<typeof categoryInput> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const ordered = orderedTwoLayerCategories(records.data);
+  const hasChildren = Boolean(
+    editing?.id && records.data?.some((c) => c.parentId === editing.id && c.status !== "ARCHIVED"),
+  );
+  const eligibleParents = (records.data || []).filter(
+    (c) => !c.parentId && c.id !== editing?.id && c.status !== "ARCHIVED",
+  );
+
+  function open(row?: CategoryRow) {
+    const text = (key: "name" | "description", lang: string) =>
+      row?.translations.find((t) => t.locale === lang)?.[key] || "";
+    setError("");
+    setEditing({
+      ...(row ? { id: row.id } : {}),
+      slug: row?.slug || "",
+      name: { en: text("name", "en"), bn: text("name", "bn") },
+      description: { en: text("description", "en"), bn: text("description", "bn") },
+      parentId: row?.parentId || null,
+      revision: row?.revision || 0,
+      publish: row?.status === "PUBLISHED",
+      sortOrder: row?.sortOrder || 0,
+    });
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!editing || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("categories", editing?.id ? "PUT" : "POST", editing);
+      setEditing(null);
+      records.reload();
+      notify("2-layer category saved to PostgreSQL. Published categories now feed the public catalog.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="a-section-tools">
+        <span>2-Layer Categories (Parent → Sub-Category only)</span>
+        <Button disabled={!hasAccess(actor, "categories.create")} onClick={() => open()}>
+          Add category
+        </Button>
+      </div>
+      {records.error && <p className="a-validation">{records.error}</p>}
+      <section className="a-panel">
+        <div className="a-table-wrap" tabIndex={0} role="region" aria-label="Categories register">
+          <table className="a-table a-table-responsive">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Layer / Parent</th>
+                <th>Order</th>
+                <th>State</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map(({ row, layer, parentName }) => (
+                <tr key={row.id}>
+                  <td data-label="Category">
+                    {layer === 2 ? "↳ " : ""}
+                    <strong>{categoryName(row)}</strong>
+                    <small>{row.slug}</small>
+                  </td>
+                  <td data-label="Layer / Parent">
+                    {layer === 1 ? "Layer 1 (Parent)" : `Layer 2 · ${parentName || "Sub-Category"}`}
+                  </td>
+                  <td data-label="Order">{row.sortOrder}</td>
+                  <td data-label="State">{row.status}</td>
+                  <td data-label="Action">
+                    <div className="a-register-actions">
+                      <Button
+                        secondary
+                        disabled={row.status === "ARCHIVED" || !hasAccess(actor, "categories.update")}
+                        onClick={() => open(row)}
+                      >
+                        Edit
+                      </Button>
+                      {row.status !== "ARCHIVED" && hasAccess(actor, "categories.archive") && (
+                        <Button
+                          secondary
+                          disabled={busy}
+                          onClick={() => {
+                            setBusy(true);
+                            void api(`categories/${row.id}/archive`, "POST", { revision: row.revision })
+                              .then(() => {
+                                records.reload();
+                                notify("Empty category archived.");
+                              })
+                              .catch((e) => notify(e.message))
+                              .finally(() => setBusy(false));
+                          }}
+                        >
+                          Archive
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!records.loading && !records.data?.length && (
+          <p className="a-table-empty">No categories have been created.</p>
+        )}
+      </section>
+      {editing && (
+        <section className="a-panel a-gap-top">
+          <header className="a-panel-header">
+            <h2>{editing.id ? "Edit 2-layer category" : "Add 2-layer category"}</h2>
+          </header>
+          <form onSubmit={save}>
+            <div className="a-form-grid">
+              <div className="a-wide">
+                <Field label="Category name">
+                  <input
+                    name="category-name-en"
+                    required
+                    value={editing.name.en}
+                    onChange={(e) =>
+                      setEditing({ ...editing, name: { ...editing.name, en: e.target.value } })
+                    }
+                  />
+                </Field>
+                <Field label="Description">
+                  <textarea
+                    name="category-description-en"
+                    value={editing.description.en}
+                    onChange={(e) =>
+                      setEditing({ ...editing, description: { ...editing.description, en: e.target.value } })
+                    }
+                  />
+                </Field>
+              </div>
+              <Field label="Slug">
+                <input
+                  name="categorySlug"
+                  required
+                  pattern="[a-z0-9][a-z0-9-]*"
+                  value={editing.slug}
+                  onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
+                />
+              </Field>
+              <Field label="Parent category (Layer 1 only)">
+                <select
+                  name="categoryParentId"
+                  disabled={hasChildren}
+                  value={editing.parentId || ""}
+                  onChange={(e) => setEditing({ ...editing, parentId: e.target.value || null })}
+                >
+                  <option value="">Top level (Layer 1 Parent)</option>
+                  {eligibleParents.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {categoryName(c)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Publication">
+                <select
+                  name="categoryPublish"
+                  disabled={!hasAccess(actor, "categories.publish")}
+                  value={String(editing.publish)}
+                  onChange={(e) => setEditing({ ...editing, publish: e.target.value === "true" })}
+                >
+                  <option value="false">Draft / hidden</option>
+                  <option value="true">Published</option>
+                </select>
+              </Field>
+              <Field label="Display order">
+                <input
+                  name="categorySortOrder"
+                  type="number"
+                  min="0"
+                  value={editing.sortOrder}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setEditing({ ...editing, sortOrder: Number.isFinite(val) ? Math.max(0, Math.trunc(val)) : 0 });
+                  }}
+                />
+              </Field>
+            </div>
+            {hasChildren && (
+              <p className="a-support">
+                This Layer 1 category has sub-categories, so it must stay at top level (maximum 2 layers enforced).
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="a-validation">
+                {error}
+              </p>
+            )}
+            <footer className="a-panel-bottom">
+              <button className="a-button" type="submit" disabled={busy}>
+                Save category
+              </button>
+              <Button secondary onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+            </footer>
+          </form>
+        </section>
+      )}
+    </>
+  );
 }

@@ -39,6 +39,9 @@ export type ProductConcept = {
   cameraType?: string;
   manufacturerUrl?: string;
   collections?: ("featured" | "new-arrivals" | "new-designs" | "hikvision")[];
+  availabilityStatus?: "in-stock" | "pre-order";
+  priceVisibility?: "inherit" | "show" | "hide";
+  publicPrice?: { amount: string; currency: string };
 };
 export type Service = {
   slug: string;

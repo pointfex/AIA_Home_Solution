@@ -4,7 +4,7 @@ import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
 import {hasAccess,primaryRole} from "@/lib/business/access";
 import {authorize,principal,HttpError,requireOrigin,jsonBody} from "@/lib/server/security";
-import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory} from "@/lib/server/catalog";
+import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory,savePublicPriceVisibility} from "@/lib/server/catalog";
 import {saveContent,publishContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
 import {administrationMutation,MFA_SETUP_PATH} from "@/lib/server/administration-step-up";
 import {accountStatus} from "@/lib/business/administration";
@@ -30,7 +30,9 @@ type Context={params:Promise<{path?:string[]}>};
 const privateHeaders={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"};
 async function handle(request:Request,{params}:Context) {
   try {
-    const [resource="me",id,action]=(await params).path||[],url=new URL(request.url);
+    const [resource="me",rawId,rawAction]=(await params).path||[],url=new URL(request.url);
+    const isPriceVisibilityRoute=resource==="products"&&(rawId==="price-visibility"&&!rawAction||rawId==="settings"&&rawAction==="price-visibility");
+    const id=isPriceVisibilityRoute?"settings":rawId,action=isPriceVisibilityRoute?"price-visibility":rawAction;
     const identity=await principal(request.headers);
     if(!identity)throw new HttpError(401,"AUTHENTICATION_REQUIRED");
     if(identity.customerOnly)throw new HttpError(403,"PERMISSION_DENIED");
@@ -49,10 +51,11 @@ async function handle(request:Request,{params}:Context) {
       requireOrigin(request);z.object({read:z.literal(true)}).strict().parse(await jsonBody(request));if(!id)throw new HttpError(422,'NOTIFICATION_ID_REQUIRED');const changed=await prisma.notification.updateMany({where:{id,userId:actor.id,OR:notificationKinds},data:{readAt:new Date()}});if(!changed.count)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');return Response.json({saved:true},{headers:privateHeaders});
     }
     const resourceScope=resource==="document-settings"||resource==="system-status"?"company":resource==="dashboard"?"reports":resource==="payment-methods"?"payments":["staff","invitations"].includes(resource)?"users":resource;
-    const permittedActions:Record<string,string[]>={products:['publish','unpublish','archive'],categories:['archive'],services:['publish','unpublish','archive'],content:['publish','unpublish'],projects:['publish','unpublish'],company:['publish'],customers:['archive','followup'],requests:['note','visit'],quotations:['submit','approve','issue','preview','portal-grant','portal-revoke','mark-sent'],documents:['submit','approve','issue','preview'],inventory:['threshold'],sales:['commit','document','deliver'],payments:['receipt']};
+    const permittedActions:Record<string,string[]>={products:['publish','unpublish','archive','price-visibility'],categories:['archive'],services:['publish','unpublish','archive'],content:['publish','unpublish'],projects:['publish','unpublish'],company:['publish'],customers:['archive','followup'],requests:['note','visit'],quotations:['submit','approve','issue','preview','portal-grant','portal-revoke','mark-sent'],documents:['submit','approve','issue','preview'],inventory:['threshold'],sales:['commit','document','deliver'],payments:['receipt']};
     if(action&&!permittedActions[resource]?.includes(action))throw new HttpError(404,'UNKNOWN_ACTION');
+    if(action==="price-visibility"&&request.method!=="POST")throw new HttpError(405,'ACTION_METHOD_REJECTED');
     if(action&&(request.method==='GET')!==(action==='preview'))throw new HttpError(405,'ACTION_METHOD_REJECTED');
-    let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="approve"||action==="commit"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
+    let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="approve"||action==="commit"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"||action==="price-visibility"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
     if((resource==="company"||resource==="document-settings")&&request.method!=="GET"&&!action)permission="update";
     if(resource==="requests"&&request.method!=="GET")permission="update";
     if(resource==="payments"&&request.method!=="GET"&&!action)permission="create";
@@ -116,7 +119,7 @@ async function handle(request:Request,{params}:Context) {
       }
       switch(resource) {
         case 'document-settings':result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveDocumentSettings(tx,actor.id,input));break;
-        case "products":result=id&&action?await productState(actor,id,z.number().int().nonnegative().parse(body.revision),action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
+        case "products":result=action==="price-visibility"?await savePublicPriceVisibility(actor,body):id&&action?await productState(actor,id,z.number().int().nonnegative().parse(body.revision),action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
         case "categories":result=id&&action?await archiveCategory(actor,id,z.number().int().nonnegative().parse(body.revision)):await saveCategory(actor,body);break;
         case "customers":result=await customerAction(actor,id,action,body);break;
         case "inventory":result=action==='threshold'?await saveReorderPoint(actor,id,body):await adjustStock(actor,body);break;

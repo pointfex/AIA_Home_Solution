@@ -28,6 +28,18 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Product catalog, 2-layer categories, public price toggle, and admin customization (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Implemented the v2 Product Section across public catalog, Quick View, Quotation handoff, and Admin Product/Category CMS without any Prisma schema migration.
+- **Changes**:
+  - `lib/business/policy.ts`, `lib/business/validation.ts`, `lib/public-content.ts`, `lib/public-snapshot.ts`: Added `availabilityStatus` (`in-stock` / `pre-order`), `priceVisibility` (`inherit` / `show` / `hide`), `resolvePublicPriceVisibility`, `formatPublicPrice`, `readShowPublicPrice`, `categoryHierarchyError`, and `priceVisibilitySettingsInput` (`.strict()`, required `expected` boolean).
+  - `lib/catalog-taxonomy.ts`: Updated `publishedCatalogDomains` to render canonical and admin-created 2-layer categories dynamically (excluding `"spaces"` and removing the legacy `audio-digital` grouping).
+  - `lib/server/catalog.ts`, `lib/server/published.ts`, `app/api/admin/[[...path]]/route.ts`: Enforced strict 2-layer category limits (`CATEGORY_MAX_TWO_LAYERS`, `CATEGORY_HAS_CHILDREN`, `PUBLISH_PARENT_CATEGORY_FIRST`), added `POST /api/admin/products/price-visibility` (`products.publish` + `pricing.update`, optimistic `expected` check, `product.price_visibility.update` audit, `public-cms` cache invalidation), and serialized `publicPrice` in `publishedSite()` strictly when `resolvePublicPriceVisibility` evaluates to true (omitting `publicPrice` when OFF and never exposing `Inventory.quantity`).
+  - `components/site/{catalog,product-card,product-actions,home-content}.tsx`, `app/business.css`: Added `In Stock` / `Pre Order` badges and URL-synced `availability` filter, conditional price rendering (hidden by default when OFF), direct `Request Quotation` handoff (`/en/request?entry=product&type=quotation...`), and dynamic category icon fallback.
+  - `components/admin/live-catalog.tsx`, `app/admin.css`: Added global `View Price: ON/OFF` switch, per-product `availabilityStatus`, `priceVisibility`, brand, camera type, manufacturer URL, content kind, illustration, collections, and dynamic technical specifications editor, plus strict 2-layer category ordering and parent guard.
+  - `scripts/phase-b.test.mjs`: Added unit coverage for `resolvePublicPriceVisibility`, `readShowPublicPrice`, `formatPublicPrice`, `categoryHierarchyError`, `priceVisibilitySettingsInput`, `productPublicSchema`, and `publishedCatalogDomains`.
+- **Verification**: `pnpm lint` (0 errors), `pnpm exec tsc --noEmit` (0 errors), 61/61 Node `--experimental-strip-types` unit tests, `pnpm build` (52 static/partial routes + PDF packaging), `scripts/verify-header-navigation.mjs` (`320`, `375`, `1024`, `1440`), and headless Chrome checks on `/en/products`, `/en/cart`, `/en/request`, and `/en/admin-preview/products` (`1440x900` & `375x812`, light & dark) passed. Live DB multi-role API verification remains unrun locally because `.env.local` / PostgreSQL is not configured in this workspace.
+
 ### 2026-12-09 — Core access and English storefront release pass
 
 - The English storefront uses one sticky header and footer across public routes. Search has one icon trigger on desktop and mobile, retains URL filters, and dismisses on Escape or navigation. Legacy Bengali page URLs redirect to English.

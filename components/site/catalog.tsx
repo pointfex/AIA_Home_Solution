@@ -52,21 +52,15 @@ export function Catalog({
   }, [paramQuery, paramProduct]);
 
   const requested = params.get("category") || "";
-  const groupedCategories = [
-    ...categories.filter((item) => !["audio", "digital"].includes(item.id)),
-    {
-      id: "audio-digital",
-      name: { en: "Audio & digital", bn: "অডিও ও ডিজিটাল" },
-      description: { en: "", bn: "" },
-      children: categories.filter((item) => ["audio", "digital"].includes(item.id)),
-    },
-  ];
-  const allCategories = flattenCategories(groupedCategories);
+  const allCategories = flattenCategories(categories);
   const category = allCategories.some((item) => item.id === requested) ? requested : "";
-  const selectedIds = categoryBranchIds(groupedCategories, category);
+  const selectedIds = categoryBranchIds(categories, category);
   const collections = ["featured", "new-arrivals", "new-designs"] as const;
   const collection = collections.includes(params.get("collection") as (typeof collections)[number])
     ? params.get("collection")!
+    : "";
+  const availability = ["in-stock", "pre-order"].includes(params.get("availability") || "")
+    ? params.get("availability")!
     : "";
   const brand = cameraBrands.includes(params.get("brand") as (typeof cameraBrands)[number])
     ? params.get("brand")!
@@ -74,16 +68,19 @@ export function Catalog({
   const cameraType = cameraTypes.map((item) => item.toLowerCase()).includes(params.get("type") || "")
     ? params.get("type")!
     : "";
-  const isCctv = category === "security";
+  const securityNode = categories.find((item) => item.id === "security");
+  const isCctvCategory = (id: string) => id === "security" || Boolean(securityNode?.children?.some((child) => child.id === id));
+  const isCctv = isCctvCategory(category);
   const normalized = localQuery.trim().toLocaleLowerCase(locale);
   const c = requestCopy(locale);
   const visible = products.filter(
     (p) =>
       (!category || selectedIds.includes(p.category)) &&
+      (!availability || (p.availabilityStatus || "in-stock") === availability) &&
       (!isCctv || !brand || p.brand === brand) &&
       (!isCctv || !cameraType || p.cameraType?.toLowerCase() === cameraType) &&
       (!collection || p.collections?.includes(collection as "featured" | "new-arrivals" | "new-designs")) &&
-      `${p.name[locale]} ${p.description[locale]} ${allCategories.find((item) => item.id === p.category)?.name[locale]}`
+      `${p.name[locale]} ${p.description[locale]} ${p.brand || ""} ${allCategories.find((item) => item.id === p.category)?.name[locale] || ""}`
         .toLocaleLowerCase(locale)
         .includes(normalized),
   );
@@ -94,7 +91,7 @@ export function Catalog({
     );
     if (value) next.set(key, value);
     else next.delete(key);
-    if (key === "category" && value !== "security") {
+    if (key === "category" && !isCctvCategory(value)) {
       next.delete("brand");
       next.delete("type");
     }
@@ -110,7 +107,7 @@ export function Catalog({
       <aside>
         <CategoryFilter
           locale={locale}
-          nodes={categoryNodes(groupedCategories, locale)}
+          nodes={categoryNodes(categories, locale)}
           selected={category}
           onSelect={(value) => update("category", value)}
           label={d.categories}
@@ -119,8 +116,8 @@ export function Catalog({
       </aside>
       <div className="catalog-results">
         {isCctv && <div className="catalog-collection-intro">
-          <h2>{locale === "bn" ? "সিসিটিভি ক্যামেরা" : "CCTV Cameras"}</h2>
-          <p>{locale === "bn" ? "Hikvision ও Dahua-এর নির্বাচিত মডেল দেখুন। নির্দিষ্ট লেন্স, সংস্করণ, প্রাপ্যতা ও ইনস্টলেশনের উপযোগিতা আমাদের দলের সঙ্গে নিশ্চিত করুন।" : "Browse selected Hikvision and Dahua models. Confirm the exact lens, revision, availability and installation suitability with our team."}</p>
+          <h2>CCTV Cameras &amp; Security</h2>
+          <p>Browse selected Hikvision and Dahua models. Confirm the exact lens, revision, availability and installation suitability with our team.</p>
         </div>}
         <label className="search-field">
           <span>{d.search}</span>
@@ -139,15 +136,25 @@ export function Catalog({
           />
         </label>
         <p className="results-count" role="status">{d.results}: {new Intl.NumberFormat(locale).format(visible.length)}</p>
-        <label className="collection-filter">
-          {c.collections}
-          <select name="collection" value={collection} onChange={(event) => update("collection", event.target.value)}>
-            <option value="">{c.allCollections}</option>
-            <option value="featured">{c.featured}</option>
-            <option value="new-arrivals">{c.newArrivals}</option>
-            <option value="new-designs">{c.newDesigns}</option>
-          </select>
-        </label>
+        <div className="catalog-filter-row">
+          <label className="collection-filter">
+            {c.collections}
+            <select name="collection" value={collection} onChange={(event) => update("collection", event.target.value)}>
+              <option value="">{c.allCollections}</option>
+              <option value="featured">{c.featured}</option>
+              <option value="new-arrivals">{c.newArrivals}</option>
+              <option value="new-designs">{c.newDesigns}</option>
+            </select>
+          </label>
+          <label className="collection-filter">
+            Availability
+            <select name="availability" value={availability} onChange={(event) => update("availability", event.target.value)}>
+              <option value="">All availability</option>
+              <option value="in-stock">In Stock</option>
+              <option value="pre-order">Pre Order</option>
+            </select>
+          </label>
+        </div>
         {isCctv && <div className="catalog-camera-filters">
           <label className="collection-filter">
             {locale === "bn" ? "ব্র্যান্ড" : "Brand"}

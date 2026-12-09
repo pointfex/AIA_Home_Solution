@@ -88,3 +88,56 @@ export function eligibleClaim(input: {
     !input.expired
   );
 }
+
+export type AvailabilityStatus = "in-stock" | "pre-order";
+export type PriceVisibility = "inherit" | "show" | "hide";
+
+// Global toggle defaults OFF; per-product "show"/"hide" overrides it explicitly.
+export function resolvePublicPriceVisibility(
+  globalShowPublicPrice: boolean,
+  productVisibility: PriceVisibility = "inherit",
+): boolean {
+  if (productVisibility === "show") return true;
+  if (productVisibility === "hide") return false;
+  return globalShowPublicPrice;
+}
+
+export function readShowPublicPrice(numberingPreferences: unknown): boolean {
+  return Boolean(
+    numberingPreferences &&
+      typeof numberingPreferences === "object" &&
+      (numberingPreferences as Record<string, unknown>).showPublicPrice === true,
+  );
+}
+
+export function categoryHierarchyError(input: {
+  hasParentId: boolean;
+  parentFound: boolean;
+  parentHasParent: boolean;
+  parentPublished: boolean;
+  publishing: boolean;
+  hasActiveChildren: boolean;
+}):
+  | "PARENT_NOT_FOUND"
+  | "CATEGORY_MAX_TWO_LAYERS"
+  | "CATEGORY_HAS_CHILDREN"
+  | "PUBLISH_PARENT_CATEGORY_FIRST"
+  | null {
+  if (!input.hasParentId) return null;
+  if (!input.parentFound) return "PARENT_NOT_FOUND";
+  if (input.parentHasParent) return "CATEGORY_MAX_TWO_LAYERS";
+  if (input.hasActiveChildren) return "CATEGORY_HAS_CHILDREN";
+  if (input.publishing && !input.parentPublished)
+    return "PUBLISH_PARENT_CATEGORY_FIRST";
+  return null;
+}
+
+export function formatPublicPrice(amount: string, currency = "BDT"): string {
+  if (!amount.trim()) return "";
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return `${currency} ${amount}`;
+  return `${currency} ${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(num)}`;
+}
