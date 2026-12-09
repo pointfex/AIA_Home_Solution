@@ -9,10 +9,25 @@ const scopes:Record<string,string>={
  applications:'applications',homepage:'content',about:'content',contact:'content',projects:'projects',media:'media',reviews:'content',careers:'content',navigation:'content',footer:'company',seo:'content',translations:'content',
  quotations:'quotations','memo-studio':'documents',documents:'documents',email:'email',templates:'email',dispatch:'email',
  'sales-analytics':'reports','quotation-analytics':'reports','customer-analytics':'reports','product-performance':'reports','service-performance':'reports','staff-activity':'reports','financial-reports':'reports',operations:'requests',exports:'reports',
- users:'users',roles:'roles',permissions:'users',staff:'users','audit-logs':'audit',settings:'company','system-settings':'company',
+ users:'users','audit-logs':'audit',settings:'company',
 };
-export function canonicalModule(id:string){return ({home:'homepage',company:'settings',access:'users'} as Record<string,string>)[id]||id;}
+export const administrationAliases:Record<string,{page:string;tab?:string}> = {
+ 'root-admin':{page:'users'},
+ staff:{page:'users'},
+ 'staff-management':{page:'users'},
+ roles:{page:'users',tab:'roles'},
+ permissions:{page:'users',tab:'roles'},
+ 'company-settings':{page:'settings'},
+ 'system-settings':{page:'settings',tab:'security'},
+ company:{page:'settings'},
+ access:{page:'users'},
+};
+export function administrationAlias(id:string){
+ return Object.hasOwn(administrationAliases,id)?administrationAliases[id]:undefined;
+}
+export function canonicalModule(id:string){return administrationAlias(id)?.page??(id==='home'?'homepage':id);}
 export function canOpenModule(actor:AccessProfile,id:string){
+ if(actor.kind==='STAFF')return actor.active&&!actor.customerOnly&&['orders','requests','email'].includes(id);
  if(id==='notifications')return hasAccess(actor,'requests.view')||hasAccess(actor,'tasks.view');
  if(id==='returns')return hasAccess(actor,'returns.view')&&hasAccess(actor,'sales.view');
  if(reportModules[id])return canReadReport(actor,reportModules[id]);

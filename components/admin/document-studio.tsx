@@ -120,7 +120,7 @@ export function DocumentStudio({
                 />
               </Field>
             ))}
-            <Field label="Body · English or বাংলা" wide>
+            <Field label="Body" wide>
               <textarea
                 rows={12}
                 value={draft.body}

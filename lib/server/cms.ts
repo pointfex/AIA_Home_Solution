@@ -33,17 +33,15 @@ export async function publishContent(actorId:string,id:string,revision:number,pu
     await audit(tx,actorId,publish?"content.publish":"content.unpublish","ContentEntry",id,{revision:row.revision});return row;
   });
 }
-export async function saveCompany(actorId:string,raw:unknown,publish:boolean) {
+export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw:unknown,publish:boolean) {
   const input=companyInput.parse(raw);
-  return serializable(async tx=>{
-    const old=await tx.companySettings.findUnique({where:{id:"company"}});
-    if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
-    await assertPublicIdentitySafe(tx,input);if(publish)await publicMediaReferences(tx,input);
-    const fields={name:input.name,contact:{address:input.address,phone:input.phone,email:input.email,whatsapp:input.whatsapp},logoVariants:{document:input.logo},socialLinks:input.socialLinks};
-    if(!old&&!publish)throw new HttpError(422,"FIRST_COMPANY_REVISION_REQUIRES_PUBLISH");
-    const row=old?await tx.companySettings.update({where:{id:"company"},data:{draft:input as Prisma.InputJsonValue,revision:{increment:1},...(publish?fields:{})}}):await tx.companySettings.create({data:{id:"company",...fields,draft:input as Prisma.InputJsonValue,branches:[],businessHours:{},quotationTerms:{},documentFooter:{},emailFooter:{},numberingPreferences:{}}});
-    await audit(tx,actorId,publish?"company.publish":"company.draft.save","CompanySettings","company",{revision:row.revision});return row;
-  });
+  const old=await tx.companySettings.findUnique({where:{id:"company"}});
+  if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
+  await assertPublicIdentitySafe(tx,input);if(publish)await publicMediaReferences(tx,input);
+  const fields={name:input.name,contact:{address:input.address,phone:input.phone,email:input.email,whatsapp:input.whatsapp},logoVariants:{document:input.logo},socialLinks:input.socialLinks};
+  if(!old&&!publish)throw new HttpError(422,"FIRST_COMPANY_REVISION_REQUIRES_PUBLISH");
+  const row=old?await tx.companySettings.update({where:{id:"company"},data:{draft:input as Prisma.InputJsonValue,revision:{increment:1},...(publish?fields:{})}}):await tx.companySettings.create({data:{id:"company",...fields,draft:input as Prisma.InputJsonValue,branches:[],businessHours:{},quotationTerms:{},documentFooter:{},emailFooter:{},numberingPreferences:{}}});
+  await audit(tx,actorId,publish?"company.publish":"company.draft.save","CompanySettings","company",{revision:row.revision});return row;
 }
 export async function saveService(actorId:string,raw:unknown) {
   const input=serviceInput.parse(raw);

@@ -125,14 +125,9 @@ export const moduleGroups: Group[] = [
     label: "Administration",
     icon: "shield",
     modules: [
-      m("root-admin", "Root Admin", "shield", "Local tool", "A.1"),
-      m("users", "Users", "users", "Demo view", "A.1"),
-      m("roles", "Roles", "shield", "Local tool", "A.1"),
-      m("permissions", "Permissions", "lock", "Local tool", "A.1"),
-      m("staff", "Staff Management", "users", "Local tool", "A.1"),
-      m("audit-logs", "Audit Logs", "activity", "Planned", "B"),
-      m("settings", "Company Settings", "settings", "Local tool", "A.1"),
-      m("system-settings", "System Settings", "settings"),
+      m("users", "Users & Team", "users", "Demo view", "A.1"),
+      m("audit-logs", "Activity History", "activity", "Planned", "B"),
+      m("settings", "Business Settings", "settings", "Local tool", "A.1"),
     ],
   },
 ];

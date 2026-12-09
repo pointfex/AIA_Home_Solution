@@ -28,6 +28,14 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Core access and English storefront release pass
+
+- The English storefront uses one sticky header and footer across public routes. Search has one icon trigger on desktop and mobile, retains URL filters, and dismisses on Escape or navigation. Legacy Bengali page URLs redirect to English.
+- Phone-first sign-in, protected Super Admin, four role tiers, and fresh TOTP on protected Administration and administrator password changes are covered by two December migrations. The portable Argon2id fallback preserves stored password hashes.
+- The category-only seed creates missing records without inserting catalog items. Legal routes, dark mode, and the shared design tokens are documented in the README and design guide.
+- Dependency maintenance updates Prisma and Zod, locks patched transitive versions, and declares the portable Argon2id implementation directly.
+- Verification includes a headless route-transition check at 320, 375, 1024, and 1440 pixels, a disposable PostgreSQL migration and seed check, and a Node 22 HTTP smoke test for all four roles, Super Admin protection, TOTP rollback and replay rejection, and administrator password changes.
+
 ### 2026-12-09 — Compact English design guide and local reference exclusions
 
 - **Changes**: Simplified `design.md` into shared color tokens, typography and component tables, retaining all 30 colors and removing source/extraction commentary. Added `/colours.pdf` to `.gitignore` and `.dockerignore`; `.vercelignore` already excludes it. Application behavior is unchanged.

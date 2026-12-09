@@ -16,6 +16,7 @@ async function handle(request:Request,{params}:{params:Promise<{path:string[]}>}
   const [resource,id,action,...extra]=(await params).path,url=new URL(request.url),get=request.method==='GET';
   if(!['tasks','applications','returns','templates','email'].includes(resource)||extra.length)throw new HttpError(404,'UNKNOWN_WORKFLOW');
   const source=resource==='templates'?'email':resource,actor=await authorize(source+'.view',request.headers);
+  if(actor.kind==='STAFF'&&!(get&&resource==='email'))throw new HttpError(403,'PERMISSION_DENIED');
   if(!get){if(request.method!=='POST')throw new HttpError(405,'POST_REQUIRED');requireOrigin(request);}
   const page=Math.max(1,Math.min(10000,Number(url.searchParams.get('page'))||1)),skip=(Math.floor(page)-1)*20,q=(url.searchParams.get('q')||'').slice(0,160),state=(url.searchParams.get('state')||'').slice(0,40);let result:unknown;
   if(get){

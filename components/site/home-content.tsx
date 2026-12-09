@@ -1,54 +1,16 @@
 "use client";
-import {usePublished,useSiteCopy} from "./published-provider";
+
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { href, text, type Locale } from "@/lib/i18n";
-
-import { requestCopy } from "@/lib/request-copy";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { flattenCategories } from "@/lib/category-tree";
+import { publishedCatalogDomains, type CatalogDomainId } from "@/lib/catalog-taxonomy";
+import { href, type Locale } from "@/lib/i18n";
+import { requestCopy } from "@/lib/request-copy";
 import { Hero } from "./hero";
-import { ServiceActions } from "./service-actions";
+import { usePublished, useSiteCopy } from "./published-provider";
 
-
-const highlights: {
-  title: ReturnType<typeof text>;
-  copy: ReturnType<typeof text>;
-  icon: IconName;
-}[] = [
-  {
-    title: text("Consultation & planning", "পরামর্শ ও পরিকল্পনা"),
-    copy: text(
-      "Start with your space, routines, and priorities.",
-      "আপনার পরিসর, দৈনন্দিন ব্যবহার ও অগ্রাধিকার দিয়ে শুরু করুন।",
-    ),
-    icon: "layers",
-  },
-  {
-    title: text("Product selection guidance", "পণ্য নির্বাচনে সহায়তা"),
-    copy: text(
-      "Bring suitable options into one clear discussion.",
-      "উপযুক্ত বিকল্পগুলো নিয়ে একসঙ্গে আলোচনা করুন।",
-    ),
-    icon: "box",
-  },
-  {
-    title: text("Site assessment options", "সাইট পরিদর্শনের সুযোগ"),
-    copy: text(
-      "Request a visit to discuss the conditions on site.",
-      "স্থানের বাস্তব অবস্থা নিয়ে আলোচনার জন্য পরিদর্শনের অনুরোধ করুন।",
-    ),
-    icon: "pin",
-  },
-  {
-    title: text("Installation & setup planning", "স্থাপন ও সেটআপের পরিকল্পনা"),
-    copy: text(
-      "Discuss compatibility and scope before work begins.",
-      "কাজ শুরুর আগে সামঞ্জস্য ও কাজের পরিধি নিয়ে আলোচনা করুন।",
-    ),
-    icon: "architecture",
-  },
-];
 export function ClosingCTA({ locale }: { locale: Locale }) {
   const c = requestCopy(locale),
     d = useSiteCopy(locale);
@@ -87,169 +49,261 @@ export function ClosingCTA({ locale }: { locale: Locale }) {
     </section>
   );
 }
-export function HomeContent({
-  locale,
-  children,
-}: {
-  locale: Locale;
-  children: ReactNode;
-}) {
-  const {solutionPreviews,services:publicServices,reviews,trustBadges,connected}=usePublished();
-  const d = useSiteCopy(locale),
-    c = requestCopy(locale);
-  const journey: {
-    icon: IconName;
-    title: ReturnType<typeof text>;
-    copy: ReturnType<typeof text>;
-  }[] = [
-    {
-      icon: "eye",
-      title: text("Explore", "দেখুন"),
-      copy: text(
-        "Browse products and services, or start a general consultation.",
-        "পণ্য ও সেবা দেখুন, অথবা সরাসরি সাধারণ পরামর্শ দিয়ে শুরু করুন।",
-      ),
-    },
-    {
-      icon: "box",
-      title: text("Make it yours", "পছন্দ জানান"),
-      copy: text(
-        "Collect products, choose a service, and tell us what you need.",
-        "পণ্য বাছুন, সেবা নির্বাচন করুন এবং আপনার চাহিদা জানান।",
-      ),
-    },
-    {
-      icon: "pin",
-      title: text("Choose a preference", "সময় বাছুন"),
-      copy: text(
-        "Choose how to meet and your preferred date in Dhaka time.",
-        "সাক্ষাতের ধরন ও ঢাকার সময় অনুযায়ী পছন্দের তারিখ বাছুন।",
-      ),
-    },
-    {
-      icon: "check",
-      title: text("Review & contact AIA", "পর্যালোচনা ও যোগাযোগ"),
-      copy: text(
-        connected?"Submit your request and keep its reference. AIA will review your requirements and contact you to confirm the next step.":"Save your request document and contact AIA for review and confirmation. Online submission is coming later.",
-        "অনুরোধের নথি সংরক্ষণ করে পর্যালোচনা ও নিশ্চিত করার জন্য AIA-এর সঙ্গে যোগাযোগ করুন। অনলাইনে জমা দেওয়া পরে চালু হবে।",
-      ),
-    },
-  ];
+const catalogArtwork = {
+  lighting: <>
+    <path data-fill="" d="M12 25h16l8 10H4z" />
+    <path d="M8 6h24M20 6v18m-4 16-3 3m7-3v4m4-4 3 3M14 35a6 6 0 0 0 12 0" />
+    <path d="M14 25v-1a6 6 0 0 1 12 0v1" />
+  </>,
+  automation: <>
+    <path data-fill="" d="m6 29 14-5 14 5v8l-14 5-14-5z" />
+    <path d="m6 29 14 5 14-5M20 34v8m-9-9v2m5-1v2m8 2 4-1" />
+    <path d="m6 20 14-12 14 12m-21-1a10 10 0 0 1 14 0m-10 3a4 4 0 0 1 6 0" />
+  </>,
+  access: <>
+    <rect data-fill="" x="9" y="5" width="16" height="38" rx="3" />
+    <circle cx="17" cy="20" r="4" />
+    <path d="M17 11v1m-3 5a4 4 0 0 1 6 0m-5 6 2-4 2 4m-2 7h16a3 3 0 1 1 0 6H17a3 3 0 1 1 0-6z" />
+  </>,
+  switches: <>
+    <rect data-fill="" x="7" y="8" width="26" height="32" rx="3" />
+    <rect x="11" y="12" width="18" height="24" rx="1.5" />
+    <path d="M20 17v6m-3-4a4 4 0 1 0 6 0m-8 12h2m6 0h2" />
+  </>,
+  sensors: <>
+    <path data-fill="" d="M8 9h24v13c0 8-5 13-12 13S8 30 8 22z" />
+    <path d="M13 22a7 7 0 0 1 14 0v4H13zm-1 17a15 15 0 0 0 16 0m-20 4a22 22 0 0 0 24 0M20 15v1" />
+    <path d="M16.5 23h7" />
+  </>,
+  security: <>
+    <path data-fill="" d="m7 13 26 2-1 7c-1 10-7 17-13 17S7 33 7 22z" />
+    <path d="m7 13 5-5 20 2 3 5-28-2zm0 10 24 3" />
+    <ellipse cx="20" cy="28" rx="6.5" ry="5" transform="rotate(-12 20 28)" />
+    <circle cx="20" cy="28" r="2.5" />
+  </>,
+  audio: <>
+    <ellipse data-fill="" cx="20" cy="23" rx="15" ry="12" />
+    <ellipse cx="20" cy="24" rx="11.5" ry="8.5" />
+    <path d="m6 28 1 6c5 7 21 8 27-1l1-6M14 20h12m-14 4h16m-14 4h12" />
+  </>,
+  outdoor: <>
+    <path data-fill="" d="m9 13 3-6h16l3 6zm3 2h16v11H12z" />
+    <path d="M9 15h22m-13 12h4v12h-4zm-3 16h10m-5-4v4M15 8l-1 4m6-4v4m5-4 1 4M5 22l3-2m24 0 3 2M7 28l3-3m20 0 3 3" />
+    <path d="M16 20h8" />
+  </>,
+} satisfies Record<CatalogDomainId, ReactNode>;
+
+export function CatalogDomainIcon({ domain }: { domain: CatalogDomainId }) {
   return (
-    <>
-      <Hero
-        locale={locale}
-        verifiedBadges={trustBadges.map(m=>({id:m.id,label:m.label[locale],value:m.value}))}
-      />
-      <section className="section-space home-overview" id="solutions">
-        <div className="shell">
-          <div className="section-heading-row">
+    <svg className="storefront-domain-icon" width="40" height="48" viewBox="0 0 40 48"
+      fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true" focusable="false">
+      {catalogArtwork[domain]}
+    </svg>
+  );
+}
+
+const assurances = [
+  { icon: "clipboard", title: "Written coverage", description: "Ask for the warranty period, coverage, and any exclusions for your proposed products." },
+  { icon: "controls", title: "Installation details", description: "Confirm who will install your equipment and which installation terms apply before work starts." },
+  { icon: "shield", title: "After-sales support", description: "Keep your invoice and warranty documents so our team can identify the product and review your request." },
+] satisfies { icon: IconName; title: string; description: string }[];
+
+function SectionLink({ href, label }: { href: string; label: string }) {
+  return <Link className="storefront-section-link" href={href}>{label}<Icon name="arrow" /></Link>;
+}
+
+export function HomeContent({ locale }: { locale: Locale }) {
+  const { categories, connected, pages, products, reviews } = usePublished();
+  const home = pages.home?.en?.body;
+  const entries = Object.keys(pages).sort().flatMap((slug) => {
+    const page = pages[slug]?.en;
+    return page?.title.trim() ? [{ slug, ...page }] : [];
+  });
+  const spacePages = new Map(entries.filter(({ slug }) => slug.startsWith("space-")).map((page) => [page.slug.slice(6), page]));
+  const spaceCategory = categories.find(({ id }) => id === "spaces");
+  const spaceIds = new Set(spaceCategory?.children?.map(({ id }) => id));
+  const spaces = connected && !home?.hiddenSections.includes("categories") ? flattenCategories(categories).flatMap((category) => {
+    const page = spacePages.get(category.id);
+    const title = page?.title.trim() || category.name.en.trim();
+    if (!title || (!page && !spaceIds.has(category.id))) return [];
+    return [{
+      id: category.id,
+      title,
+      description: page?.seo.description || category.description.en,
+      image: page?.body.heroImage,
+    }];
+  }) : [];
+  const domains = connected ? publishedCatalogDomains(categories) : [];
+  const hasProducts = connected && products.some(({ status }) => status === "published");
+  const future = pages["future-theme"]?.en;
+  const warranty = pages.warranty?.en;
+  const warrantyPoints = warranty?.body.copy.approachItems;
+  const approvedAssurances = Array.isArray(warrantyPoints) ? warrantyPoints.filter((point) => point.trim()) : [];
+  const certificates = entries.filter(({ slug }) => slug.startsWith("certificate-"));
+  const partners = entries.filter(({ slug }) => slug.startsWith("partner-"));
+  const publishedReviews = reviews.filter(({ quote }) => quote.en.trim());
+
+  return (
+    <main id="main-content" className="storefront-home" data-page-path={href(locale)} lang="en">
+      <Hero />
+      <section className="storefront-section" aria-labelledby="storefront-spaces-title">
+        <div className="storefront-wrap">
+          <div className="storefront-section-head">
             <div>
-              <p className="section-label">{c.homeDigital}</p>
-              <h2 lang="en" className="editorial-brand">
-                Considered for your space.
-              </h2>
-              <p>{d.solutionsDescription}</p>
+              <h2 id="storefront-spaces-title">Shop by space</h2>
+              <p>Start with the environment you’re designing.</p>
             </div>
-            <Link className="text-link" href={href(locale, "products")}>
-              {locale === "bn" ? "সব পণ্য দেখুন" : "Explore All Products"}
-            </Link>
+            <SectionLink href="/en/products" label="Browse the catalog" />
           </div>
-          <div className="overview-grid">
-            {solutionPreviews.map((item) => (
-              <Link className="overview-card category-preview" key={item.id}
-                href={href(locale, "products") + "?category=" + item.id}>
-                <span className="category-emblem"><Icon name={item.icon} /></span>
-                <div><h3>{item.name[locale]}</h3><p>{item.description[locale]}</p><Icon name="arrow" /></div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-      <section className="section-space service-preview">
-        <div className="shell">
-          <div className="section-heading-row">
-            <div>
-              <p className="section-label">{d.services}</p>
-              <h2 lang="en" className="editorial-brand">
-                Ideas, thoughtfully connected.
-              </h2>
-              <p>{d.servicesIntro}</p>
-            </div>
-            <Link className="text-link" href={href(locale, "services")}>
-              {d.allServices}
-            </Link>
-          </div>
-          <div className="home-service-grid">
-            {publicServices
-              .filter((s) => s.status === "published")
-              .slice(0, 3)
-              .map((service) => (
-                <article key={service.slug}>
-                  <Link
-                    className="home-service-image"
-                    href={href(locale, `services/${service.slug}`)}
-                  >
-                    <Image
-                      src={service.image.src}
-                      alt={service.image.alt[locale]}
-                      fill
-                      sizes="(max-width: 767px) 100vw, 33vw"
-                    />
-                    <span className="image-caption">{d.conceptVisual}</span>
+          {spaces.length ? (
+            <ul className="storefront-spaces">
+              {spaces.map(({ id, title, description, image }) => (
+                <li key={id}>
+                  <Link href={`/en/products?${new URLSearchParams({ category: id })}`}>
+                    {image && <Image fill src={image} alt="" sizes="(max-width: 600px) 100vw, (max-width: 1023px) 50vw, 25vw" />}
+                    <span className="storefront-space-copy">
+                      <strong>{title}</strong>
+                      {description && <span>{description}</span>}
+                      <Icon name="diagonal" />
+                    </span>
                   </Link>
-                  <div className="home-service-copy">
-                    <h3>{service.name[locale]}</h3>
-                    <p>{service.description[locale]}</p>
-                    <Link
-                      className="text-link"
-                      href={href(locale, `services/${service.slug}`)}
-                    >
-                      {d.viewDetails}
-                    </Link>
-                    <ServiceActions locale={locale} id={service.slug} compact />
-                  </div>
-                </article>
+                </li>
               ))}
+            </ul>
+          ) : <p className="storefront-empty">Space collections will appear here when they’re published.</p>}
+        </div>
+      </section>
+
+      <section className="storefront-section storefront-catalogs" aria-labelledby="storefront-catalogs-title">
+        <div className="storefront-wrap">
+          <div className="storefront-section-head">
+            <div>
+              <h2 id="storefront-catalogs-title">Top catalogs</h2>
+              <p>Browse by product category and request a quotation for your project.</p>
+            </div>
+            <SectionLink href="/en/products" label="View all products" />
+          </div>
+          {domains.length ? (
+            <ul className="storefront-catalog-grid">
+              {domains.map(({ id, name, href, children }) => (
+                <li className="storefront-domain-card" key={id}>
+                  <Link className="storefront-domain-link" href={href}>
+                    <span className="storefront-domain-art"><CatalogDomainIcon domain={id} /></span>
+                    <span className="storefront-domain-name"><strong>{name}</strong><Icon name="arrow" /></span>
+                  </Link>
+                  {children.length > 0 && (
+                    <details className="storefront-domain-branches">
+                      <summary>Subcategories <Icon name="chevron" /></summary>
+                      <ul>
+                        {children.map((child) => (
+                          <li key={child.id}>
+                            <Link href={child.href}>
+                              {child.name}
+                              {child.description && <small>{child.description}</small>}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="storefront-empty">No catalog categories are currently published.</p>}
+          {domains.length > 0 && !hasProducts && (
+            <p className="storefront-catalog-note">No products are currently published.</p>
+          )}
+        </div>
+      </section>
+
+      <section className="storefront-future" aria-labelledby="storefront-future-title">
+        <div className="storefront-wrap storefront-future-grid">
+          <div className="storefront-future-copy">
+            <h2 id="storefront-future-title">{future?.title || "Our future theme"}</h2>
+            <p>{future?.seo.description || "We see architectural lighting and smart controls as part of the same design. The aim is a space that feels right at different times of day, with lighting that’s easy to adjust as the way you use it changes."}</p>
+          </div>
+          <div className="storefront-future-visual" aria-hidden="true">
+            {future?.body.heroImage && <Image src={future.body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 50vw" />}
           </div>
         </div>
       </section>
-      <section className="section-space why-section">
-        <div className="shell">
-          <h2>{c.why}</h2>
-          <div className="feature-grid">
-            {highlights.map((item) => (
-              <article key={item.title.en}>
-                <Icon name={item.icon} />
-                <h3>{item.title[locale]}</h3>
-                <p>{item.copy[locale]}</p>
-              </article>
-            ))}
+
+      <section className="storefront-section storefront-warranty" aria-labelledby="storefront-warranty-title">
+        <div className="storefront-wrap">
+          <div className="storefront-section-head">
+            <div>
+              <h2 id="storefront-warranty-title">{warranty?.title || "Warranty & support"}</h2>
+              <p>{warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
+            </div>
+            <SectionLink href="/en/return-policy" label="Read the return policy" />
           </div>
-        </div>
-      </section>
-      <section className="section-space journey-section">
-        <div className="shell">
-          <p className="section-label">
-            {locale === "bn" ? "যেভাবে এগোবেন" : "How it works"}
-          </p>
-          <h2 lang="en" className="editorial-brand">
-            From an idea to a clear brief.
-          </h2>
-          <ol className="feature-grid">
-            {journey.map((item) => (
-              <li key={item.title.en}>
-                <Icon name={item.icon} />
-                <h3>{item.title[locale]}</h3>
-                <p>{item.copy[locale]}</p>
-              </li>
+          <ul className="storefront-assurances">
+            {approvedAssurances.length ? approvedAssurances.map((point, index) => (
+              <li key={index}><Icon name="shield" /><p>{point}</p></li>
+            )) : assurances.map(({ icon, title, description }) => (
+              <li key={title}><Icon name={icon} /><h3>{title}</h3><p>{description}</p></li>
             ))}
-          </ol>
+          </ul>
         </div>
       </section>
-      {reviews.length>0&&<section className="section-space"><div className="shell"><h2>{locale==='bn'?'\u0997\u09cd\u09b0\u09be\u09b9\u0995\u09c7\u09b0 \u09ae\u09a4\u09be\u09ae\u09a4':'Customer reviews'}</h2><div className="feature-grid">{reviews.map(r=><article key={r.id}><h3>{r.name}</h3><blockquote>{r.quote[locale]||r.quote.en}</blockquote><p aria-label={r.rating+' / 5'}>{r.rating} / 5</p></article>)}</div></div></section>}
-      {children}
-      <ClosingCTA locale={locale} />
-    </>
+
+      <section className="storefront-section" aria-labelledby="storefront-certificates-title">
+        <div className="storefront-wrap">
+          <div className="storefront-section-head"><h2 id="storefront-certificates-title">Certificates</h2></div>
+          {certificates.length ? (
+            <ul className="storefront-certificates">
+              {certificates.map(({ slug, title, body, seo }) => (
+                <li key={slug}>
+                  {body.heroImage ? (
+                    <a className="storefront-certificate-image" href={body.heroImage} aria-label={`View certificate: ${title}`}>
+                      <Image src={body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 300px" />
+                    </a>
+                  ) : <Icon name="file" />}
+                  <h3>{title}</h3>
+                  {seo.description && <p>{seo.description}</p>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="storefront-empty">No certificates are currently published.</p>}
+        </div>
+      </section>
+
+      {!home?.hiddenSections.includes("trust") && (
+        <section className="storefront-section storefront-partners" aria-labelledby="storefront-partners-title">
+          <div className="storefront-wrap">
+            <div className="storefront-section-head"><h2 id="storefront-partners-title">Clients &amp; partners</h2></div>
+            {partners.length ? (
+              <ul className="storefront-partner-list">
+                {partners.map(({ slug, title, body }) => (
+                  <li key={slug}>
+                    {body.heroImage && <span><Image src={body.heroImage} fill alt="" sizes="150px" /></span>}
+                    {title}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="storefront-empty">No client or partner profiles are currently published.</p>}
+          </div>
+        </section>
+      )}
+
+      {!home?.hiddenSections.includes("reviews") && (
+        <section className="storefront-section storefront-reviews" aria-labelledby="storefront-reviews-title">
+          <div className="storefront-wrap">
+            <div className="storefront-section-head"><h2 id="storefront-reviews-title">Client reviews</h2></div>
+            {publishedReviews.length ? (
+              <div className="storefront-review-grid">
+                {publishedReviews.map(({ id, quote, name, rating }) => (
+                  <figure key={id}>
+                    <blockquote>{quote.en}</blockquote>
+                    <figcaption><strong>{name}</strong><span aria-label={`Rated ${rating} out of 5`}>{rating}/5</span></figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : <p className="storefront-empty">No verified client reviews are currently published.</p>}
+          </div>
+        </section>
+      )}
+    </main>
   );
 }

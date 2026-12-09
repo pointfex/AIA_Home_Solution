@@ -45,8 +45,7 @@ export function MemoStudio({
   connected?: {canSave:boolean;busy:boolean;persisted:boolean;save:()=>void;onNew:(draft:SalesDraft)=>void};
 }) {
   const [source, setSource] = useState(dataset.quotations[0]?.id||''),
-    [previewMode, setPreviewMode] = useState("draft"),
-    [documentLocale, setDocumentLocale] = useState(locale);
+    [previewMode, setPreviewMode] = useState("draft");
   const [selectedProduct, setSelectedProduct] = useState(""),
     [paymentAmount, setPaymentAmount] = useState(""),
     [method, setMethod] = useState<PaymentEntry["method"]>("CASH"),
@@ -69,7 +68,7 @@ export function MemoStudio({
     html = renderSalesDocument(
       draft,
       company,
-      documentLocale,
+      locale,
       fontCss,
       previewMode === "draft"
         ? { mode: "draft" }
@@ -611,19 +610,6 @@ export function MemoStudio({
                 {!connected&&<option value="demo-issued">
                   Issued layout · DEMO specimen
                 </option>}
-              </select>
-            </label>
-            <label>
-              Language{" "}
-              <select
-                name="memoDocumentLocale"
-                value={documentLocale}
-                onChange={(e) =>
-                  setDocumentLocale(e.target.value as "en" | "bn")
-                }
-              >
-                <option value="en">English</option>
-                <option value="bn">বাংলা</option>
               </select>
             </label>
           </div>

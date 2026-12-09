@@ -5,7 +5,7 @@ import {
   Geist,
   Hind_Siliguri,
 } from "next/font/google";
-import { dictionaries, isLocale, type Locale } from "@/lib/i18n";
+import { dictionaries } from "@/lib/i18n";
 import { company } from "@/lib/public-content";
 import { brandingDefaults } from "@/lib/branding";
 import { ThemeInitialization } from "@/components/site/theme-initialization";
@@ -18,6 +18,8 @@ import "../refinements.css";
 import "../business.css";
 import "../branding.css";
 import "../public-updates.css";
+import "../design-tokens.css";
+import "@/components/site/storefront.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,7 +51,7 @@ const bengaliHeadings = Anek_Bangla({
 });
 
 export function generateStaticParams() {
-  return [{ lang: "en" }, { lang: "bn" }];
+  return [{ lang: "en" }];
 }
 
 export const metadata: Metadata = {
@@ -72,16 +74,12 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({
   children,
-  params,
 }: {
   children: React.ReactNode;
-  params: Promise<{ lang: string }>;
 }) {
-  const { lang } = await params;
-  const locale: Locale = isLocale(lang) ? lang : "en";
   return (
     <html
-      lang={locale}
+      lang="en"
       className={`${geistSans.variable} ${editorial.variable} ${bengali.variable} ${bengaliHeadings.variable} h-full antialiased`}
       suppressHydrationWarning
       data-scroll-behavior="smooth"
@@ -91,7 +89,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-full" suppressHydrationWarning>
         <a className="skip-link" href="#main-content">
-          {dictionaries[locale].skip}
+          {dictionaries.en.skip}
         </a>
         <Suspense fallback={null}><PublishedFrame>{children}
         <Suspense fallback={null}>

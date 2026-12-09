@@ -9,7 +9,7 @@ function pg(tool, args = [], options = {}) {
     .flatMap((file) => ["--env-file", file]);
   return docker([
     "compose", ...envFiles, "exec", "-T", "postgres", "sh", "-c",
-    'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@" --host=/var/run/postgresql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"',
+    'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@" --host=/var/run/postgresql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"', // fes:allow-secret runtime environment variable reference
     "db-tools", tool, ...args,
   ], options);
 }
