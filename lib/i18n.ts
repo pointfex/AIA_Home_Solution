@@ -60,6 +60,7 @@ const en = {
     "Concepts are marked as illustrations. Camera model information is linked to the manufacturer. Confirm the exact model, lens, revision and availability with our team.",
   all: "All products",
   search: "Search products",
+  searchServices: "Search services",
   searchPlaceholder: "Try Hikvision, Dahua, lighting, switches…",
   categories: "Product categories",
   noResults: "No matching products. Try another search or category.",
@@ -85,6 +86,8 @@ const en = {
   projectsTitle: "Spaces with possibility.",
   projectsIntro:
     "Our updated project showcase and interactive 3D previews are coming soon.",
+  projectsPortfolioIntro:
+    "Selected residential and commercial installations, scope, and deliverables.",
   projectNotice: "Our updated project showcase and interactive 3D previews are coming soon.",
   conceptProject: "Design concept",
   verifiedProjects: "Completed projects",
@@ -235,6 +238,7 @@ const bn: Dictionary = {
     "ধারণাভিত্তিক চিত্রগুলো আলাদাভাবে চিহ্নিত। ক্যামেরার মডেলের সঙ্গে নির্মাতার তথ্যের লিংক রয়েছে। নির্দিষ্ট মডেল, লেন্স, সংস্করণ ও প্রাপ্যতা আমাদের দলের সঙ্গে নিশ্চিত করুন।",
   all: "সব পণ্য",
   search: "পণ্য খুঁজুন",
+  searchServices: "সেবা খুঁজুন",
   searchPlaceholder: "Hikvision, Dahua, আলো, সুইচ…",
   categories: "পণ্যের বিভাগ",
   noResults: "মিল পাওয়া যায়নি। অন্য শব্দ বা বিভাগ দিয়ে খুঁজুন।",
@@ -260,6 +264,8 @@ const bn: Dictionary = {
   projectsTitle: "সম্ভাবনাময় পরিসর।",
   projectsIntro:
     "আমাদের আপডেটেড প্রজেক্ট গ্যালারি ও ইন্টারঅ্যাকটিভ 3D প্রিভিউ শিগগিরই আসছে।",
+  projectsPortfolioIntro:
+    "নির্বাচিত আবাসিক ও বাণিজ্যিক প্রকল্প, কাজের পরিধি ও ডেলিভারেবল।",
   projectNotice: "আমাদের আপডেটেড প্রজেক্ট গ্যালারি ও ইন্টারঅ্যাকটিভ 3D প্রিভিউ শিগগিরই আসছে।",
   conceptProject: "নকশার ধারণা",
   verifiedProjects: "সম্পন্ন প্রকল্প",

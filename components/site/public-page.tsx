@@ -41,6 +41,32 @@ function PageIntro({
     </div>
   );
 }
+function PageSubnav({
+  label,
+  items,
+  current,
+}: {
+  label: string;
+  items: { label: string; href: string; active?: boolean }[];
+  current?: string;
+}) {
+  return (
+    <nav className="page-subnav" aria-label={label}>
+      {items.map((item) => {
+        const isCurrent = item.active ?? (current ? item.href === current : false);
+        return (
+          <Link
+            key={item.href + item.label}
+            href={item.href}
+            aria-current={isCurrent ? "page" : undefined}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 function QuotationCTA({ locale }: { locale: Locale }) {
   return <ClosingCTA locale={locale} />;
 }
@@ -61,7 +87,11 @@ function ProjectCards({ locale }: { locale: Locale }) {
                   fill
                   sizes="(max-width: 767px) 100vw, 50vw"
                 />
-                <span>{d.conceptProject}</span>
+                <span>
+                  {project.contentKind === "completed-project"
+                    ? d.verifiedProjects
+                    : d.conceptProject}
+                </span>
               </div>
               <div className="project-caption">
                 <p>{project.category[locale]}</p>
@@ -147,6 +177,21 @@ function PageContent({
       <>
         <section className="section-space">
           <div className="shell">
+            <PageSubnav
+              label="Services navigation"
+              current={href(locale, "services")}
+              items={[
+                { label: d.allServices, href: href(locale, "services") },
+                {
+                  label: requestCopy(locale).book,
+                  href: `${href(locale, "request")}?entry=service&type=service`,
+                },
+                ...categories.slice(0, 4).map((c) => ({
+                  label: c.name[locale],
+                  href: `${href(locale, "services")}?${new URLSearchParams({ category: c.id })}`,
+                })),
+              ]}
+            />
             <PageIntro
               label={d.services}
               title={d.servicesTitle}
@@ -174,6 +219,25 @@ function PageContent({
     return (
       <section className="section-space">
         <div className="shell">
+          <PageSubnav
+            label="Services navigation"
+            items={[
+              { label: d.allServices, href: href(locale, "services") },
+              {
+                label: service.name[locale],
+                href: href(locale, `services/${service.slug}`),
+                active: true,
+              },
+              {
+                label: requestCopy(locale).book,
+                href: `${href(locale, "request")}?${new URLSearchParams({
+                  entry: "service",
+                  service: service.slug,
+                  type: "service",
+                })}`,
+              },
+            ]}
+          />
           <Link className="text-link back-link" href={href(locale, "services")}>
             {d.allServices}
           </Link>
@@ -208,26 +272,107 @@ function PageContent({
       </section>
     );
   }
-  if (page === "projects" && !slug)
+  if (page === "our-works") {
+    const partners = Object.entries(pages)
+      .filter(([key]) => key.startsWith("partner-"))
+      .flatMap(([key, entry]) => {
+        const localized = entry[locale] || entry.en;
+        return localized ? [{ slug: key, ...localized }] : [];
+      });
+    const publishedProjects = portfolio.filter((p) => p.status === "published");
     return (
       <section className="section-space">
         <div className="shell">
+          <PageSubnav
+            label="Our works navigation"
+            current={href(locale, "our-works")}
+            items={[
+              { label: "Overview", href: href(locale, "our-works") },
+              { label: "Clients", href: `${href(locale, "our-works")}#clients` },
+              { label: d.projects, href: href(locale, "projects") },
+            ]}
+          />
+          <PageIntro
+            label="Our Works"
+            title={d.projectsTitle}
+            description={
+              publishedProjects.length ? d.projectsPortfolioIntro : d.projectsIntro
+            }
+          />
+          <div id="clients" className="works-section">
+            <h2 className="subheading">Clients &amp; partners</h2>
+            {partners.length ? (
+              <ul className="storefront-partner-list">
+                {partners.map((partner) => (
+                  <li key={partner.slug}>
+                    {partner.body.heroImage && (
+                      <span>
+                        <Image
+                          src={partner.body.heroImage}
+                          fill
+                          alt=""
+                          sizes="150px"
+                        />
+                      </span>
+                    )}
+                    {partner.title}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="empty-state compact">
+                <p>No client or partner profiles are currently published.</p>
+              </div>
+            )}
+          </div>
+          <div id="projects" className="works-section">
+            <h2 className="subheading">{d.verifiedProjects}</h2>
+            {publishedProjects.length ? (
+              <ProjectCards locale={locale} />
+            ) : (
+              <div className="empty-state compact">
+                <p>{d.projectsEmpty}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+  if (page === "projects" && !slug) {
+    const hasPublishedProjects = portfolio.some(
+      (project) => project.status === "published",
+    );
+    return (
+      <section className="section-space">
+        <div className="shell">
+          <PageSubnav
+            label="Our works navigation"
+            current={href(locale, "projects")}
+            items={[
+              { label: "Overview", href: href(locale, "our-works") },
+              { label: "Clients", href: `${href(locale, "our-works")}#clients` },
+              { label: d.projects, href: href(locale, "projects") },
+            ]}
+          />
           <PageIntro
             label={d.projects}
             title={d.projectsTitle}
-            description={d.projectsIntro}
+            description={
+              hasPublishedProjects ? d.projectsPortfolioIntro : d.projectsIntro
+            }
           />
-          {!portfolio.some((project) => project.status === "published") && (
+          {!hasPublishedProjects && (
             <div className="empty-state compact">
               <h2 className="subheading">{d.verifiedProjects}</h2>
               <p>{d.projectsEmpty}</p>
             </div>
           )}
-          <p className="notice">{d.projectNotice}</p>
           <ProjectCards locale={locale} />
         </div>
       </section>
     );
+  }
   if (page === "projects") {
     const project = portfolio.find(
       (p) => p.slug === slug && p.status === "published",
@@ -236,6 +381,19 @@ function PageContent({
     return (
       <section className="section-space">
         <div className="shell">
+          <PageSubnav
+            label="Our works navigation"
+            items={[
+              { label: "Overview", href: href(locale, "our-works") },
+              { label: "Clients", href: `${href(locale, "our-works")}#clients` },
+              { label: d.projects, href: href(locale, "projects") },
+              {
+                label: project.name[locale],
+                href: href(locale, `projects/${project.slug}`),
+                active: true,
+              },
+            ]}
+          />
           <Link className="text-link back-link" href={href(locale, "projects")}>
             {d.backProjects}
           </Link>
@@ -244,12 +402,42 @@ function PageContent({
             title={project.name[locale]}
             description={project.description[locale]}
           />
-          <p className="notice">{d.projectNotice}</p>
+          {project.contentKind !== "completed-project" && (
+            <p className="notice">{d.projectNotice}</p>
+          )}
           <MediaGallery images={project.gallery} locale={locale} />
           <div className="project-information">
             <div>
+              <h2 className="subheading">Client</h2>
+              <p>{project.client?.[locale] || d.notAssigned}</p>
+            </div>
+            <div>
               <h2 className="subheading">{d.location}</h2>
               <p>{project.location?.[locale] || d.notAssigned}</p>
+            </div>
+            <div>
+              <h2 className="subheading">{d.scope}</h2>
+              {project.scope?.length ? (
+                <ul className="scope-list">
+                  {project.scope.map((item, index) => (
+                    <li key={`${item.en}-${index}`}>{item[locale]}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{d.notAssigned}</p>
+              )}
+            </div>
+            <div>
+              <h2 className="subheading">Deliverables</h2>
+              {project.deliverables?.length ? (
+                <ul className="scope-list">
+                  {project.deliverables.map((item, index) => (
+                    <li key={`${item.en}-${index}`}>{item[locale]}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{d.notAssigned}</p>
+              )}
             </div>
             <div>
               <h2 className="subheading">{d.related}</h2>
@@ -304,10 +492,22 @@ function PageContent({
         <QuotationCTA locale={locale} />
       </>
     );
-  if (page === "careers" && !slug)
+  if (page === "careers" && !slug) {
+    const openJobs = jobs.filter(
+      (job) => job.status === "published" && job.applicationsOpen,
+    );
     return (
       <section className="section-space">
         <div className="shell">
+          <PageSubnav
+            label="Careers navigation"
+            current={href(locale, "careers")}
+            items={[
+              { label: d.vacancies, href: href(locale, "careers") },
+              { label: d.about, href: href(locale, "about") },
+              { label: d.contact, href: href(locale, "contact") },
+            ]}
+          />
           <PageIntro
             label={d.careers}
             title={d.careersTitle}
@@ -315,26 +515,35 @@ function PageContent({
           />
           <div className="empty-state">
             <h2>{d.vacancies}</h2>
-            {jobs.filter((job) => job.status === "published").length ? (
-              jobs
-                .filter((job) => job.status === "published")
-                .map((job) => <p key={job.slug}><Link className="text-link" href={href(locale,`careers/${job.slug}`)}>{job.title[locale]}</Link></p>)
+            {openJobs.length ? (
+              openJobs.map((job) => (
+                <p key={job.slug}>
+                  <Link className="text-link" href={href(locale, `careers/${job.slug}`)}>
+                    {job.title[locale]} · {job.team[locale]} ({job.location[locale]})
+                  </Link>
+                </p>
+              ))
             ) : (
               <>
                 <h3>{d.noJobs}</h3>
                 <p>{d.noJobsDetail}</p>
               </>
             )}
-            <Link className="text-link" href={href(locale, "careers/preview")}>
-              {d.jobPreview}
-            </Link>
           </div>
         </div>
       </section>
     );
+  }
   if(page==='careers'&&slug!=='preview'){
     const job=jobs.find(j=>j.slug===slug&&j.status==='published');
     return job?<section className="section-space"><div className="shell narrow">
+      <PageSubnav
+        label="Careers navigation"
+        items={[
+          { label: d.vacancies, href: href(locale, "careers") },
+          { label: job.title[locale], href: href(locale, `careers/${job.slug}`), active: true },
+        ]}
+      />
       <PageIntro label={d.careers} title={job.title[locale]} description={job.description[locale]}/>
       <p>{job.team[locale]} · {job.location[locale]}</p>
       <h2 className="subheading">{d.responsibilities}</h2>
