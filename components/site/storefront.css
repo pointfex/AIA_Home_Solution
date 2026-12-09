@@ -87,7 +87,7 @@
 .storefront-disclosure-trigger { cursor: pointer; }
 .storefront-info-disclosure > button > span { overflow: hidden; text-overflow: ellipsis; }
 .storefront-info-disclosure .storefront-disclosure-content { overflow-wrap: anywhere; }
-.storefront-info-disclosure:lang(bn), .storefront-footer [lang="bn"] { font-family: var(--font-bengali), sans-serif; }
+.storefront-info-disclosure:lang(bn) { font-family: var(--font-bengali), sans-serif; }
 .storefront-info-disclosure .storefront-info-overview {
   margin-block-end: 8px;
   background: var(--ui-tint);
@@ -660,10 +660,6 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
 .storefront-footer-summary { max-width: 28ch; margin-block: 16px 12px; color: var(--sf-mineral); }
 .storefront-footer nav a, .storefront-footer-contact a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-block: 5px; }
 .storefront-footer a:not(.storefront-footer-cta):hover { text-decoration: underline 2px var(--sf-brass); text-underline-offset: 4px; }
-.storefront-footer [aria-labelledby="footer-information"] a[aria-current="page"] {
-  text-decoration: underline 2px var(--sf-brass);
-  text-underline-offset: 4px;
-}
 .storefront-footer-contact { font-style: normal; }
 .storefront-footer-contact p { display: flex; align-items: start; gap: 8px; margin: 0; }
 .storefront-footer-map {

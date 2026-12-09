@@ -17,5 +17,5 @@ export default async function PublicLayout({ children, params }: {
   if (!isLocale(lang)) notFound();
   const info = infoNavigation((await publishedSite()).pages, lang);
   const business = { "@context": "https://schema.org", "@type": "LocalBusiness", name: company.name, url: "https://aiagroupbd.com", email: company.contact.email, telephone: company.contact.phone, address: { "@type": "PostalAddress", streetAddress: officeAddress, addressLocality: "Dhaka", postalCode: "1229", addressCountry: "BD" }, hasMap: mapsUrl };
-  return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(business).replaceAll("<", "\\u003c") }} /><Header info={info} />{children}<Footer info={info} /></>;
+  return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(business).replaceAll("<", "\\u003c") }} /><Header info={info} />{children}<Footer /></>;
 }

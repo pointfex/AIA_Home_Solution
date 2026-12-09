@@ -138,9 +138,8 @@ async function check(width) {
   assert.equal(await page.locator("html").getAttribute("lang"), "bn");
   await page.getByRole("link", { name: "English", exact: true }).click();
   await storefront("/en/info");
-  await footer.locator('a[href="/en/info/terms"]').click();
+  await footer.locator('a[href="/en/terms"]').click();
   await storefront("/en/info/terms");
-  assert.equal(await footer.locator('a[href="/en/info/terms"]').getAttribute("aria-current"), "page");
   const jump = page.locator(".info-jump:visible a").first();
   if (await jump.count()) {
     const fragment = await jump.getAttribute("href");
@@ -148,7 +147,7 @@ async function check(width) {
     await page.waitForURL(base + "/en/info/terms" + fragment);
     await page.locator(`.info-section${fragment}:target`).waitFor();
   }
-  await footer.locator('a[href="/en/info/return-policy"]').click();
+  await footer.locator('a[href="/en/return-policy"]').click();
   await storefront("/en/info/return-policy");
   await header.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL(base + "/en/login");

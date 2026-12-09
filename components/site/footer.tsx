@@ -1,8 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { InfoNavigation } from "@/lib/info-content";
 import { Icon } from "@/components/ui/icon";
 import { publishedCatalogDomains } from "@/lib/catalog-taxonomy";
 import { homepagePresentation, officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
@@ -20,10 +18,16 @@ const siteLinks = [
   { label: "Contact Us", href: "/en/contact" },
 ];
 
+const policyLinks = [
+  { label: "About Us", href: "/en/about" },
+  { label: "Terms & Conditions", href: "/en/terms" },
+  { label: "Privacy Policy", href: "/en/privacy" },
+  { label: "Return Policy", href: "/en/return-policy" },
+];
+
 const quoteUrl = "/en/request?entry=direct&type=quotation";
 
-export function Footer({ info }: { info: InfoNavigation }) {
-  const path = usePathname();
+export function Footer() {
   const site = usePublished();
   const { company, connected, categories } = site;
   const office = storefrontOffice(site, "en");
@@ -49,11 +53,9 @@ export function Footer({ info }: { info: InfoNavigation }) {
               <h2 id="footer-explore">Explore</h2>
               {siteLinks.map(({ label, href }) => <Link key={href} href={href}>{label}</Link>)}
             </nav>
-            <nav aria-labelledby="footer-information" lang={info.locale}>
-              <h2 id="footer-information">{info.locale === "bn" ? "প্রতিষ্ঠান ও নীতিমালা" : "Company & policies"}</h2>
-              {info.groups.flatMap(group => group.links.map(({ label, href }) => (
-                <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>
-              )))}
+            <nav aria-labelledby="footer-information">
+              <h2 id="footer-information">Company & policies</h2>
+              {policyLinks.map(({ label, href }) => <Link key={href} href={href}>{label}</Link>)}
             </nav>
             <div>
               <h2>Office</h2>
