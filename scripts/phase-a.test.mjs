@@ -109,3 +109,12 @@ test('phone search normalises Bangladesh number formats to the same digits', asy
   assert.equal(phoneSearchDigits('01'), '');
   assert.equal(phoneSearchDigits('abc'), '');
 });
+
+test('quotation tag treats $ literally and memos keep their compact terms layout', async () => {
+  const { renderQuotation, renderSalesDocument, emptyQuotation } = await import('../lib/business/documents.ts');
+  const company = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '', quote: { badge: { en: '$$ $1 offer', bn: '' } } };
+  const quote = renderQuotation({ ...emptyQuotation(), terms: 'Valid 14 days' }, company, 'en', '', { mode: 'issued', number: 'QUO-2026-000001' });
+  assert.ok(quote.includes('>$$ $1 OFFER<') && quote.includes('<ul><li>Valid 14 days</li></ul>') && quote.includes('<h2>Terms & Conditions</h2>'));
+  const memo = renderSalesDocument({ ...emptyQuotation(), kind: 'MEMO', payments: [], issuer: '', demo: false, terms: 'Valid 14 days' }, company);
+  assert.ok(memo.includes('<h2>Terms</h2><p>Valid 14 days</p>') && !memo.includes('<ul><li>'));
+});
