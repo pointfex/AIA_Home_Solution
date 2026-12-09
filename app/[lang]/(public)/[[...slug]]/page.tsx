@@ -92,8 +92,16 @@ async function ResolvedPage({ params }: Props) {
   if (slug.length === 2 && slug[0] === "products" && productConcepts.some((p) => p.slug === slug[1] && p.status === "published")) {
     redirect(href(lang, "products") + "?product=" + encodeURIComponent(slug[1]));
   }
-  const dynamicItem=slug.length===2&&((slug[0]==='services'&&services.some(s=>s.slug===slug[1]))||(slug[0]==='projects'&&portfolio.some(p=>p.slug===slug[1]))||(slug[0]==='careers'&&jobs.some(j=>j.slug===slug[1])));
-  if (!routes.includes(slug.join('/'))&&!dynamicItem) notFound();
+  const dynamicItem =
+    slug.length === 2 &&
+    ((slug[0] === "services" &&
+      services.some((s) => s.slug === slug[1] && s.status === "published")) ||
+      (slug[0] === "projects" &&
+        portfolio.some((p) => p.slug === slug[1] && p.status === "published")) ||
+      (slug[0] === "careers" &&
+        jobs.some((j) => j.slug === slug[1] && j.status === "published")));
+  const isServiceDetail = slug.length === 2 && slug[0] === "services";
+  if ((isServiceDetail && !dynamicItem) || (!routes.includes(slug.join("/")) && !dynamicItem)) notFound();
   return <PublicPage locale={lang} segments={slug} />;
 }
 

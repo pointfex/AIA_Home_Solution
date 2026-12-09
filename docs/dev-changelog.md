@@ -28,6 +28,14 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Admin workspace streamlining, Overview lead actions, business copy & confirmations
+
+- **Sidebar streamlining**: Reorganized `lib/business/modules.ts` and `components/admin/workspace.tsx` into 6 non-duplicate groups (Overview, Sales & Billing, Catalog & Services, Website & CMS, Careers, Reports & Admin) while preserving every existing route path, API endpoint, and RBAC permission via `sidebarHidden: true`.
+- **Overview Dashboard upgrades**: Added permission-aware Quick Actions (**New Quotation**, **Update Quotations**, **Create Sales Memo**) and a live **Quotation Requests** widget in `components/admin/dashboard.tsx` and `components/admin/connected-workspace.tsx`, with query-based deep linking (`?q=` and `?request=`) into `components/admin/live-requests.tsx` and `components/admin/live-commercial.tsx`.
+- **Business-friendly copy, errors & confirmations**: Added `lib/admin/format-error.ts` (`formatAdminError`, `AdminApiError`, `validateSlugField`) wired into `components/admin/live-api.ts` and `components/admin/administration-confirmation.tsx`, plus a reusable accessible modal (`components/admin/confirm-dialog.tsx`) styled with `design.md` tokens in `app/admin.css` for sign-out, user role/status changes, publish/unpublish/archive, and commercial/return/email actions.
+- **Static build guard**: Guarded `services/<slug>` and `projects/<slug>` resolution in `app/[lang]/(public)/[[...slug]]/page.tsx` and `components/site/public-page.tsx` so production builds succeed cleanly against an empty local PostgreSQL catalog.
+- **Verification**: `npx tsc --noEmit`, `npm run lint`, all 7 unit test suites (57/57), and `npm run build` (52/52 static pages + PDF asset packaging) passed.
+
 ### 2026-12-09 — Core access and English storefront release pass
 
 - The English storefront uses one sticky header and footer across public routes. Search has one icon trigger on desktop and mobile, retains URL filters, and dismisses on Escape or navigation. Legacy Bengali page URLs redirect to English.

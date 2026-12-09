@@ -28,9 +28,11 @@ const errors:Record<string,string>={
   STALE_REVISION:"Someone else changed these settings. Reload the page before trying again.",
   ACCOUNT_SUSPENDED:"Restore access to this account before resetting its password.",
 };
+import {AdminApiError,formatAdminError} from "@/lib/admin/format-error";
+
 function explainError(thrown:unknown){
-  const code=thrown instanceof Error?thrown.message:"";
-  return Object.hasOwn(errors,code)?errors[code]:"The change could not be saved. Check the details and try again.";
+  const code=thrown instanceof AdminApiError&&thrown.code?thrown.code:thrown instanceof Error?thrown.message:"";
+  return Object.hasOwn(errors,code)?errors[code]:formatAdminError(thrown);
 }
 
 export function AdministrationConfirmationProvider({
@@ -50,7 +52,7 @@ export function AdministrationConfirmationProvider({
   const openConfirmation=useCallback((next:Confirmation)=>{
     if(unenrolledAdmin){
       void next.run("").catch(thrown=>{
-        const code=thrown instanceof Error?thrown.message:"";
+        const code=thrown instanceof AdminApiError&&thrown.code?thrown.code:thrown instanceof Error?thrown.message:"";
         if(code==="ADMIN_MFA_SETUP_REQUIRED"){
           router.push(setupHref);
           return;

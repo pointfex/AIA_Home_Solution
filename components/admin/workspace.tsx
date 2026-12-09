@@ -28,6 +28,7 @@ import { DemoRegister, PlannedModule } from "./module-pages";
 import {type AccessProfile} from '@/lib/business/access';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
 import {AdministrationConfirmationProvider} from "./administration-confirmation";
+import {ConfirmDialog, ConfirmDialogProvider} from "./confirm-dialog";
 import {notifyUrlTabChange} from "./administration-controls";
 import {AdministrationAvatar} from "./administration-avatar";
 import type {AccountAvatar} from "@/lib/business/administration";
@@ -64,14 +65,23 @@ export function Workspace({
   }
   const [search, setSearch] = useState(""),
     [notice, setNotice] = useState(""),
-    [accountOpen, setAccountOpen] = useState(false);
-  const [expanded, setExpanded] = useState<string[]>([
-    "overview",
-    "sales",
-    "catalog",
-    "documents-group",
-    "administration",
-  ]);
+    [accountOpen, setAccountOpen] = useState(false),
+    [signOutConfirm, setSignOutConfirm] = useState(false),
+    [signingOut, setSigningOut] = useState(false);
+  const [expanded, setExpanded] = useState<string[]>(() => {
+    const initialGroup = moduleGroups.find((g) =>
+      g.modules.some((m) => m.id === initialSection),
+    )?.id;
+    return Array.from(
+      new Set([
+        "overview",
+        "sales-billing",
+        "catalog",
+        "reports-admin",
+        ...(initialGroup ? [initialGroup] : []),
+      ]),
+    );
+  });
   const [settings, setSettings] = useState(() =>
       currentCompanySnapshot(locale),
     ),
@@ -95,7 +105,7 @@ export function Workspace({
   const active =
       workspaceModules.find((m) => m.id === section) || workspaceModules[0],
     group = moduleGroups.find((g) => g.modules.some((m) => m.id === section))!;
-  const administration=group.id==="administration";
+  const administration = ["users", "audit-logs", "settings"].includes(section);
   function navigate(id: string) {
     if(actor&&!canOpenModule(actor,id))return;
     setSection(id);
@@ -253,7 +263,7 @@ export function Workspace({
   };
   const description =
     actor&&administration ? administrationDescriptions[section]
-      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':connectedModules.includes(section)?'Manage persisted records. Draft website changes remain private until published.':'This module is unavailable until its operational workflow is verified.') : active.state === "Planned"
+      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
       ? `Implementation scheduled for Phase ${active.phase}.`
       : section === "dashboard"
         ? "Sales, customer demand, collections, and the work ahead."
@@ -295,6 +305,7 @@ export function Workspace({
         className={`a-workspace ${actor&&administration ? "a-administration" : ""} ${collapsed ? "a-collapsed" : ""} ${mobileOpen ? "a-mobile-open" : ""}`}
       >
         <AdministrationConfirmationProvider actor={actor} locale={locale}>
+        <ConfirmDialogProvider>
         {mobileOpen && (
           <button
             className="a-backdrop"
@@ -358,12 +369,13 @@ export function Workspace({
             <nav>
               {moduleGroups.map((g) => {
                 const matches = g.modules.filter((m) =>
+                  !m.sidebarHidden &&
                   (!actor||canOpenModule(actor,m.id))&&m.label.toLowerCase().includes(search.toLowerCase()),
                 );
                 if (!matches.length) return null;
                 const open = !!search || expanded.includes(g.id);
                 return (
-                  <section className="a-nav-section" data-administration-nav={actor&&g.id==="administration"||undefined} key={g.id}>
+                  <section className="a-nav-section" data-administration-nav={actor&&g.id==="reports-admin"||undefined} key={g.id}>
                     <button
                       className="a-nav-group"
                       aria-expanded={open}
@@ -388,7 +400,7 @@ export function Workspace({
                     {open && !collapsed && (
                       <div className="a-nav-items">
                         {matches.map((m) => {
-                          if(actor&&g.id==="administration")return (
+                          if(actor&&["users","audit-logs","settings"].includes(m.id))return (
                             <Link key={m.id} href={`/${locale}/admin/${m.id}`}
                               className={section===m.id?"a-nav-active":undefined} aria-current={section===m.id?"page":undefined}
                               onClick={(event)=>{
@@ -432,6 +444,7 @@ export function Workspace({
             </nav>
             {search &&
               !workspaceModules.some((m) =>
+                !m.sidebarHidden &&
                 (!actor||canOpenModule(actor,m.id))&&m.label.toLowerCase().includes(search.toLowerCase()),
               ) && (
                 <p className="a-nav-no-results">
@@ -507,7 +520,7 @@ export function Workspace({
               </button>
               {accountOpen && (
                 <div className="a-popover" role="group" aria-label="Account information">
-                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>{administration?'Your access is based on your role.':'Authenticated session. Access is checked on the server.'}</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>void authClient.signOut().then(result=>{if(result.error)setNotice('Sign out failed. Please retry.');else location.replace(new URL(`/${locale}/login`,location.origin).href);}).catch(()=>setNotice('Sign out failed. Please retry.'))}>Sign out</Button></>:<><strong>Development reviewer</strong>
+                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>Signed in securely. Your access is based on your assigned role.</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>{setAccountOpen(false);setSignOutConfirm(true);}}>Sign out</Button></>:<><strong>Development reviewer</strong>
                   <p>
                     No authenticated staff session is active. Permission changes
                     are local simulations.
@@ -521,9 +534,9 @@ export function Workspace({
           </header>
           <div className="a-local-banner">
             <Icon name="shield" />
-            <strong>{actor?(administration?'Authorized workspace':'SECURE WORKSPACE'):'DEMO SANDBOX'}</strong>
+            <strong>{actor?'LIVE BUSINESS WORKSPACE':'DEMO SANDBOX'}</strong>
             <span>
-              {actor?(administration?'Role-based access and activity tracking are enabled.':'PostgreSQL persistence · Server-authorized access · Unverified operations unavailable'):'Fictional records · Local drafts reset on reload · No database, payment, or email actions'}
+              {actor?'Secure Role-Based Access · Draft changes stay private until published':'Sample records · Local drafts reset on reload'}
             </span>
           </div>
           <main id="main-content" className="a-content" lang={actor&&administration?"en":undefined}>
@@ -716,6 +729,39 @@ export function Workspace({
             <span>{actor?(administration?'Administration':'Connected CMS · Restricted operations'):'Phase A.1 · Local review'}</span>
           </footer>
         </div>
+        <ConfirmDialog
+          open={signOutConfirm}
+          title="Sign out of Business Workspace?"
+          message="Are you sure you want to sign out of the Business Workspace?"
+          confirmLabel="Sign out"
+          variant="danger"
+          busy={signingOut}
+          onCancel={() => {
+            if (!signingOut) setSignOutConfirm(false);
+          }}
+          onConfirm={() => {
+            setSigningOut(true);
+            void authClient
+              .signOut()
+              .then((result) => {
+                if (result.error) {
+                  setNotice("Sign out failed. Please try again.");
+                  setSigningOut(false);
+                  setSignOutConfirm(false);
+                } else {
+                  location.replace(
+                    new URL(`/${locale}/login`, location.origin).href,
+                  );
+                }
+              })
+              .catch(() => {
+                setNotice("Sign out failed. Please try again.");
+                setSigningOut(false);
+                setSignOutConfirm(false);
+              });
+          }}
+        />
+        </ConfirmDialogProvider>
         </AdministrationConfirmationProvider>
       </div>
     </LocalDraftProvider>

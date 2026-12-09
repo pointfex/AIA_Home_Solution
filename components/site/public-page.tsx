@@ -419,8 +419,8 @@ function PageContent({
               <h2 className="subheading">{d.scope}</h2>
               {project.scope?.length ? (
                 <ul className="scope-list">
-                  {project.scope.map((item) => (
-                    <li key={item.en}>{item[locale]}</li>
+                  {project.scope.map((item, index) => (
+                    <li key={`${item.en}-${index}`}>{item[locale]}</li>
                   ))}
                 </ul>
               ) : (
@@ -431,8 +431,8 @@ function PageContent({
               <h2 className="subheading">Deliverables</h2>
               {project.deliverables?.length ? (
                 <ul className="scope-list">
-                  {project.deliverables.map((item) => (
-                    <li key={item.en}>{item[locale]}</li>
+                  {project.deliverables.map((item, index) => (
+                    <li key={`${item.en}-${index}`}>{item[locale]}</li>
                   ))}
                 </ul>
               ) : (
