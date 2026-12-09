@@ -49,6 +49,32 @@ export function ServiceCatalog({
       `${window.location.pathname}${next.size ? `?${next}` : ""}`,
     );
   }
+  function clearFilters() {
+    const next = new URLSearchParams(params.toString());
+    next.delete("category");
+    next.delete("q");
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${next.size ? `?${next}` : ""}`,
+    );
+  }
+  if (!services.length) {
+    return (
+      <div className="service-catalog">
+        <div className="empty-state">
+          <h2>{d.services}</h2>
+          <p>{d.noServices}</p>
+          <Link
+            className="small-action"
+            href={`${href(locale, "request")}?entry=service&service=others&type=service`}
+          >
+            {requestCopy(locale).book}
+          </Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="service-catalog">
       <CategoryFilter
@@ -64,12 +90,12 @@ export function ServiceCatalog({
         inline
       />
       <label className="search-field service-search">
-        <span>{d.search}</span>
+        <span>{d.searchServices}</span>
         <input
           type="search"
           value={query}
           onChange={(e) => select(e.target.value, "q")}
-          placeholder={locale === "bn" ? "সেবা খুঁজুন" : "Search services"}
+          placeholder={d.searchServices}
         />
       </label>
       <p className="results-count" role="status">
@@ -121,7 +147,18 @@ export function ServiceCatalog({
           </Link>
         </div>
       ) : (
-        !visible.length && <p className="empty-state">{d.noServices}</p>
+        !visible.length && (
+          <div className="empty-state">
+            <p>
+              {locale === "bn"
+                ? "মিলে যাওয়া কোনো সেবা পাওয়া যায়নি। অন্য অনুসন্ধান বা বিভাগ চেষ্টা করুন।"
+                : "No matching services. Try another search or category."}
+            </p>
+            <button type="button" className="button button-ghost" onClick={clearFilters}>
+              {d.clear}
+            </button>
+          </div>
+        )
       )}
     </div>
   );
