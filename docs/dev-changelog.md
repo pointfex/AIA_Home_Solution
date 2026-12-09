@@ -28,6 +28,11 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Hide prices throughout the customer quotation flow (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: The quotation cart (`/en/cart`) no longer renders `publicPrice` even when the admin public-price toggle is on; every line shows "Pricing provided via official quotation". `/en/request` already had no price rendering. Catalog cards and Quick View still follow the admin toggle.
+- **Changes**: `components/site/cart-page.tsx` (removed `formatPublicPrice` branch and import).
+
 ### 2026-12-09 — Quotation PDF rebuilt to the Specification v2 Attachment A reference (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: `renderQuotation` now follows the quotation reference on page 6 of the Team Oxygen specification PDF: two-tone green/brass top bar, large logo with company block and website, brass rule, "Commercial proposal / Quotation" title with an "OFFICIAL ESTIMATE" tag (issued) or DRAFT/DEMO, "Prepared for" block beside Quotation no. / Issue date / Valid until / Prepared by, a "Project / Site" bar, dark-green item table with zebra rows and "Amount (BDT)", faint diagonal logo watermark, "Amount in words" with the Sales Memo note beside the totals, and two-column bulleted Terms & Conditions / Payment Terms.

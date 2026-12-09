@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { clearCart, setCartQuantity, useCart } from "@/lib/cart";
 import { flattenCategories } from "@/lib/category-tree";
-import { formatPublicPrice } from "@/lib/business/policy";
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { usePublished } from "./published-provider";
@@ -128,15 +127,9 @@ export function CartPage({ locale }: { locale: Locale }) {
                         )}
                         <div className="cart-item-footer">
                           <div className="cart-item-price-slot">
-                            {product.publicPrice?.amount.trim() ? (
-                              <span className="product-price" aria-label="Unit price">
-                                {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
-                              </span>
-                            ) : (
-                              <span className="cart-price-quote-note">
-                                {locale === "bn" ? "অফিশিয়াল কোটেশনে মূল্য নির্ধারিত হবে" : "Pricing provided via official quotation"}
-                              </span>
-                            )}
+                            <span className="cart-price-quote-note">
+                              {locale === "bn" ? "অফিশিয়াল কোটেশনে মূল্য নির্ধারিত হবে" : "Pricing provided via official quotation"}
+                            </span>
                             {product.manufacturerUrl && (
                               <a
                                 className="text-link cart-manufacturer-link"
