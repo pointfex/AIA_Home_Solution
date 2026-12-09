@@ -9,6 +9,8 @@ const actions:Record<string,string>={
   "auth.two-factor.generate-backup-codes":"Replaced recovery codes",
   "auth.mfa.verified":"Verified two-step sign-in","auth.sensitive.reauthenticated":"Confirmed identity for account changes",
   "auth.mfa.rotation.prepared":"Prepared a new authenticator","auth.mfa.rotation.completed":"Replaced authenticator",
+  "auth.mfa.rotation.cancelled":"Cancelled authenticator replacement",
+  "admin.profile.update":"Updated admin profile",
   "category.save":"Saved product category","category.archive":"Archived product category",
   "company.draft.save":"Saved company profile draft","company.publish":"Published company profile",
   "company.document_settings.save":"Updated document defaults",

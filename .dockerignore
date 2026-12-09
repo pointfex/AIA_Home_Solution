@@ -86,6 +86,8 @@ supabase/
 **/supabase/**
 .agents/
 **/.agents/**
+.claude/
+**/.claude/**
 skills-lock.json
 **/skills-lock.json
 

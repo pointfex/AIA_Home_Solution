@@ -91,5 +91,6 @@
 **/.media/**
 **/supabase/**
 **/.agents/**
+**/.claude/**
 **/skills-lock.json
 **/.git.zip
