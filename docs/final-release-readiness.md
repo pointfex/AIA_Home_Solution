@@ -51,7 +51,7 @@ Checks covered recognized environment, credential/export, private key, backup/du
 
 All eligible current text files and known-secret byte matches in binary candidates were scanned without emitting secret values. The three commits reachable through the local Git refs were checked for sensitive paths, known local secret values and strong token/private-key patterns. No matches or tracked real credential files were found. This establishes no confirmed exposure in the reviewed Git material; provider access logs, prior manual uploads and external archives were not inspected.
 
-The already-tracked [.env.example](../.env.example) remains a non-secret development template: password and database URL fields are empty. It is unchanged, is not a new staged environment file, and remains excluded from Docker and Vercel CLI uploads. Recognized private filenames stay excluded even if placed inside an otherwise allowed upload directory. Ignore rules do not protect deliberate force-adds or secrets disguised under arbitrary names; the final staged diff must still be checked.
+The tracked [environment.example](../environment.example) is a development template with empty password and database URL fields. The template is excluded from Docker and Vercel CLI uploads. Recognized private filenames stay excluded even if placed inside an otherwise allowed upload directory. Ignore rules do not protect deliberate force-adds or secrets disguised under arbitrary names; the final staged diff must still be checked.
 
 ## Build and browser evidence
 

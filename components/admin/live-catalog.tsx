@@ -730,6 +730,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                   </Button>
                 </fieldset>
                 <LiveImageFields
+                  key={editing.id ?? "new-product"}
                   images={editing.editorial.images}
                   actor={actor}
                   onChange={(images) =>

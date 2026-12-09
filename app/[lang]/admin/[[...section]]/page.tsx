@@ -4,6 +4,8 @@ import {redirect,notFound} from "next/navigation";
 import type {Metadata} from "next";
 import {principal} from "@/lib/server/security";
 import {Workspace as PremiumWorkspace} from "@/components/admin/workspace";
+import {AdminWorkspaceSkeleton} from "@/components/admin/workspace-skeleton";
+import {dashboardData} from "@/lib/server/dashboard";
 import {administrationAlias,canonicalModule,canOpenModule} from "@/lib/business/workspace-access";
 import {workspaceModules} from "@/lib/business/modules";
 import {prisma} from "@/lib/prisma";
@@ -30,10 +32,13 @@ async function Workspace({params}:Props){
     const tab=administrationAlias(section[0]||"")?.tab;
     redirect(`/${lang}/admin/${id}${tab?`?tab=${tab}`:""}`);
   }
-  const profile=await prisma.user.findUnique({where:{id:actor.id},select:{displayName:true,image:true}});
+  const [profile,initialDashboard]=await Promise.all([
+    prisma.user.findUnique({where:{id:actor.id},select:{displayName:true,image:true}}),
+    id==="dashboard"?dashboardData(actor,30):undefined,
+  ]);
   const avatar=profile?{displayName:profile.displayName,image:googleAvatarUrl(profile.image)}:undefined;
-  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id}/>;
+  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialDashboard={initialDashboard}/>;
 }
 export default function Page(props:Props){
-  return <Suspense fallback={<main>Opening secure workspace…</main>}><Workspace {...props}/></Suspense>;
+  return <Suspense fallback={<AdminWorkspaceSkeleton/>}><Workspace {...props}/></Suspense>;
 }

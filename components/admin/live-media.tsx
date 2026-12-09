@@ -1,8 +1,38 @@
 "use client";
-import {useState,type FormEvent} from 'react';
-import {hasAccess,type AccessProfile} from '@/lib/business/access';
-export function LiveMedia({actor,notify,reload}:{actor:AccessProfile;notify:(s:string)=>void;reload:()=>void}){
- const [busy,setBusy]=useState(false),[url,setUrl]=useState('');
- async function upload(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;setBusy(true);try{const response=await fetch('/api/admin/media/upload',{method:'POST',body:new FormData(form)}),result=await response.json();if(!response.ok)throw Error(result.error);setUrl(result.url);notify('Sanitized image saved to storage.');form.reset();reload();}catch(error){notify((error as Error).message);}finally{setBusy(false);}}
- return <section className="a-panel a-panel-pad"><h2>Upload an image</h2><p className="a-support">JPEG, PNG or WebP up to 3 MB. Images are decoded and re-encoded without metadata. Files stay private unless explicitly published.</p><form onSubmit={upload}><fieldset disabled={busy||!hasAccess(actor,'media.create')}><label>Image<input required type="file" name="file" accept="image/jpeg,image/png,image/webp"/></label><label>English description<input required maxLength={500} name="altEn"/></label><label>Visibility<select name="visibility"><option value="PRIVATE">Private workspace</option>{hasAccess(actor,'media.publish')&&<option value="PUBLIC">Public website</option>}</select></label><div className="a-register-actions"><button className="a-button">Upload sanitized image</button></div></fieldset></form>{url&&<p>CMS image path: <a href={url} target="_blank" rel="noopener noreferrer">{url}</a></p>}</section>;
+
+import { useState } from "react";
+import { hasAccess, type AccessProfile } from "@/lib/business/access";
+import { MediaAttachmentControl } from "./media-attachment";
+import { Field } from "./ui";
+
+export function LiveMedia({ actor, notify, reload }: { actor: AccessProfile; notify: (message: string) => void; reload: () => void }) {
+  const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PRIVATE");
+  const [description, setDescription] = useState("");
+  const [src, setSrc] = useState<string>();
+
+  return <section className="a-panel a-panel-pad">
+    <h2>Upload an image</h2>
+    <p className="a-support">JPEG, PNG, or WebP up to 3 MB. Uploads are re-encoded without metadata.</p>
+    <div className="a-form-grid">
+      <Field label="English description">
+        <input name="altEn" maxLength={500} value={description} placeholder="Defaults to the file name" onChange={event => setDescription(event.target.value)} />
+      </Field>
+      <Field label="Visibility">
+        <select name="visibility" value={visibility} onChange={event => setVisibility(event.target.value === "PUBLIC" ? "PUBLIC" : "PRIVATE")}>
+          <option value="PRIVATE">Private workspace</option>
+          {hasAccess(actor, "media.publish") && <option value="PUBLIC">Public website</option>}
+        </select>
+      </Field>
+      <MediaAttachmentControl label="Image upload" src={src} actor={actor} visibility={visibility} description={description}
+        uploadOnly onChange={image => {
+          setSrc(image?.src);
+          if (image) {
+            setDescription("");
+            notify("Image saved to the Media Library.");
+            reload();
+          }
+        }} />
+    </div>
+    {src && <a className="a-text-button" href={src} target="_blank" rel="noopener noreferrer">Open uploaded image</a>}
+  </section>;
 }

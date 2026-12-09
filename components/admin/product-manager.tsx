@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { amount, money } from "@/lib/business/finance";
 import { demoCategories, type DemoProduct } from "@/lib/business/demo-fixtures";
 import { Button, Field, download, useDialogFocus } from "./ui";
+import { MediaAttachmentControl } from "./media-attachment";
 
 export function ProductManager({
   products,
@@ -496,50 +497,8 @@ export function ProductManager({
                     }
                   />
                 </Field>
-                <Field label="Product image · local preview only" wide>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      if (
-                        file.size > 2 * 1024 * 1024 ||
-                        !["image/png", "image/jpeg", "image/webp"].includes(
-                          file.type,
-                        )
-                      ) {
-                        setError(
-                          "Choose a PNG, JPEG or WebP image under 2 MB.",
-                        );
-                        return;
-                      }
-                      const reader = new FileReader();
-                      reader.onload = () =>
-                        setEditing({
-                          ...editing,
-                          image: String(reader.result),
-                        });
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </Field>
-                {editing.image && (
-                  <Image
-                    src={editing.image}
-                    alt="Selected demo product"
-                    width={180}
-                    height={120}
-                    unoptimized
-                    style={{ objectFit: "contain" }}
-                  />
-                )}
-                {editing.image && (
-                  <p className="a-inline-note a-wide">
-                    Image selected for this tab. Upload/storage validation will
-                    be enforced by the future R2 service.
-                  </p>
-                )}
+                <MediaAttachmentControl label="Product image" src={editing.image} localPreview
+                  onChange={image => setEditing({ ...editing, image: image?.src ?? "" })} />
               </div>
               {error && (
                 <p className="a-form-error" role="alert">

@@ -21,7 +21,7 @@ These checks do not recreate the database. Do not print a rendered Compose confi
 
 The PostgreSQL service binds to `127.0.0.1` only, uses a readiness healthcheck, and stores data in the named Docker volume rather than the repository. Changing `POSTGRES_PASSWORD` in an environment file does not change a password inside an initialized database. Any future rotation requires a separate approved procedure; never reset or remove a volume to resolve a credential mismatch.
 
-For a genuinely new checkout only, copy [.env.example](../.env.example) to `.env`, supply a unique password and matching server-only `DATABASE_URL`, then initialize a new database after confirming no existing service or volume will be replaced. The example's blank password and URL are deliberately nonfunctional. Keep database settings consistent if using `.env.local`: Next.js reads it automatically, while Prisma 6 commands and [db-check.mjs](../scripts/db-check.mjs) read `.env` and shell variables.
+For a genuinely new checkout only, copy [environment.example](../environment.example) to `.env`, supply a unique password and matching server-only `DATABASE_URL`, then initialize a new database after confirming no existing service or volume will be replaced. The example's blank password and URL are deliberately nonfunctional. Keep database settings consistent if using `.env.local`: Next.js reads it automatically, while Prisma 6 commands and [db-check.mjs](../scripts/db-check.mjs) read `.env` and shell variables.
 
 ## Image design and local validation
 

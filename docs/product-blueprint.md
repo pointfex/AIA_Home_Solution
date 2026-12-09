@@ -1,42 +1,25 @@
 # AIA Home Solutions BD — product blueprint
 
-This is the current incremental frontend specification. It supersedes the lighting-only positioning and contact-empty-state descriptions in the historical [UI report](./phase3-ui.md), [Phase 1 validation](./phase1-validation.md) and [design refinement report](./design-refinement.md). Preserve the existing Next.js 16.4.4, React, TypeScript, Tailwind, pnpm, Prisma, PostgreSQL and Docker foundation.
+This is the current incremental frontend specification. It supersedes the lighting-only positioning and contact-empty-state descriptions in the historical [UI report](./phase3-ui.md), [Phase 1 validation](./phase1-validation.md) and [design refinement report](./design-refinement.md). Preserve the existing Next.js 16.5, React, TypeScript, Tailwind, pnpm, Prisma, PostgreSQL and Docker foundation.
 
 Current handoff: [incremental delivery report](./business-delivery.md). Required assets: [owner media checklist](./media-requirements.md). Proposed durable request contract: [request backend plan](./request-backend-plan.md). Historical reports remain records of earlier stages.
 
-Storage architecture update (2026-11-07): the [storage and fetching plan](./data-store-logic.md) is authoritative for the next backend implementation: **Supabase PostgreSQL for all durable business data, Cloudflare R2 for business images and stored documents, bounded view-specific reads with server pagination, Next.js caching now, and shared Redis later**. Current array-based/local-document behavior below describes the frontend as implemented, not the target storage architecture. Local PostgreSQL remains a development/backup tool; production durable data targets Supabase.
+Storage architecture update (2026-11-07): The [storage and fetching plan](./data-store-logic.md) describes the production PostgreSQL and Cloudflare R2 deployment. Local PostgreSQL and filesystem storage support development and isolated verification.
 
 ## Business and truthfulness
 
 AIA Home Solutions BD presents home and commercial solutions in Bangladesh: lighting, automation, door access/controls, sensors, CCTV/security, audio, outdoor needs and digital setup. Lighting is one part of the offering.
 
-The catalog is for product selection, quotation requests and consultation. **No public prices, totals, subtotals, private costs, selling prices or payment checkout.** Current entries are explicitly illustrative concepts, not confirmed inventory. Empty specifications await verified data. Scope, suitability and availability need direct review.
+The catalog is for product selection, quotation requests and consultation. Public pricing requires explicit publication. Private costs and payment checkout stay out of the public catalog. Use verified specifications and label concept entries accordingly. Scope, suitability and availability need direct review.
 
 Do not invent customers, reviews, satisfaction scores, clients, partners, credentials, founding dates, staff, jobs, guarantees, response times or completed work. Only published entries belong in public routes, cards, filters and metadata. Concept imagery is never evidence of actual work.
 
-## Preserved design and hero correction
+## Homepage and editing
 
-Preserve charcoal #191e1a, ivory #f2eee5, champagne #d7bc86, architectural concept imagery, the Product sidebar/grid and Service article layouts. Shared catalog typography and illustrations remain intact.
-
-The hero alone now uses the existing self-hosted Geist sans-serif at a confident weight, with responsive scale and clean line height. Its English slogan remains “A better way / to feel at home.” Editorial Product/Service headings retain Cormorant Garamond.
-
-The headline has explicit plain text colors and no text background/gradient, shadow, filter, decorative pseudo-element or blend mode. The reported green stripe was not reproducible in a clean browser. The fixture layer is isolated behind the content so it cannot paint over the headline.
-
-A warm source-aligned core/halo travels along the physical fixture over seven seconds on desktop, with fade-in/out. Mobile uses a lighter nine-second core without a halo. Pause stops both layers. Reduced motion retains a static scene and stops WhatsApp rays.
-
-Image and SVG share a 1536 × 1024 source canvas and the same cover crop. A flattened image cannot independently relight room shadows and reflections. Richer physical lighting needs the layers in the media checklist.
-
-## Homepage
-
-- Hero: Request a Consultation, Explore Products, Book Service.
-- Small icon indicators: Residential & Commercial, Consultation & Planning, Site Visit Requests. These describe request options and claim no performance statistics.
-- Six visual overview cards: automation, lighting, security, access/controls, audio/digital setup and home/commercial planning. Do not enumerate the complete category tree here.
-- Three featured concept products: approved illustrations, localized names/descriptions, View Details, working Add to Cart and quotation entry. Featured membership is explicit content.
-- Three service cards: relevant temporary concept thumbnails, concise copy, detail links and Book Service. Card surfaces preserve the original ivory service presentation in either theme.
-- Why Choose AIA: consultation/planning, product guidance, site-assessment options and installation/setup planning, using meaningful icons.
-- How It Works: discover, collect preferences, choose contact/schedule, review and contact AIA. The final step honestly explains the current local document workflow.
-- Projects remain explicitly concepts. Reviews, approved client/partner logos and verified metrics have publication/approval gates and render nothing when empty.
-- The final CTA offers consultation, services, products and contact without repeating every action in every section.
+- The hero uses a full-bleed background image and can play a muted, looping YouTube video behind a dark gradient scrim. The image stays visible while playback starts and returns if playback fails or a visitor stops it. Visitors who prefer reduced motion can start playback manually.
+- The homepage presents room and project contexts, published categories and optional featured products, services, design and warranty information, certificates, projects, clients, approved reviews, and the public contact and footer block. Published sections with no qualifying entries can stay hidden. Footer category icons have accessible names and tooltips.
+- The localized Homepage editor at `/[lang]/admin/homepage` manages hero copy, calls to action, YouTube link, fallback image and footer copy. Its live section cards link to the owning admin modules, including Contact Info and Company Settings. Save Draft and Preview are private. Publish applies the edited copy and media to the public site.
+- Admin image fields attach an uploaded image or a published image from the Media Library. The Hero YouTube field accepts a valid YouTube video URL and can be cleared.
 
 ## Public routes and navigation
 
@@ -44,7 +27,7 @@ Every suffix is available under /en and /bn.
 
 | Route suffix            | Purpose                                                                                                    |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| /                       | Category-only product preview with direct consultation; no individual product cards or cart actions         |
+| /                       | Public homepage with featured catalog, service and editorial sections         |
 | /products               | Published catalog, search, recursive categories and collections                                            |
 | /products/[slug]        | Legacy redirect into /products?product=slug; details, quantity and actions live in accessible catalog Quick View |
 | /services               | Existing service layout with search/categories, booking and Others                                         |
@@ -57,10 +40,12 @@ Every suffix is available under /en and /bn.
 | /careers/preview        | Noindex sample layout; applications disabled                                                               |
 | /contact                | Supplied contacts, local project brief, request links, social links and factual request FAQs               |
 | /privacy                | Current storage/document boundaries and direct-contact information                                         |
-| /login                 | Shared noindex login preview for customers and staff; no real authentication/dashboard                    |
+| /login                 | Shared noindex sign-in page for customers and workspace users                    |
+| /account               | Signed-in customer dashboard for quotations issued and shared with that account                        |
+| /admin                 | Role-gated workspace with a loading skeleton and retry on failure                                      |
 | /admin/login           | Legacy URL redirects to the same localized /login page                                                    |
 
-The proxy redirects unprefixed paths to English and retains query strings. Unknown routes and /admin stay 404. No URL is an authorization boundary.
+The proxy redirects unprefixed paths to English and retains query strings. Unknown routes return a 404 response. Session and role checks protect workspace pages and their APIs.
 
 The header contains existing navigation, consultation, visible cart count, login and language choice. Narrow layouts use the native modal menu with initially collapsed Products/Services groups and recursive child categories. Cart stays visible; login remains in the mobile menu. Null logo slots fall back to temporary typography; logos link to the localized homepage.
 

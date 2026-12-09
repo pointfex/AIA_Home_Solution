@@ -12,7 +12,8 @@ import {
   validateOptionalEmail,
   validateStrongPassword,
 } from '../lib/business/auth-identity.mjs';
-import {productPublicSchema,priceVisibilitySettingsInput,inquiryInput,imagePath,contentInput,companyInput} from '../lib/business/validation.ts';
+import {productPublicSchema,priceVisibilitySettingsInput,inquiryInput,imagePath,mediaSchema,contentBodySchema,contentInput,companyInput,heroYoutubeUrlInput,publishedContentBodySchema} from '../lib/business/validation.ts';
+import {readHeroYoutubeUrl,youtubeVideoId} from '../lib/business/youtube.ts';
 import {categoryHierarchyError,formatPublicPrice,readShowPublicPrice,resolvePublicPriceVisibility} from '../lib/business/policy.ts';
 import {publishedCatalogDomains} from '../lib/catalog-taxonomy.ts';
 import {validateCart} from '../lib/cart.ts';
@@ -24,6 +25,56 @@ import {googleAvatarUrl} from '../lib/business/administration-avatar.ts';
 import {matchesDirectoryView,resolveDirectoryView} from '../lib/business/administration.ts';
 test('authenticator rotation follows RFC 6238 SHA-1 vectors and Base32 encoding',()=>{assert.equal(base32(Buffer.from('foo')),'MZXW6');assert.equal(authenticatorCode('12345678901234567890',59000),'287082');assert.equal(authenticatorCode('12345678901234567890',1111111109000),'081804');assert.equal(verifyAuthenticator('12345678901234567890','287082',59000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',89000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',120000),false);assert.equal(verifyAuthenticator('12345678901234567890','28708a',59000),false);});
 const staff={id:'test-only',active:true,root:false,customerOnly:false,roles:['TEST ONLY'],allowed:['products.view'],denied:[]};
+test('homepage video settings normalize YouTube links, allow clearing, and reject other destinations',()=>{
+  const id='M7lc1UVf-VE', canonical=`https://www.youtube.com/watch?v=${id}`;
+  for(const value of [canonical,`youtu.be/${id}?si=share`,`https://youtube.com/embed/${id}`,`https://m.youtube.com/shorts/${id}`]){
+    assert.equal(youtubeVideoId(value),id);
+    assert.equal(heroYoutubeUrlInput.parse(value),canonical);
+  }
+  for(const value of ['', '   ', null])assert.equal(heroYoutubeUrlInput.parse(value),null);
+  const oldBranding={document:'/branding/company.png'};
+  assert.equal(readHeroYoutubeUrl(oldBranding),null);
+  assert.equal(readHeroYoutubeUrl({...oldBranding,heroYoutubeUrl:canonical}),canonical);
+  assert.equal(readHeroYoutubeUrl({...oldBranding,heroYoutubeUrl:null}),null);
+  assert.equal(readHeroYoutubeUrl({...oldBranding,heroYoutubeUrl:'https://example.com/video'}),null);
+  for(const value of [`https://youtube.com.example/watch?v=${id}`,`https://youtube.com@other.example/watch?v=${id}`,`https://youtu.be/${id}/other`,`https://youtube.com/watch?v=${id}&v=other`,`https://youtube.com/embed/invalid`,'javascript:alert(1)']){
+    assert.equal(youtubeVideoId(value),null);
+    assert.equal(heroYoutubeUrlInput.safeParse(value).success,false);
+  }
+});
+test('homepage and office drafts validate their visual fields and tolerate a broken published video',()=>{
+  const homepage={
+    headline:'Design for your home', subtitle:'Lighting and controls',
+    primaryCta:{label:'Explore',href:'/en/products?category=lighting'},
+    secondaryCta:{label:'Ask',href:'https://example.com/contact'},
+    heroYoutubeUrl:'youtu.be/M7lc1UVf-VE', footerCopyright:'© AIA', footerAddressSummary:'Visit our showroom',
+  };
+  const home={
+    slug:'home',kind:'PAGE',revision:0,title:{en:'Home',bn:''},
+    body:{en:{homepage,heroImage:'/images/hero.webp'},bn:{}},
+    seo:{en:{title:'Home',description:''},bn:{title:'',description:''}},
+  };
+  const published=contentInput.parse(home);
+  assert.equal(published.body.en.homepage.heroYoutubeUrl,'https://www.youtube.com/watch?v=M7lc1UVf-VE');
+  for(const href of ['//example.com','/\\example.com','javascript:alert(1)','https://user@example.com/','http://example.com/']){
+    const input={...home,body:{...home.body,en:{...home.body.en,homepage:{...homepage,primaryCta:{label:'Explore',href}}}}};
+    assert.equal(contentInput.safeParse(input).success,false);
+  }
+  const badVideo={...home.body.en,homepage:{...homepage,heroYoutubeUrl:'https://example.com/video'}};
+  assert.equal(contentInput.safeParse({...home,body:{...home.body,en:badVideo}}).success,false);
+  const recovered=publishedContentBodySchema.parse(badVideo);
+  assert.equal(recovered.homepage.heroYoutubeUrl,null);
+  assert.equal(recovered.homepage.headline,homepage.headline);
+  assert.equal(recovered.heroImage,home.body.en.heroImage);
+  assert.equal(contentInput.safeParse({...home,slug:'about'}).success,false);
+
+  const officeLocation={address:'Dhaka',phone:'+8801700000000',whatsapp:'+8801700000000',email:'office@example.com',coordinates:{latitude:23.81,longitude:90.41}};
+  const contact={...home,slug:'contact',body:{en:{officeLocation},bn:{}}};
+  assert.deepEqual(contentInput.parse(contact).body.en.officeLocation,officeLocation);
+  assert.equal(contentInput.safeParse({...contact,slug:'home'}).success,false);
+  assert.equal(contentInput.safeParse({...contact,body:{...contact.body,en:{officeLocation:{...officeLocation,coordinates:{latitude:100,longitude:90}}}}}).success,false);
+  assert.equal(contentInput.safeParse({...contact,body:{...contact.body,en:{officeLocation:{...officeLocation,extra:true}}}}).success,false);
+});
 test('four tiers cap legacy scope grants and require MFA for both administrator roles',()=>{
  assert.equal(primaryRole(['CUSTOMER','STAFF','ADMIN']),'ADMIN');
  assert.deepEqual(['SUPER_ADMIN','ADMIN','STAFF','CUSTOMER'].map(requiresMfa),[true,true,false,false]);
@@ -139,8 +190,17 @@ test('published product DTO refuses private financial fields',()=>{
  for(const key of ['unitPrice','privatePrice','cost','supplier'])assert.equal(productPublicSchema.safeParse({...product,[key]:'123'}).success,false);
 });
 test('CMS image paths exclude external, traversal and executable content',()=>{
- assert.equal(imagePath.safeParse('/images/test-only.webp').success,true);
- for(const path of ['https://example.test/a.png','/images/../secret','javascript:alert(1)','/images/a.svg?script=1'])assert.equal(imagePath.safeParse(path).success,false);
+ const alt={en:'Cover',bn:''};
+ for(const path of ['/images/test-only.webp','/branding/legacy-logo.png','/api/media/cm9sample_asset-1']){
+  assert.equal(imagePath.safeParse(path).success,true);
+  assert.equal(mediaSchema.safeParse({src:path,alt,kind:'verified'}).success,true);
+ }
+ for(const path of ['https://example.test/a.png','http://example.test/a.png','//example.test/a.png','/images/../secret','javascript:alert(1)','/images/a.svg?script=1','/api/media/asset/nested','/api/media/asset?external=1']){
+  assert.equal(imagePath.safeParse(path).success,false);
+  assert.equal(mediaSchema.safeParse({src:path,alt,kind:'verified'}).success,false);
+  assert.equal(contentBodySchema.safeParse({heroImage:path}).success,false);
+  assert.equal(contentBodySchema.safeParse({leadership:{name:'Leader',designation:'Director',biography:'Biography',photo:path}}).success,false);
+ }
 });
 const inquiry={idempotencyKey:'54cf57f5-a9f2-487d-9bf6-2128cf9ea86d',kind:'CONSULTATION',name:'TEST ONLY',email:'test@example.invalid',phone:'+8801700000000',address:'',requirements:'TEST ONLY',preferredCommunication:'phone',items:[],consent:true};
 test('inquiries require consent, valid contact, bounded quantities and stable UUID key',()=>{
