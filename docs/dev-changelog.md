@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Accept generated PDF font URL variants (uncommitted)
+
+- **Summary**: CI reproduced a generated font URL that the PDF asset packager did not recognize. Packaging and PDF rendering now use compatible font-face and URL parsing for quoted/whitespace variants, file-backed WOFF2 URLs with arbitrary path prefixes and URL suffixes, and embedded base64 WOFF2 data URLs with optional MIME parameters; file-backed fonts must exist in `.next/static/media`.
+- **Changes**: `scripts/package-pdf-assets.mjs`, `lib/server/pdf-archive.ts`.
+- **Verification**: CI diagnostics show 65/65 tests, lint, TypeScript, and `next build` passed before the packaging assertion failed. Local `pnpm build` could not reach Google Fonts in this environment, so post-repair production-build verification remains for hosted CI.
+
 ### 2026-12-09 — Admin Profile & Security self-service, MFA setup UI fixes & deployment hygiene (uncommitted)
 
 - **Summary**:
