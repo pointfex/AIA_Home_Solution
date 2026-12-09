@@ -179,18 +179,18 @@ function totalsBlock(draft: QuotationDraft, locale: "en" | "bn") {
     bn = locale === "bn";
   return `<section class="totals">${[[bn ? "উপমোট" : "Subtotal", t.subtotal], ...(t.discount !== "0.00" ? [[bn ? "ছাড়" : "Discount", t.discount]] : []), ...(t.tax !== "0.00" ? [[`${bn ? "কর" : "Tax"} (${draft.taxPercent}%)`, t.tax]] : []), ...(t.charges !== "0.00" ? [[bn ? "সেবা / ডেলিভারি" : "Service / delivery", t.charges]] : [])].map(([k, v]) => `<div><span>${e(k)}</span><span>${money(v)}</span></div>`).join("")}<div class="grand"><span>${bn ? "সর্বমোট" : "Grand total"}</span><span>BDT ${money(t.total)}</span></div></section>`;
 }
-function termsBlock(draft: QuotationDraft, locale: "en" | "bn") {
+function termsBlock(draft: QuotationDraft, locale: "en" | "bn", asList = false) {
   const bn = locale === "bn";
   const list = (v: string) =>
     `<ul>${v.split(/\r?\n/).map((l) => l.replace(/^\s*[•*-]\s*/, "").trim()).filter(Boolean).map((l) => `<li>${e(l)}</li>`).join("")}</ul>`;
   return `<div class="terms">${[
-    [bn ? "শর্তাবলি" : "Terms & Conditions", draft.terms],
-    [bn ? "পরিশোধের শর্ত" : "Payment Terms", draft.paymentTerms],
-    [bn ? "ডেলিভারি ও স্থাপন" : "Delivery & Installation", draft.deliveryTerms],
+    [bn ? "শর্তাবলি" : asList ? "Terms & Conditions" : "Terms", draft.terms],
+    [bn ? "পরিশোধের শর্ত" : asList ? "Payment Terms" : "Payment terms", draft.paymentTerms],
+    [bn ? "ডেলিভারি ও স্থাপন" : asList ? "Delivery & Installation" : "Delivery & installation", draft.deliveryTerms],
     [bn ? "মন্তব্য" : "Notes", draft.notes],
   ]
     .filter(([, v]) => v)
-    .map(([k, v]) => `<section><h2>${k}</h2>${list(v)}</section>`)
+    .map(([k, v]) => `<section><h2>${k}</h2>${asList ? list(v) : `<p>${e(v)}</p>`}</section>`)
     .join("")}</div>`;
 }
 function summaryBlock(draft: QuotationDraft, locale: "en" | "bn", company: CompanySnapshot) {
@@ -209,7 +209,8 @@ export function renderQuotation(
   if (draft.date && draft.validUntil && draft.validUntil < draft.date)
     throw new Error("Validity cannot end before the document date.");
   const bn = locale === "bn",
-    marker = badge(presentation).replace(">ISSUED<", `>${e((company.quote?.badge?.[locale] || company.quote?.badge?.en || "OFFICIAL ESTIMATE").toUpperCase())}<`);
+    badgeText = (company.quote?.badge?.[locale]?.trim() || company.quote?.badge?.en?.trim() || "OFFICIAL ESTIMATE").toUpperCase(),
+    marker = badge(presentation).replace(">ISSUED<", () => `>${e(badgeText)}<`);
   const pairs: [string, string][] = [
     [
       bn ? "কোটেশন নং" : "Quotation no.",
@@ -225,7 +226,7 @@ export function renderQuotation(
   const preparedBy = presentation.mode !== "draft" ? (presentation.issuer || company.quote?.preparedBy || "") : "";
   if (preparedBy) pairs.push([bn ? "প্রস্তুতকারক" : "Prepared by", preparedBy]);
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${bn ? "ব্যবসায়িক প্রস্তাব" : "Commercial proposal"}</p><h1>${bn ? "কোটেশন" : "Quotation"}</h1></div>${marker}</div>${clientBlock(draft, locale, pairs)}${itemTable(draft.items, locale)}${summaryBlock(draft, locale, company)}${termsBlock(draft, locale)}`,
+    `<div class="title-row"><div><p class="eyebrow">${bn ? "ব্যবসায়িক প্রস্তাব" : "Commercial proposal"}</p><h1>${bn ? "কোটেশন" : "Quotation"}</h1></div>${marker}</div>${clientBlock(draft, locale, pairs)}${itemTable(draft.items, locale)}${summaryBlock(draft, locale, company)}${termsBlock(draft, locale, true)}`,
     company,
     locale,
     fontCss,
