@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-function findCssFiles(dir) {
+function walkFiles(dir) {
   if (!existsSync(dir)) {
     return [];
   }
@@ -13,8 +13,8 @@ function findCssFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...findCssFiles(fullPath));
-    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      results.push(...walkFiles(fullPath));
+    } else if (entry.isFile()) {
       results.push(fullPath);
     }
   }
@@ -25,12 +25,20 @@ const root = process.cwd();
 const staticDir = path.join(root, '.next/static');
 assert(existsSync(staticDir), `Missing Next.js static output directory: ${staticDir}`);
 
-const cssFiles = findCssFiles(staticDir);
+const allStaticFiles = walkFiles(staticDir);
+const cssFiles = allStaticFiles.filter((file) => file.endsWith('.css'));
 assert(cssFiles.length > 0, `No generated CSS files found under ${staticDir}`);
 
+const woff2ByName = new Map();
+for (const file of allStaticFiles) {
+  if (file.endsWith('.woff2')) {
+    woff2ByName.set(path.basename(file), file);
+  }
+}
+
 const assets = new Set(cssFiles);
-const fontFacePattern =
-  /@font-face\s*\{[^}]*font-family:\s*['"]?(?:Geist|Hind Siliguri)['"]?[^}]*\}/g;
+const fontFacePattern = /@font-face\s*\{[^}]*\}/g;
+const targetFamilyPattern = /font-family:\s*['"]?(?:Geist|Hind Siliguri)['"]?\s*[;}]/;
 const fontUrlPattern = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^'")\s]+))\s*\)/g;
 const inlineFontPattern = /^data:(?:font\/woff2|application\/font-woff2)(?:;[^,]*)?;base64,/i;
 
@@ -39,6 +47,10 @@ let fontFaces = 0;
 for (const file of cssFiles) {
   const css = readFileSync(file, 'utf8');
   for (const rule of css.match(fontFacePattern) || []) {
+    if (!targetFamilyPattern.test(rule) || !rule.includes('url(')) {
+      continue;
+    }
+
     const fontUrls = [...rule.matchAll(fontUrlPattern)].map(
       (match) => match[1] ?? match[2] ?? match[3],
     );
@@ -46,11 +58,12 @@ for (const file of cssFiles) {
       (url) => inlineFontPattern.test(url) || /\.woff2(?:[?#]|$)/i.test(url),
     );
     assert(fontUrl, 'PDF font URL format changed; update renderer and packaging together');
+
     if (!inlineFontPattern.test(fontUrl)) {
       const fileName = path.basename(fontUrl.replace(/[?#].*$/, ''));
       assert(/^[a-zA-Z0-9_.-]+\.woff2$/i.test(fileName), 'PDF font URL format changed');
-      const font = path.join(staticDir, 'media', fileName);
-      assert(existsSync(font), `PDF font file missing: ${font}`);
+      const font = woff2ByName.get(fileName);
+      assert(font && existsSync(font), `PDF font file missing in .next/static: ${fileName}`);
       assets.add(font);
     }
     fontFaces++;
