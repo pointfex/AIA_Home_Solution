@@ -4,7 +4,9 @@ import type { z } from "zod";
 import type { productInput, categoryInput, productPublicSchema } from "@/lib/business/validation";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { resolvePublicPriceVisibility } from "@/lib/business/policy";
+import { formatAdminError, validateSlugField } from "@/lib/admin/format-error";
 import { Button, Field, useDialogFocus } from "./ui";
+import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
 import { LiveImageFields } from "./live-image-fields";
 
@@ -69,6 +71,8 @@ function slugify(name: string) {
     .slice(0, 80);
 }
 
+const STATUS_LABELS: Record<string, string> = { DRAFT: "Draft", PUBLISHED: "Published", ARCHIVED: "Archived" };
+
 function categoryName(category?: CategoryRow) {
   return category?.translations.find((t) => t.locale === "en")?.name || category?.slug || "";
 }
@@ -104,6 +108,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
   );
   const categories = useRemote<CategoryRow[]>("categories");
   const dialog = useDialogFocus(!!editing);
+  const confirmAction = useConfirm();
 
   const canPrice = hasAccess(actor, editing?.id ? "pricing.update" : "pricing.create");
   const canTogglePublicPrice = hasAccess(actor, "products.publish") && hasAccess(actor, "pricing.update");
@@ -155,7 +160,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
       records.reload();
       notify(next ? "Public prices are now ON (visible on product catalog)." : "Public prices are now OFF (hidden on public website).");
     } catch (e) {
-      notify((e as Error).message);
+      notify(formatAdminError(e));
     } finally {
       setBusy(false);
     }
@@ -164,6 +169,11 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!editing || busy) return;
+    if (!editing.editorial.name.en.trim()) return setError("Product Name is required.");
+    const slugError = validateSlugField(editing.editorial.slug, "smart-curtain-motor");
+    if (slugError) return setError(slugError);
+    if (!editing.sku.trim()) return setError("Product Code (SKU) is required.");
+    if (!editing.categoryId) return setError("Please select a category.");
     setBusy(true);
     setError("");
     try {
@@ -186,25 +196,39 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
       await api("products", editing.id ? "PUT" : "POST", payload);
       setEditing(null);
       records.reload();
-      notify("Product draft saved to PostgreSQL. Publish it when ready for the public catalog.");
+      notify("Product draft saved. Publish it when ready for the public website.");
     } catch (e) {
-      setError((e as Error).message);
+      setError(formatAdminError(e));
     } finally {
       setBusy(false);
     }
   }
 
-  async function state(row: ProductRow, action: string) {
-    setBusy(true);
-    try {
-      await api(`products/${row.id}/${action}`, "POST", { revision: row.revision });
-      records.reload();
-      notify(action === "publish" ? "Product published. The public catalog cache was invalidated." : "Product publication state saved.");
-    } catch (e) {
-      notify((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  function confirmState(row: ProductRow, action: "publish" | "unpublish" | "archive") {
+    const name = row.draft?.name.en || row.slug;
+    const config = {
+      publish: { title: "Publish product?", message: `Are you sure you want to publish "${name}"? It will become visible on the public website.`, confirmLabel: "Publish", variant: "primary" as const, done: "Product published. The public catalog cache was invalidated." },
+      unpublish: { title: "Unpublish product?", message: `Are you sure you want to unpublish "${name}"? It will be hidden from the public website.`, confirmLabel: "Unpublish", variant: "danger" as const, done: "Product unpublished." },
+      archive: { title: "Archive product?", message: `Are you sure you want to archive "${name}"? It will be removed from active listings.`, confirmLabel: "Archive", variant: "danger" as const, done: "Product archived." },
+    }[action];
+    confirmAction({
+      title: config.title,
+      message: config.message,
+      confirmLabel: config.confirmLabel,
+      variant: config.variant,
+      onConfirm: async () => {
+        setBusy(true);
+        try {
+          await api(`products/${row.id}/${action}`, "POST", { revision: row.revision });
+          records.reload();
+          notify(config.done);
+        } catch (e) {
+          notify(formatAdminError(e));
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
   }
 
   function updateSpec(index: number, field: "label" | "value", text: string) {
@@ -252,8 +276,10 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
             }}
           >
             <option value="">Active products</option>
-            {["DRAFT", "PUBLISHED", "ARCHIVED"].map((status) => (
-              <option key={status}>{status}</option>
+            {(["DRAFT", "PUBLISHED", "ARCHIVED"] as const).map((status) => (
+              <option key={status} value={status}>
+                {STATUS_LABELS[status]}
+              </option>
             ))}
           </select>
           <select
@@ -275,7 +301,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
           <input
             name="productSearchQuery"
             aria-label="Search products"
-            placeholder="Search name or SKU…"
+            placeholder="Search by product name or code (SKU)…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -318,7 +344,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                       </small>
                     </td>
                     <td data-label="Availability">{availability}</td>
-                    <td data-label="Publication">{row.status}</td>
+                    <td data-label="Publication">{STATUS_LABELS[row.status] || row.status}</td>
                     <td data-label="Stock">{hasAccess(actor, "inventory.view") ? row.inventory?.quantity || "0" : "Restricted"}</td>
                     {hasAccess(actor, "pricing.view") && (
                       <td data-label="Private / Public BDT" className="a-money">
@@ -335,18 +361,18 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                         )}
                         {hasAccess(actor, "products.publish") && (
                           <>
-                            <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => void state(row, "publish")}>
+                            <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => confirmState(row, "publish")}>
                               {row.status === "PUBLISHED" ? "Publish changes" : "Publish draft"}
                             </Button>
                             {row.status === "PUBLISHED" && (
-                              <Button secondary disabled={busy} onClick={() => void state(row, "unpublish")}>
+                              <Button secondary disabled={busy} onClick={() => confirmState(row, "unpublish")}>
                                 Unpublish
                               </Button>
                             )}
                           </>
                         )}
                         {hasAccess(actor, "products.archive") && (
-                          <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => void state(row, "archive")}>
+                          <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => confirmState(row, "archive")}>
                             Archive
                           </Button>
                         )}
@@ -396,10 +422,10 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                 Close
               </Button>
             </header>
-            <form onSubmit={save}>
+            <form noValidate onSubmit={save}>
               <div className="a-form-grid">
                 <div className="a-wide">
-                  <Field label="Product name">
+                  <Field label="Product Name *">
                     <input
                       name="product-name-en"
                       required
@@ -436,18 +462,17 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                     />
                   </Field>
                 </div>
-                <Field label="URL slug">
+                <Field label="Web Page Link * · lowercase letters, numbers, hyphens">
                   <input
                     name="productSlug"
                     required
-                    pattern="[a-z0-9][a-z0-9\-]*"
                     value={editing.editorial.slug}
                     onChange={(e) =>
                       setEditing({ ...editing, editorial: { ...editing.editorial, slug: e.target.value } })
                     }
                   />
                 </Field>
-                <Field label="SKU">
+                <Field label="Product Code (SKU) *">
                   <input
                     name="productSku"
                     required
@@ -721,7 +746,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
               )}
               <footer className="a-modal-footer">
                 <button disabled={busy} type="submit" className="a-button">
-                  {busy ? "Saving…" : "Save draft to database"}
+                  {busy ? "Saving…" : "Save Draft"}
                 </button>
               </footer>
             </form>
@@ -737,6 +762,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   const [editing, setEditing] = useState<z.infer<typeof categoryInput> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const confirmAction = useConfirm();
   const formPanel = useRef<HTMLElement>(null);
   const formKey = editing ? (editing.id ?? "new") : null;
   // The form renders below the long category table: bring it into view and focus the name.
@@ -773,15 +799,18 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!editing || busy) return;
+    if (!editing.name.en.trim()) return setError("Category Name is required.");
+    const slugError = validateSlugField(editing.slug, "smart-lighting");
+    if (slugError) return setError(slugError);
     setBusy(true);
     setError("");
     try {
       await api("categories", editing?.id ? "PUT" : "POST", editing);
       setEditing(null);
       records.reload();
-      notify("2-layer category saved to PostgreSQL. Published categories now feed the public catalog.");
+      notify("Category saved successfully. Published categories now appear in the public catalog.");
     } catch (e) {
-      setError((e as Error).message);
+      setError(formatAdminError(e));
     } finally {
       setBusy(false);
     }
@@ -822,7 +851,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     {layer === 1 ? "Layer 1 (Parent)" : `Layer 2 · ${parentName || "Sub-Category"}`}
                   </td>
                   <td data-label="Order">{row.sortOrder}</td>
-                  <td data-label="State">{row.status}</td>
+                  <td data-label="State">{STATUS_LABELS[row.status] || row.status}</td>
                   <td data-label="Action">
                     <div className="a-register-actions">
                       <Button
@@ -836,16 +865,26 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                         <Button
                           secondary
                           disabled={busy}
-                          onClick={() => {
-                            setBusy(true);
-                            void api(`categories/${row.id}/archive`, "POST", { revision: row.revision })
-                              .then(() => {
-                                records.reload();
-                                notify("Empty category archived.");
-                              })
-                              .catch((e) => notify(e.message))
-                              .finally(() => setBusy(false));
-                          }}
+                          onClick={() =>
+                            confirmAction({
+                              title: "Archive category?",
+                              message: `Are you sure you want to archive "${categoryName(row)}"? Only empty categories can be archived.`,
+                              confirmLabel: "Archive",
+                              variant: "danger",
+                              onConfirm: async () => {
+                                setBusy(true);
+                                try {
+                                  await api(`categories/${row.id}/archive`, "POST", { revision: row.revision });
+                                  records.reload();
+                                  notify("Category archived.");
+                                } catch (e) {
+                                  notify(formatAdminError(e));
+                                } finally {
+                                  setBusy(false);
+                                }
+                              },
+                            })
+                          }
                         >
                           Archive
                         </Button>
@@ -866,10 +905,10 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
           <header className="a-panel-header">
             <h2>{editing.id ? "Edit 2-layer category" : "Add 2-layer category"}</h2>
           </header>
-          <form onSubmit={save}>
+          <form noValidate onSubmit={save}>
             <div className="a-form-grid">
               <div className="a-wide">
-                <Field label="Category name">
+                <Field label="Category Name *">
                   <input
                     name="category-name-en"
                     required
@@ -894,11 +933,10 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                   />
                 </Field>
               </div>
-              <Field label="Slug">
+              <Field label="Web Page Link * · lowercase letters, numbers, hyphens">
                 <input
                   name="categorySlug"
                   required
-                  pattern="[a-z0-9][a-z0-9\-]*"
                   value={editing.slug}
                   onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
                 />

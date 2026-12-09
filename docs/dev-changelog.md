@@ -28,6 +28,11 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Merge `dev` (PR #9 admin streamlining) into `feat/catalog-admin-cms-pdf`
+
+- **Summary**: Resolved conflicts with PR #9. `components/admin/live-catalog.tsx` was rewritten on both sides: kept the v2 product section (2-layer categories, price visibility, availability, specs) and ported PR #9's behaviour into it: confirmation dialogs for publish/unpublish/archive (`useConfirm`), `validateSlugField`/`formatAdminError` messages, `noValidate` forms (the HTML slug `pattern` is gone, so the earlier regex bug is moot), status labels and business-friendly field labels. `components/admin/live-commercial.tsx` takes PR #9's markup plus the quotation phone search box and "Customer / phone" column. Changelog entries from both sides kept.
+- **Verified**: tsc, eslint (0 errors), 64 tests; in the browser the merged Products page loads data and the Unpublish confirmation dialog appears. `pnpm build` not re-run after the merge.
+
 ### 2026-12-09 — Admin Products and Categories bug fixes (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Walked the admin Products and Categories screens against a local database (create, edit, publish, price toggle, public catalog check) and fixed what broke or confused.
@@ -105,6 +110,14 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
   - `components/admin/live-catalog.tsx`, `app/admin.css`: Added global `View Price: ON/OFF` switch, per-product `availabilityStatus`, `priceVisibility`, brand, camera type, manufacturer URL, content kind, illustration, collections, and dynamic technical specifications editor, plus strict 2-layer category ordering and parent guard.
   - `scripts/phase-b.test.mjs`: Added unit coverage for `resolvePublicPriceVisibility`, `readShowPublicPrice`, `formatPublicPrice`, `categoryHierarchyError`, `priceVisibilitySettingsInput`, `productPublicSchema`, and `publishedCatalogDomains`.
 - **Verification**: `pnpm lint` (0 errors), `pnpm exec tsc --noEmit` (0 errors), 61/61 Node `--experimental-strip-types` unit tests, `pnpm build` (52 static/partial routes + PDF packaging), `scripts/verify-header-navigation.mjs` (`320`, `375`, `1024`, `1440`), and headless Chrome checks on `/en/products`, `/en/cart`, `/en/request`, and `/en/admin-preview/products` (`1440x900` & `375x812`, light & dark) passed. Live DB multi-role API verification remains unrun locally because `.env.local` / PostgreSQL is not configured in this workspace.
+
+### 2026-12-09 — Admin workspace streamlining, Overview lead actions, business copy & confirmations
+
+- **Sidebar streamlining**: Reorganized `lib/business/modules.ts` and `components/admin/workspace.tsx` into 6 non-duplicate groups (Overview, Sales & Billing, Catalog & Services, Website & CMS, Careers, Reports & Admin) while preserving every existing route path, API endpoint, and RBAC permission via `sidebarHidden: true`.
+- **Overview Dashboard upgrades**: Added permission-aware Quick Actions (**New Quotation**, **Update Quotations**, **Create Sales Memo**) and a live **Quotation Requests** widget in `components/admin/dashboard.tsx` and `components/admin/connected-workspace.tsx`, with query-based deep linking (`?q=` and `?request=`) into `components/admin/live-requests.tsx` and `components/admin/live-commercial.tsx`.
+- **Business-friendly copy, errors & confirmations**: Added `lib/admin/format-error.ts` (`formatAdminError`, `AdminApiError`, `validateSlugField`) wired into `components/admin/live-api.ts` and `components/admin/administration-confirmation.tsx`, plus a reusable accessible modal (`components/admin/confirm-dialog.tsx`) styled with `design.md` tokens in `app/admin.css` for sign-out, user role/status changes, publish/unpublish/archive, and commercial/return/email actions.
+- **Static build guard**: Guarded `services/<slug>` and `projects/<slug>` resolution in `app/[lang]/(public)/[[...slug]]/page.tsx` and `components/site/public-page.tsx` so production builds succeed cleanly against an empty local PostgreSQL catalog.
+- **Verification**: `npx tsc --noEmit`, `npm run lint`, all 7 unit test suites (57/57), and `npm run build` (52/52 static pages + PDF asset packaging) passed.
 
 ### 2026-12-09 — Core access and English storefront release pass
 
