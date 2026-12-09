@@ -26,6 +26,7 @@ import { LocalDraftProvider } from "./local-drafts";
 import { Dashboard } from "./dashboard";
 import { DemoRegister, PlannedModule } from "./module-pages";
 import {type AccessProfile} from '@/lib/business/access';
+import {canAccessAdminProfile} from '@/lib/business/admin-profile';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
 import {AdministrationConfirmationProvider} from "./administration-confirmation";
 import {ConfirmDialog, ConfirmDialogProvider} from "./confirm-dialog";
@@ -520,7 +521,7 @@ export function Workspace({
               </button>
               {accountOpen && (
                 <div className="a-popover" role="group" aria-label="Account information">
-                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>Signed in securely. Your access is based on your assigned role.</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>{setAccountOpen(false);setSignOutConfirm(true);}}>Sign out</Button></>:<><strong>Development reviewer</strong>
+                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>Signed in securely. Your access is based on your assigned role.</p>{canAccessAdminProfile(actor)&&<Link href={`/${locale}/admin/settings?tab=account`} onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();setSection('settings');setAccountOpen(false);history.pushState({module:'settings'},'',`/${locale}/admin/settings?tab=account`);notifyUrlTabChange();window.scrollTo(0,0);}}>Profile &amp; Security <Icon name="user"/></Link>}<Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>{setAccountOpen(false);setSignOutConfirm(true);}}>Sign out</Button></>:<><strong>Development reviewer</strong>
                   <p>
                     No authenticated staff session is active. Permission changes
                     are local simulations.

@@ -5,6 +5,8 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-aia}
       POSTGRES_USER: ${POSTGRES_USER:-aia_app}
+      # Fail-closed required variable (no default password). Validate with:
+      # POSTGRES_PASSWORD=<placeholder> docker compose config --quiet (or --env-file .env.local)
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local shell or an explicitly loaded env file}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"

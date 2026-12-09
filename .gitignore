@@ -116,6 +116,7 @@ next-env.d.ts
 # Local Supabase CLI workspace and agent skill files
 supabase/
 .agents/
+.claude/
 skills-lock.json
 
 # Local design reference
