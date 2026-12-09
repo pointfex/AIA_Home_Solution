@@ -18,6 +18,7 @@ const routes = [
     .filter((p) => p.status === "published")
     .map((p) => `services/${p.slug}`),
   "careers/preview",
+  "our-works",
   "works",
   "cart",
   "request",
@@ -55,7 +56,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         ? requestCopy(lang).cart
         : path === "request"
           ? requestCopy(lang).consultation
-          : path === "careers/preview"
+          : path === "our-works"
+        ? "Our Works"
+        : path === "careers/preview"
             ? d.jobPreview
             : item
               ? item.name[lang]
@@ -84,6 +87,7 @@ async function ResolvedPage({ params }: Props) {
   if (!isLocale(lang)) notFound();
   if (!slug.length) return <HomeContent locale={lang} />;
   if (slug.length === 1 && slug[0] === "works") redirect(href(lang, "projects"));
+  if (slug.length === 1 && slug[0] === "career") redirect(href(lang, "careers"));
   const {products:productConcepts,services,portfolio,jobs}=await publishedSite();
   if (slug.length === 2 && slug[0] === "products" && productConcepts.some((p) => p.slug === slug[1] && p.status === "published")) {
     redirect(href(lang, "products") + "?product=" + encodeURIComponent(slug[1]));

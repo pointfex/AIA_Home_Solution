@@ -54,6 +54,9 @@ export type PortfolioProject = {
   name: Localized;
   category: Localized;
   location: Localized | null;
+  client?: Localized;
+  scope?: Localized[];
+  deliverables?: Localized[];
   cover: Media;
   gallery: Media[];
   description: Localized;

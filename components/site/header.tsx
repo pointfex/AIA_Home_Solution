@@ -14,7 +14,8 @@ import { ThemeToggle } from "./theme-toggle";
 type Destination = { label: string; href?: string };
 
 const works: Destination[] = [
-  { label: "Clients", href: "/en#storefront-partners-title" },
+  { label: "Overview", href: "/en/our-works" },
+  { label: "Clients", href: "/en/our-works#clients" },
   { label: "Projects", href: "/en/projects" },
 ];
 
