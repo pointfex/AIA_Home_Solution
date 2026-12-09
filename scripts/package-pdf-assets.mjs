@@ -31,19 +31,28 @@ assert(cssFiles.length > 0, `No generated CSS files found under ${staticDir}`);
 const assets = new Set(cssFiles);
 const fontFacePattern =
   /@font-face\s*\{[^}]*font-family:\s*['"]?(?:Geist|Hind Siliguri)['"]?[^}]*\}/g;
-const fontUrlPattern =
-  /url\(\s*['"]?(?:[^'")\s]*\/)?media\/([a-zA-Z0-9_.-]+\.woff2)(?:[?#][^'")\s]*)?['"]?\s*\)/;
+const fontUrlPattern = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^'")\s]+))\s*\)/g;
+const inlineFontPattern = /^data:(?:font\/woff2|application\/font-woff2)(?:;[^,]*)?;base64,/i;
 
 let fontFaces = 0;
 
 for (const file of cssFiles) {
   const css = readFileSync(file, 'utf8');
   for (const rule of css.match(fontFacePattern) || []) {
-    const match = rule.match(fontUrlPattern);
-    assert(match, 'PDF font URL format changed; update renderer and packaging together');
-    const font = path.join(staticDir, 'media', match[1]);
-    assert(existsSync(font), `PDF font file missing: ${font}`);
-    assets.add(font);
+    const fontUrls = [...rule.matchAll(fontUrlPattern)].map(
+      (match) => match[1] ?? match[2] ?? match[3],
+    );
+    const fontUrl = fontUrls.find(
+      (url) => inlineFontPattern.test(url) || /\.woff2(?:[?#]|$)/i.test(url),
+    );
+    assert(fontUrl, 'PDF font URL format changed; update renderer and packaging together');
+    if (!inlineFontPattern.test(fontUrl)) {
+      const fileName = path.basename(fontUrl.replace(/[?#].*$/, ''));
+      assert(/^[a-zA-Z0-9_.-]+\.woff2$/i.test(fileName), 'PDF font URL format changed');
+      const font = path.join(staticDir, 'media', fileName);
+      assert(existsSync(font), `PDF font file missing: ${font}`);
+      assets.add(font);
+    }
     fontFaces++;
   }
 }
