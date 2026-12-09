@@ -28,6 +28,11 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — WhatsApp/Email buttons redesigned (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: The stacked solid green/black bars were heavy. Now one compact row: WhatsApp (filled green, official logo glyph) and Email (outlined, fills on hover), 44px tall. `Icon` `whatsapp` is now the recognisable filled logo everywhere it is used.
+- **Changes**: `app/design-tokens.css`, `components/ui/icon.tsx`. Seen in browser on `/en/products` (light, desktop); dark theme, Bengali and mobile not yet viewed.
+
 ### 2026-12-09 — Add-to-cart confirmation popup (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Replaced the inline "Added to your consultation cart / View cart →" text under the buttons with a global popup card (top-right; bottom sheet on mobile): product thumbnail, name and quantity, green check badge, **View cart** and **Continue browsing** buttons, close button, Escape to dismiss, and a countdown bar that pauses on hover/focus and dismisses at the end. It appears after the fly-to-cart orb lands; reduced-motion shows it immediately without animation. Bengali copy included.
