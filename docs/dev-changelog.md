@@ -28,6 +28,11 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Local dev fix: Prisma debian engine; card link spacing (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Local DB-backed pages failed because the generated Prisma client only had the `rhel-openssl-3.0.x` engine while the preview runtime needs `debian-openssl-3.0.x`. Fixed locally with `PRISMA_CLI_BINARY_TARGETS=rhel-openssl-3.0.x,debian-openssl-3.0.x pnpm exec prisma generate` (no schema change). Note: plain `pnpm build`/`prisma generate` regenerates the native engine only; re-run with that variable for this preview. Also spaced "Manufacturer reference" from "Quick View" on product cards.
+- **Verified**: `/en/products` Add to Cart animation + WhatsApp/Email buttons and `/en/cart` (no price) in the browser; `pnpm build` passes.
+
 ### 2026-12-09 — Hide prices throughout the customer quotation flow (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: The quotation cart (`/en/cart`) no longer renders `publicPrice` even when the admin public-price toggle is on; every line shows "Pricing provided via official quotation". `/en/request` already had no price rendering. Catalog cards and Quick View still follow the admin toggle.

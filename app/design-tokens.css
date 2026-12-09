@@ -524,3 +524,4 @@ html[data-theme="dark"] .product-consultation-email .consult-icon { background: 
   .cart-sparks { display: none; }
   .product-card:hover, .product-consultation:hover { transform: none !important; }
 }
+.card-copy .manufacturer-source { margin-inline-end: 14px; }
