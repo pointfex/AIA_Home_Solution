@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 const env = {
   ...process.env,
-  DATABASE_URL: "postgresql://review:review@127.0.0.1:1/review",
-  DIRECT_URL: "postgresql://review:review@127.0.0.1:1/review",
+  DATABASE_URL: "postgresql://review@127.0.0.1:1/review",
+  DIRECT_URL: "postgresql://review@127.0.0.1:1/review",
 };
 function prisma(args) {
   const result = spawnSync(

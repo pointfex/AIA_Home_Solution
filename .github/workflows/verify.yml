@@ -9,8 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      DATABASE_URL: postgresql://unused:unused@127.0.0.1:9/not_used
-      DIRECT_URL: postgresql://unused:unused@127.0.0.1:9/not_used
+      DATABASE_URL: postgresql://unused@127.0.0.1:9/not_used
+      DIRECT_URL: postgresql://unused@127.0.0.1:9/not_used
       AIA_BUSINESS_ENABLED: 'false'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:

@@ -26,6 +26,8 @@ dist/
 .turbo/
 test-results/
 playwright-report/
+/.tmp/
+/tmp/
 
 # misc
 .DS_Store

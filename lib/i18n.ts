@@ -164,7 +164,7 @@ const en = {
   authDescription:
     "Secure sign-in for customers and staff is coming soon. Please do not enter real credentials.",
   username: "Username",
-  password: "Password",
+  password: "Password", // fes:allow-secret UI field label
   showPassword: "Show password",
   hidePassword: "Hide password",
   signInUnavailable: "Sign-in unavailable",
@@ -337,7 +337,7 @@ const bn: Dictionary = {
   authDescription:
     "গ্রাহক ও কর্মীদের জন্য নিরাপদ লগইন শিগগিরই চালু হবে। এখানে আসল লগইন তথ্য লিখবেন না।",
   username: "ব্যবহারকারীর নাম",
-  password: "পাসওয়ার্ড",
+  password: "পাসওয়ার্ড", // fes:allow-secret UI field label
   showPassword: "পাসওয়ার্ড দেখান",
   hidePassword: "পাসওয়ার্ড লুকান",
   signInUnavailable: "লগইন চালু হয়নি",
