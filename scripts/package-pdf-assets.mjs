@@ -1,27 +1,67 @@
 // Generated font assets may not exist when Next evaluates tracing include globs.
 // Complete both PDF function traces after the build, before Vercel packages them.
-import {readFileSync,readdirSync,writeFileSync,existsSync} from 'node:fs';
-import path from 'node:path';
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
-const root=process.cwd(),chunks=path.join(root,'.next/static/chunks');
-const cssFiles=readdirSync(chunks).filter(name=>name.endsWith('.css')).map(name=>path.join(chunks,name));
-const assets=new Set(cssFiles);
-let fontFaces=0;
-for(const file of cssFiles){
- const css=readFileSync(file,'utf8');
- for(const rule of css.match(/@font-face\{font-family:(?:Geist|Hind Siliguri);[^}]*\}/g)||[]){
-  const match=rule.match(/url\(\.\.\/media\/([a-zA-Z0-9_.-]+\.woff2)\)/);
-  assert(match,'PDF font URL format changed; update renderer and packaging together');
-  const font=path.join(root,'.next/static/media',match[1]);
-  assert(existsSync(font),'PDF font file missing');assets.add(font);fontFaces++;
- }
+function findCssFiles(dir) {
+  if (!existsSync(dir)) {
+    return [];
+  }
+
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...findCssFiles(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      results.push(fullPath);
+    }
+  }
+  return results;
 }
-assert(fontFaces>0,'English/Bengali PDF fonts missing from generated CSS');
-for(const route of ['archive/[resource]/[version]','workflows/[...path]']){
- const traceFile=path.join(root,'.next/server/app/api/admin',route,'route.js.nft.json');
- const trace=JSON.parse(readFileSync(traceFile,'utf8'));
- trace.files=[...new Set([...trace.files,...[...assets].map(file=>path.relative(path.dirname(traceFile),file).replaceAll('\\','/'))])];
- writeFileSync(traceFile,JSON.stringify(trace));
+
+const root = process.cwd();
+const staticDir = path.join(root, '.next/static');
+assert(existsSync(staticDir), `Missing Next.js static output directory: ${staticDir}`);
+
+const cssFiles = findCssFiles(staticDir);
+assert(cssFiles.length > 0, `No generated CSS files found under ${staticDir}`);
+
+const assets = new Set(cssFiles);
+const fontFacePattern =
+  /@font-face\s*\{[^}]*font-family:\s*['"]?(?:Geist|Hind Siliguri)['"]?[^}]*\}/g;
+const fontUrlPattern =
+  /url\(\s*['"]?(?:(?:\.\.\/)+|\/_next\/static\/)?media\/([a-zA-Z0-9_.-]+\.woff2)['"]?\s*\)/;
+
+let fontFaces = 0;
+
+for (const file of cssFiles) {
+  const css = readFileSync(file, 'utf8');
+  for (const rule of css.match(fontFacePattern) || []) {
+    const match = rule.match(fontUrlPattern);
+    assert(match, 'PDF font URL format changed; update renderer and packaging together');
+    const font = path.join(staticDir, 'media', match[1]);
+    assert(existsSync(font), `PDF font file missing: ${font}`);
+    assets.add(font);
+    fontFaces++;
+  }
 }
-console.log(`PDF packaging verified: ${fontFaces} font faces, ${assets.size} assets in both function traces.`);
+
+assert(fontFaces > 0, 'English/Bengali PDF fonts missing from generated CSS');
+
+for (const route of ['archive/[resource]/[version]', 'workflows/[...path]']) {
+  const traceFile = path.join(root, '.next/server/app/api/admin', route, 'route.js.nft.json');
+  assert(existsSync(traceFile), `Missing route trace file: ${traceFile}`);
+  const trace = JSON.parse(readFileSync(traceFile, 'utf8'));
+  const traceDir = path.dirname(traceFile);
+  const tracedAssets = [...assets].map((file) =>
+    path.relative(traceDir, file).replaceAll('\\', '/'),
+  );
+  trace.files = [...new Set([...(trace.files ?? []), ...tracedAssets])];
+  writeFileSync(traceFile, JSON.stringify(trace));
+}
+
+console.log(
+  `PDF packaging verified: ${fontFaces} font faces, ${assets.size} assets in both function traces.`,
+);
