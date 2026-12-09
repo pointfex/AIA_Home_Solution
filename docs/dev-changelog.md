@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Admin-controlled quotation presentation (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Closed the hard-coded gaps in the quotation PDF. Administration → Document defaults now also holds: company website, default "Prepared by" desk, quotation tag (default "Official Estimate") and the note under the totals. Issued quotations previously omitted "Prepared by" because no issuer was passed; it now falls back to the admin default.
+- **Changes**: `lib/server/document-settings.ts` (new optional fields with defaults; stored inside the existing `quotationTerms` JSON, **no schema migration**), `lib/server/commercial.ts` (copies them into the immutable company snapshot), `lib/business/company-settings.ts` (optional `quote` on `CompanySnapshot`; older snapshots still render), `lib/business/documents.ts`, `components/admin/live-document-settings.tsx`, test in `scripts/phase-a.test.mjs`.
+- **Verified**: tsc, eslint, 56 tests, `pnpm build`. Admin screen itself not clicked through (needs login + MFA step-up). Settings apply to newly issued quotations only; already-issued ones keep their snapshot.
+
 ### 2026-12-09 — Quotation PDF fits one A4 page (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Exported the quotation through Playwright Chromium with the app's print settings (A4, backgrounds, print media) and compared to Specification v2 page 6. Layout matched; Terms and footer spilled to a second page, so spacing in the quotation-scoped styles was tightened (row/header padding, logo height, section gaps). A 4-line quotation with two terms columns now fits one page.

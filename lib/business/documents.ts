@@ -142,7 +142,7 @@ function frame(
   const logo = /^\/branding\/[a-z0-9.-]+\.(webp|png)$/.test(company.logo)
     ? company.logo
     : "";
-  const website = quote && company.email.includes("@") ? `www.${company.email.split("@")[1]}` : "";
+  const website = quote ? company.quote?.website?.trim() || (company.email.includes("@") ? `www.${company.email.split("@")[1]}` : "") : "";
   const contact = [company.phone, company.email, website].filter(Boolean).map(e).join(quote ? " &nbsp;•&nbsp; " : " · ");
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote ? `<div class="topbar"><span></span><span></span></div>${logo ? `<img class="watermark" src="${logo}" alt="">` : ""}` : ""}<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
 }
@@ -193,10 +193,10 @@ function termsBlock(draft: QuotationDraft, locale: "en" | "bn") {
     .map(([k, v]) => `<section><h2>${k}</h2>${list(v)}</section>`)
     .join("")}</div>`;
 }
-function summaryBlock(draft: QuotationDraft, locale: "en" | "bn") {
+function summaryBlock(draft: QuotationDraft, locale: "en" | "bn", company: CompanySnapshot) {
   const bn = locale === "bn",
     words = bn ? "" : amountInWords(calculateQuote(draft).total);
-  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${bn ? "এটি একটি বাণিজ্যিক কোটেশন। অর্ডার নিশ্চিত হলে সেলস মেমোর মাধ্যমে চূড়ান্ত ইনভয়েস ও পেমেন্ট রসিদ ইস্যু করা হয়।" : "Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation."}</p></div>${totalsBlock(draft, locale)}</section>`;
+  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.[locale]?.trim() || "")||(bn ? "এটি একটি বাণিজ্যিক কোটেশন। অর্ডার নিশ্চিত হলে সেলস মেমোর মাধ্যমে চূড়ান্ত ইনভয়েস ও পেমেন্ট রসিদ ইস্যু করা হয়।" : "Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation.")}</p></div>${totalsBlock(draft, locale)}</section>`;
 }
 export function renderQuotation(
   draft: QuotationDraft,
@@ -209,7 +209,7 @@ export function renderQuotation(
   if (draft.date && draft.validUntil && draft.validUntil < draft.date)
     throw new Error("Validity cannot end before the document date.");
   const bn = locale === "bn",
-    marker = badge(presentation).replace(">ISSUED<", ">OFFICIAL ESTIMATE<");
+    marker = badge(presentation).replace(">ISSUED<", `>${e((company.quote?.badge?.[locale] || company.quote?.badge?.en || "OFFICIAL ESTIMATE").toUpperCase())}<`);
   const pairs: [string, string][] = [
     [
       bn ? "কোটেশন নং" : "Quotation no.",
@@ -222,10 +222,10 @@ export function renderQuotation(
       bn ? "মেয়াদ" : "Valid until",
       dateText(draft.validUntil, locale),
     ]);
-  if (presentation.mode !== "draft" && presentation.issuer)
-    pairs.push([bn ? "প্রস্তুতকারক" : "Prepared by", presentation.issuer]);
+  const preparedBy = presentation.mode !== "draft" ? (presentation.issuer || company.quote?.preparedBy || "") : "";
+  if (preparedBy) pairs.push([bn ? "প্রস্তুতকারক" : "Prepared by", preparedBy]);
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${bn ? "ব্যবসায়িক প্রস্তাব" : "Commercial proposal"}</p><h1>${bn ? "কোটেশন" : "Quotation"}</h1></div>${marker}</div>${clientBlock(draft, locale, pairs)}${itemTable(draft.items, locale)}${summaryBlock(draft, locale)}${termsBlock(draft, locale)}`,
+    `<div class="title-row"><div><p class="eyebrow">${bn ? "ব্যবসায়িক প্রস্তাব" : "Commercial proposal"}</p><h1>${bn ? "কোটেশন" : "Quotation"}</h1></div>${marker}</div>${clientBlock(draft, locale, pairs)}${itemTable(draft.items, locale)}${summaryBlock(draft, locale, company)}${termsBlock(draft, locale)}`,
     company,
     locale,
     fontCss,

@@ -91,3 +91,13 @@ test('quotation renders the approved reference layout and amount in words', asyn
   assert.equal(amountInWords('12.50'), 'BDT Twelve and Fifty Paisa Only.');
   assert.equal(amountInWords('-1'), '');
 });
+
+test('admin quotation settings override website, tag, note and prepared-by, with safe defaults', async () => {
+  const { renderQuotation, emptyQuotation } = await import('../lib/business/documents.ts');
+  const base = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '' };
+  const issued = { mode: 'issued', number: 'QUO-2026-000001' };
+  const def = renderQuotation(emptyQuotation(), base, 'en', '', issued);
+  assert.ok(def.includes('www.example.com') && def.includes('OFFICIAL ESTIMATE') && def.includes('Sales Memo') && !def.includes('Prepared by'));
+  const custom = renderQuotation(emptyQuotation(), { ...base, quote: { website: 'aia.test', preparedBy: 'Sales <Desk>', note: { en: 'Custom note', bn: '' }, badge: { en: 'Formal offer', bn: '' } } }, 'en', '', issued);
+  assert.ok(custom.includes('aia.test') && custom.includes('FORMAL OFFER') && custom.includes('Custom note') && custom.includes('Sales &lt;Desk&gt;') && !custom.includes('Sales Memo'));
+});
