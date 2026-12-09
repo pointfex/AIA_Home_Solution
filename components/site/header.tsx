@@ -320,14 +320,14 @@ export function Header() {
         <Brand locale="en" appearance="theme" />
         <nav className="storefront-desktop-nav" aria-label="Primary navigation" key={path}><Navigation path={path} /></nav>
         <div className="storefront-nav-actions">
-          <Disclosure key={path} className="storefront-search-menu" name="Search products" iconOnly label={<Icon name="search" />}>
+          <Disclosure key={`search:${path}`} className="storefront-search-menu" name="Search products" iconOnly label={<Icon name="search" />}>
             {(dismiss, searchOpen) => searchOpen && (
               <Suspense fallback={null}><ProductSearch close={dismiss} /></Suspense>
             )}
           </Disclosure>
           <ThemeToggle />
           <QuoteCart active={path === "/en/cart"} />
-          {connected ? <ConnectedAccount key={path} /> : <LoginLink />}
+          {connected ? <ConnectedAccount key={`account:${path}`} /> : <LoginLink />}
           <button className="storefront-menu-trigger" type="button" ref={trigger}
             aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open}
             aria-controls={drawerId} onClick={() => {

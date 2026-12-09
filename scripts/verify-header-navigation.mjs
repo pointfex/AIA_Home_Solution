@@ -10,6 +10,11 @@ async function check(width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (/Encountered two children with the same key|parent element with invalid "position"/.test(message.text())) {
+      pageErrors.push(message.text());
+    }
+  });
   await page.route("**/*", (route) => route.request().url().startsWith(base) ? route.continue() : route.abort());
   const header = page.locator(".storefront-header");
   const footer = page.locator(".storefront-footer");
@@ -26,6 +31,10 @@ async function check(width) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   }
 
+  if (process.env.AIA_TEST_REQUIRE_CONNECTED === "true") {
+    const session = await page.request.get(base + "/api/auth/get-session");
+    assert.equal(session.status(), 200, "Use a business-enabled storefront to exercise the connected header.");
+  }
   await page.goto(base + "/en/login");
   assert.equal(await header.count(), 0);
   await page.locator(".auth-top a").click();
@@ -41,6 +50,8 @@ async function check(width) {
   await field.press("Enter");
   await page.waitForURL((url) => url.pathname === "/en/products" && url.searchParams.get("q") === "sensor & light");
   await field.waitFor({ state: "hidden" });
+  await header.getByRole("link", { name: /quotation cart/i }).click();
+  await storefront("/en/cart");
   await footer.getByRole("link", { name: "Terms & Conditions" }).click();
   await storefront("/en/terms");
   await footer.getByRole("link", { name: "Return Policy" }).click();
