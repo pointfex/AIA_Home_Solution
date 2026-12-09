@@ -37,6 +37,13 @@ export type CompanySnapshot = {
   email: string;
   logo: string;
   documentFooter: string;
+  /** Admin-controlled quotation presentation; every field optional so older snapshots still render. */
+  quote?: {
+    website?: string;
+    preparedBy?: string;
+    note?: { en: string; bn: string };
+    badge?: { en: string; bn: string };
+  };
 };
 
 export function currentCompanySnapshot(

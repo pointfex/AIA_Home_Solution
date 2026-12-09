@@ -12,7 +12,9 @@ import {
   validateOptionalEmail,
   validateStrongPassword,
 } from '../lib/business/auth-identity.mjs';
-import {productPublicSchema,inquiryInput,imagePath,contentInput,companyInput} from '../lib/business/validation.ts';
+import {productPublicSchema,priceVisibilitySettingsInput,inquiryInput,imagePath,contentInput,companyInput} from '../lib/business/validation.ts';
+import {categoryHierarchyError,formatPublicPrice,readShowPublicPrice,resolvePublicPriceVisibility} from '../lib/business/policy.ts';
+import {publishedCatalogDomains} from '../lib/catalog-taxonomy.ts';
 import {validateCart} from '../lib/cart.ts';
 import {redactIdentities} from '../lib/business/identity-redaction.ts';
 import {canOpenModule,canonicalModule} from '../lib/business/workspace-access.ts';
@@ -189,4 +191,80 @@ test('native and portable Argon2id verify the same stored credentials', () => {
   assert.match(nativeHash, /^argon2id:v1:[a-f0-9]{32}:[a-f0-9]{64}$/);
   const portableHash = run('portable', nativeHash);
   run('native', portableHash);
+});
+
+test('public price visibility resolves global switch and per-product overrides accurately', () => {
+  assert.equal(readShowPublicPrice(null), false);
+  assert.equal(readShowPublicPrice({}), false);
+  assert.equal(readShowPublicPrice({ showPublicPrice: 'true' }), false);
+  assert.equal(readShowPublicPrice({ showPublicPrice: true }), true);
+  assert.equal(resolvePublicPriceVisibility(false), false);
+  assert.equal(resolvePublicPriceVisibility(false, 'inherit'), false);
+  assert.equal(resolvePublicPriceVisibility(false, 'show'), true);
+  assert.equal(resolvePublicPriceVisibility(false, 'hide'), false);
+  assert.equal(resolvePublicPriceVisibility(true), true);
+  assert.equal(resolvePublicPriceVisibility(true, 'inherit'), true);
+  assert.equal(resolvePublicPriceVisibility(true, 'hide'), false);
+  assert.equal(formatPublicPrice('', 'BDT'), '');
+  assert.equal(formatPublicPrice('12500', 'BDT'), 'BDT 12,500');
+  assert.equal(formatPublicPrice('12500.5', 'BDT'), 'BDT 12,500.50');
+  assert.equal(priceVisibilitySettingsInput.safeParse({ showPublicPrice: true, expected: false }).success, true);
+  assert.equal(priceVisibilitySettingsInput.safeParse({ showPublicPrice: true }).success, false);
+  assert.equal(priceVisibilitySettingsInput.safeParse({ showPublicPrice: true, expected: false, extra: 1 }).success, false);
+});
+
+test('categoryHierarchyError enforces strict 2-layer parent/sub-category rules', () => {
+  assert.equal(categoryHierarchyError({ hasParentId: false, parentFound: false, parentHasParent: false, parentPublished: false, publishing: true, hasActiveChildren: false }), null);
+  assert.equal(categoryHierarchyError({ hasParentId: true, parentFound: false, parentHasParent: false, parentPublished: false, publishing: false, hasActiveChildren: false }), 'PARENT_NOT_FOUND');
+  assert.equal(categoryHierarchyError({ hasParentId: true, parentFound: true, parentHasParent: true, parentPublished: true, publishing: false, hasActiveChildren: false }), 'CATEGORY_MAX_TWO_LAYERS');
+  assert.equal(categoryHierarchyError({ hasParentId: true, parentFound: true, parentHasParent: false, parentPublished: true, publishing: false, hasActiveChildren: true }), 'CATEGORY_HAS_CHILDREN');
+  assert.equal(categoryHierarchyError({ hasParentId: true, parentFound: true, parentHasParent: false, parentPublished: false, publishing: true, hasActiveChildren: false }), 'PUBLISH_PARENT_CATEGORY_FIRST');
+  assert.equal(categoryHierarchyError({ hasParentId: true, parentFound: true, parentHasParent: false, parentPublished: true, publishing: true, hasActiveChildren: false }), null);
+});
+
+test('productPublicSchema defaults availabilityStatus and priceVisibility while rejecting private pricing', () => {
+  const base = {
+    slug: 'linear-pendant-1200',
+    category: 'architectural-recessed',
+    name: { en: 'Linear Pendant 1200', bn: '' },
+    description: { en: 'Architectural LED luminaire', bn: '' },
+    illustration: 'linear',
+    images: [],
+    specifications: [{ label: { en: 'Wattage', bn: '' }, value: { en: '36W', bn: '' } }],
+    status: 'published',
+    contentKind: 'verified-product',
+  };
+  const parsed = productPublicSchema.parse(base);
+  assert.equal(parsed.availabilityStatus, 'in-stock');
+  assert.equal(parsed.priceVisibility, 'inherit');
+  assert.equal(productPublicSchema.safeParse({ ...base, availabilityStatus: 'pre-order', priceVisibility: 'show' }).success, true);
+  assert.equal(productPublicSchema.safeParse({ ...base, availabilityStatus: 'backorder' }).success, false);
+  assert.equal(productPublicSchema.safeParse({ ...base, unitPrice: '6500' }).success, false);
+});
+
+test('publishedCatalogDomains renders canonical and admin-created 2-layer categories dynamically', () => {
+  const domains = publishedCatalogDomains([
+    {
+      id: 'lighting',
+      name: { en: 'Lighting', bn: '' },
+      description: { en: '', bn: '' },
+      children: [{ id: 'architectural-recessed', name: { en: 'Architectural & Recessed', bn: '' }, description: { en: '', bn: '' } }],
+    },
+    {
+      id: 'spaces',
+      name: { en: 'Spaces', bn: '' },
+      description: { en: '', bn: '' },
+      children: [],
+    },
+    {
+      id: 'custom-solar',
+      name: { en: 'Solar Systems', bn: '' },
+      description: { en: '', bn: '' },
+      children: [{ id: 'solar-inverters', name: { en: 'Hybrid Inverters', bn: '' }, description: { en: '', bn: '' } }],
+    },
+  ]);
+  assert.deepEqual(domains.map((d) => d.id), ['lighting', 'custom-solar']);
+  assert.equal(domains[0].children[0].href, '/en/products?category=architectural-recessed');
+  assert.equal(domains[1].children[0].name, 'Hybrid Inverters');
+  assert.equal(domains[1].children[0].href, '/en/products?category=solar-inverters');
 });

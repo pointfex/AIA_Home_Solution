@@ -4,13 +4,15 @@ import {assertPublicIdentitySafe} from "./identity-privacy";
 import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
 import {hasAccess,type AccessProfile} from "@/lib/business/access";
-import {productInput,categoryInput,productPublicSchema} from "@/lib/business/validation";
+import {companySettings} from "@/lib/business/company-settings";
+import {categoryHierarchyError,readShowPublicPrice} from "@/lib/business/policy";
+import {productInput,categoryInput,productPublicSchema,priceVisibilitySettingsInput} from "@/lib/business/validation";
 import {HttpError,serializable,audit} from "./security";
 export async function listProducts(user:AccessProfile,page:number,query:string,filters:{status?:string;categoryId?:string}={}) {
   const where:Prisma.ProductWhereInput={...(filters.status==='ARCHIVED'?{status:'ARCHIVED'}:{archivedAt:null,...(['DRAFT','PUBLISHED'].includes(filters.status||'')?{status:filters.status as 'DRAFT'|'PUBLISHED'}:{})}),...(filters.categoryId?{categoryId:filters.categoryId}:{}),...(query?{OR:[{sku:{contains:query,mode:"insensitive"}},{translations:{some:{name:{contains:query,mode:"insensitive"}}}}]}:{})};
   const canPrice=hasAccess(user,"pricing.view");
-  const [rows,total]=await Promise.all([prisma.product.findMany({where,take:20,skip:(page-1)*20,orderBy:[{sortOrder:"asc"},{id:"asc"}],include:{translations:true,category:{include:{translations:true}},...(hasAccess(user,'inventory.view')?{inventory:true}:{}),...(canPrice?{privatePrice:true}:{})}}),prisma.product.count({where})]);
-  return {rows,total,page,pageSize:20};
+  const [rows,total,settings]=await Promise.all([prisma.product.findMany({where,take:20,skip:(page-1)*20,orderBy:[{sortOrder:"asc"},{id:"asc"}],include:{translations:true,category:{include:{translations:true}},...(hasAccess(user,'inventory.view')?{inventory:true}:{}),...(canPrice?{privatePrice:true}:{})}}),prisma.product.count({where}),prisma.companySettings.findUnique({where:{id:"company"},select:{numberingPreferences:true}})]);
+  return {rows,total,page,pageSize:20,showPublicPrice:readShowPublicPrice(settings?.numberingPreferences)};
 }
 export async function saveProduct(user:AccessProfile,raw:unknown) {
   const input=productInput.parse(raw);
@@ -48,6 +50,7 @@ export async function saveCategory(user:AccessProfile,raw:unknown) {
     if(old?.status==="PUBLISHED"&&!hasAccess(user,"categories.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");
     await assertPublicIdentitySafe(tx,input);
     let ancestor=input.parentId;const visited=new Set([input.id]);
+    if(input.parentId){const parent=await tx.category.findUnique({where:{id:input.parentId},select:{parentId:true,status:true}});const activeChildren=old?await tx.category.count({where:{parentId:old.id,status:{not:"ARCHIVED"}}}):0;const hierarchyErr=categoryHierarchyError({hasParentId:true,parentFound:Boolean(parent&&parent.status!=="ARCHIVED"),parentHasParent:Boolean(parent?.parentId),parentPublished:parent?.status==="PUBLISHED",publishing:input.publish,hasActiveChildren:activeChildren>0});if(hierarchyErr)throw new HttpError(422,hierarchyErr);}
     while(ancestor){if(visited.has(ancestor))throw new HttpError(422,"CATEGORY_CYCLE");visited.add(ancestor);const p=await tx.category.findUnique({where:{id:ancestor},select:{parentId:true}});if(!p)throw new HttpError(422,"PARENT_NOT_FOUND");ancestor=p.parentId;}
     const data={slug:input.slug,parentId:input.parentId,status:input.publish?"PUBLISHED" as const:"DRAFT" as const,sortOrder:input.sortOrder,revision:(old?.revision||0)+1};
     const row=old?await tx.category.update({where:{id:old.id},data}):await tx.category.create({data});
@@ -71,5 +74,20 @@ export async function adjustStock(user:AccessProfile,raw:unknown) {
     const movement=await tx.stockMovement.create({data:{productId:input.productId,quantityDelta:input.delta,reason:input.reason,idempotencyKey:input.idempotencyKey}});
     await tx.inventory.update({where:{productId:input.productId},data:{quantity:{increment:input.delta}}});
     await audit(tx,user.id,"stock.adjust","StockMovement",movement.id,{productId:input.productId,delta:input.delta,reason:input.reason});return movement;
+  });
+}
+export async function savePublicPriceVisibility(user:AccessProfile,raw:unknown) {
+  if(!hasAccess(user,"products.publish")||!hasAccess(user,"pricing.update"))throw new HttpError(403,"PERMISSION_DENIED");
+  const input=priceVisibilitySettingsInput.parse(raw);
+  return serializable(async tx=>{
+    const old=await tx.companySettings.findUnique({where:{id:"company"},select:{id:true,numberingPreferences:true}});
+    const prevPrefs=(old?.numberingPreferences&&typeof old.numberingPreferences==="object"?old.numberingPreferences:{}) as Record<string,unknown>;
+    const current=readShowPublicPrice(old?.numberingPreferences);
+    if(input.expected!==current)throw new HttpError(409,"STALE_REVISION");
+    const nextPrefs={...prevPrefs,showPublicPrice:input.showPublicPrice} as Prisma.InputJsonValue;
+    if(old){await tx.companySettings.update({where:{id:"company"},data:{numberingPreferences:nextPrefs}});}
+    else{await tx.companySettings.create({data:{id:"company",name:companySettings.name,contact:companySettings.contact,branches:[],logoVariants:{document:companySettings.logos.header.light.src},socialLinks:companySettings.socialLinks,businessHours:{},quotationTerms:{},documentFooter:{},emailFooter:{},numberingPreferences:nextPrefs}});}
+    await audit(tx,user.id,"product.price_visibility.update","CompanySettings","company",{previous:current,showPublicPrice:input.showPublicPrice});
+    return {showPublicPrice:input.showPublicPrice};
   });
 }

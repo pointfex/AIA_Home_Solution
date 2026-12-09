@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { whatsappUrl } from "@/lib/whatsapp";
 import { usePublished } from "./published-provider";
 import { ThemeToggle } from "./theme-toggle";
+import { CartToast } from "./cart-toast";
 
 const protectedControls =
   'footer a, button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
@@ -127,5 +128,5 @@ function ContactDock() {
 }
 
 export function FloatingTools() {
-  return <ContactDock key={usePathname()} />;
+  return <><ContactDock key={usePathname()} /><CartToast /></>;
 }

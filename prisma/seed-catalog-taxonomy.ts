@@ -45,7 +45,7 @@ export async function seedCatalogTaxonomy(tx: Prisma.TransactionClient) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const prisma = new PrismaClient();
   try {
-    await prisma.$transaction(seedCatalogTaxonomy);
+    await prisma.$transaction(seedCatalogTaxonomy, { maxWait: 10000, timeout: 30000 });
     console.log("Catalog taxonomy is seeded.");
   } finally {
     await prisma.$disconnect();
