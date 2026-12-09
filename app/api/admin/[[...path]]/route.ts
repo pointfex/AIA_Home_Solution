@@ -2,11 +2,15 @@ import {revalidateTag} from "next/cache";
 import {ZodError,z} from "zod";
 import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
-import {hasAccess} from "@/lib/business/access";
+import {hasAccess,primaryRole} from "@/lib/business/access";
 import {authorize,principal,HttpError,requireOrigin,jsonBody} from "@/lib/server/security";
 import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory} from "@/lib/server/catalog";
 import {saveContent,publishContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
-import {saveRole,updateAccess} from "@/lib/server/access-management";
+import {administrationMutation,MFA_SETUP_PATH} from "@/lib/server/administration-step-up";
+import {accountStatus} from "@/lib/business/administration";
+import {googleAvatarUrl} from "@/lib/business/administration-avatar";
+import {activityHistory,listDirectory} from "@/lib/server/administration";
+import {updateAccess} from "@/lib/server/access-management";
 import {saveQuotation,quoteAction,saveCommercialDraft,documentAction,commitSale,recordPayment,receiptDraft,documentContext,issuedPreview,documentFromSale,recordDelivery,recordQuotationDispatch} from "@/lib/server/commercial";
 import {inviteStaff} from "@/lib/server/onboarding";
 import {sensitiveSession} from "@/lib/server/sensitive-session";
@@ -19,7 +23,7 @@ import {documentSettings,saveDocumentSettings} from '@/lib/server/document-setti
 import {businessReport} from '@/lib/server/reports';
 import {isReportKind,reportCsv,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
-const operationalUsers={NOT:{displayName:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}};
+import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
 const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
 const operationalCategory={NOT:{slug:{startsWith:'local-qa-'}}};
 type Context={params:Promise<{path?:string[]}>};
@@ -27,16 +31,20 @@ const privateHeaders={"Cache-Control":"private, no-store","X-Robots-Tag":"noinde
 async function handle(request:Request,{params}:Context) {
   try {
     const [resource="me",id,action]=(await params).path||[],url=new URL(request.url);
-    if(resource==="me"&&request.method==="GET"){const user=await principal(request.headers);if(!user)throw new HttpError(401,"AUTHENTICATION_REQUIRED");return Response.json(user,{headers:privateHeaders});}
+    const identity=await principal(request.headers);
+    if(!identity)throw new HttpError(401,"AUTHENTICATION_REQUIRED");
+    if(identity.customerOnly)throw new HttpError(403,"PERMISSION_DENIED");
+    if(identity.kind==="STAFF"&&(request.method!=="GET"||!["me","requests","sales"].includes(resource)))throw new HttpError(403,"PERMISSION_DENIED");
+    if(resource==="me"&&request.method==="GET")return Response.json(identity,{headers:privateHeaders});
     if(resource==='dashboard'){
       if(request.method!=='GET'||id)throw new HttpError(405,'READ_ONLY_DASHBOARD');
-      const actor=await principal(request.headers);if(!actor)throw new HttpError(401,'AUTHENTICATION_REQUIRED');if(actor.customerOnly)throw new HttpError(403,'PERMISSION_DENIED');
+      const actor=identity;
       const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
       return Response.json(await dashboardData(actor,days),{headers:privateHeaders});
     }
     if(resource==='notifications'){
       if(action||!['GET','PATCH'].includes(request.method))throw new HttpError(405,'METHOD_REJECTED');
-      const actor=await principal(request.headers);if(!actor)throw new HttpError(401,'AUTHENTICATION_REQUIRED');const notificationKinds=[...(hasAccess(actor,'tasks.view')?[{kind:{startsWith:'Task assigned or updated:'}}]:[]),...(hasAccess(actor,'requests.view')?[{NOT:{kind:{startsWith:'Task assigned or updated:'}}}]:[])];if(!notificationKinds.length)throw new HttpError(403,'PERMISSION_DENIED');
+      const actor=identity;const notificationKinds=[...(hasAccess(actor,'tasks.view')?[{kind:{startsWith:'Task assigned or updated:'}}]:[]),...(hasAccess(actor,'requests.view')?[{NOT:{kind:{startsWith:'Task assigned or updated:'}}}]:[])];if(!notificationKinds.length)throw new HttpError(403,'PERMISSION_DENIED');
       if(request.method==='GET'){if(id)throw new HttpError(404,'UNKNOWN_NOTIFICATION_ROUTE');const notifications=await prisma.notification.findMany({where:{userId:actor.id,OR:notificationKinds},select:{id:true,kind:true,readAt:true,createdAt:true},orderBy:{createdAt:'desc'},take:100});return Response.json(actor.root?notifications:redactIdentities(notifications,await privateIdentityEmails(prisma)),{headers:privateHeaders});}
       requireOrigin(request);z.object({read:z.literal(true)}).strict().parse(await jsonBody(request));if(!id)throw new HttpError(422,'NOTIFICATION_ID_REQUIRED');const changed=await prisma.notification.updateMany({where:{id,userId:actor.id,OR:notificationKinds},data:{readAt:new Date()}});if(!changed.count)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');return Response.json({saved:true},{headers:privateHeaders});
     }
@@ -49,7 +57,7 @@ async function handle(request:Request,{params}:Context) {
     if(resource==="requests"&&request.method!=="GET")permission="update";
     if(resource==="payments"&&request.method!=="GET"&&!action)permission="create";
     if(resource==="inventory"&&request.method!=="GET")permission="update";
-    const actor=await authorize(`${resourceScope}.${permission}`,request.headers);
+    const actor=identity;if(!hasAccess(actor,`${resourceScope}.${permission}`))throw new HttpError(403,"PERMISSION_DENIED");
     // Prepared modules outside the verified release MVP stay closed server-side.
     if(resource==='media'&&request.method!=='GET')throw new HttpError(501,'MODULE_NOT_ENABLED_FOR_RELEASE');
     if(request.method==='GET'&&resource==='customers'&&id){let result:unknown=await customerProfile(actor,id);if(!actor.root)result=redactIdentities(result,await privateIdentityEmails(prisma));return Response.json(result,{headers:privateHeaders});}
@@ -75,7 +83,20 @@ async function handle(request:Request,{params}:Context) {
         case "projects":case "content":result=id?await prisma.contentEntry.findUnique({where:{id},include:{translations:true,revisions:{orderBy:{revision:"desc"},take:10}}}):await prisma.contentEntry.findMany({where:{...(resource==="projects"?{kind:"PROJECT" as const}:{kind:url.searchParams.get("kind")==="CAREER"?"CAREER" as const:"PAGE" as const}),...(url.searchParams.get("slug")?{slug:url.searchParams.get("slug")!}:{})},include:{translations:true},orderBy:{updatedAt:"desc"},skip,take:20});break;
         case "company":result=await prisma.companySettings.findUnique({where:{id:"company"}});break;
         case "roles":result=await prisma.role.findMany({where:{NOT:{OR:['local-qa-','browser-qa-','mfa-qa-'].map(prefix=>({name:{startsWith:prefix}}))}},include:{permissions:true},orderBy:{name:"asc"},take:100});break;
-        case "users":case "staff":result=await prisma.user.findMany({where:{AND:[operationalUsers,actor.root?{OR:[{id:actor.id},{roles:{none:{role:{kind:"SUPER_ADMIN"}}}}]}:{roles:{none:{role:{kind:"SUPER_ADMIN"}}}}]},select:{id:true,email:true,displayName:true,disabledAt:true,roles:{include:{role:true}},overrides:true},orderBy:{createdAt:"desc"},skip,take:20});break;
+        case "users":case "staff": {
+          if(id==="directory")return Response.json(await listDirectory(url.searchParams,resource==="staff"),{headers:privateHeaders});
+          const rows=await prisma.user.findMany({
+            select:{id:true,email:true,phone:true,displayName:true,image:true,disabledAt:true,suspendedAt:true,isProtectedRoot:true,twoFactorEnabled:true,
+              twoFactors:{where:{verified:true},select:{id:true},take:1},roles:{select:{role:{select:{kind:true}}}},
+            },
+            orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20,
+          });
+          return Response.json(rows.map(({roles,twoFactors,twoFactorEnabled,email,phone,image,...user})=>{
+            const role=primaryRole(roles.map(assignment=>assignment.role.kind));
+            return {...user,role,status:accountStatus(user),image:googleAvatarUrl(image),email:email.endsWith(internalEmailSuffix)?null:email,phone,
+              mfaEnabled:twoFactorEnabled&&twoFactors.length>0};
+          }),{headers:privateHeaders});
+        }
         case "requests":result=await prisma.customerRequest.findMany({where:{...operationalRequests,...(url.searchParams.get('kind')==='CONSULTATION'?{kind:'CONSULTATION' as const}:url.searchParams.get('kind')==='BOOKING'?{kind:{in:['SERVICE_BOOKING' as const,'INSTALLATION' as const]}}:url.searchParams.get('kind')==='VISIT'?{AND:[{OR:[{kind:{in:['SITE_VISIT' as const,'OFFICE_VISIT' as const]}},{visits:{some:{}}}]}]}:{}),...(q?{OR:[{reference:{contains:q,mode:'insensitive'}},{guest:{name:{contains:q,mode:'insensitive'}}}]}:{})},include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;
         case "customers":result=await prisma.customer.findMany({include:{organization:true},where:{archivedAt:null,...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{email:{contains:q,mode:"insensitive"}},{phone:{contains:q}}]}:{})},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "quotations":result=await prisma.quotation.findMany({where:{...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{} )},include:{versions:{orderBy:{revision:"desc"},take:1}},orderBy:{createdAt:"desc"},skip,take:20});break;
@@ -85,26 +106,26 @@ async function handle(request:Request,{params}:Context) {
         case "documents":result=await prisma.businessDocument.findMany({where:url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{},include:{versions:{orderBy:{revision:"desc"},take:1}},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "inventory":result=await prisma.inventory.findMany({where:q?{product:{OR:[{sku:{contains:q,mode:"insensitive"}},{slug:{contains:q,mode:"insensitive"}}]}}:{},include:{product:{select:{id:true,sku:true,slug:true,stockMovements:{where:{demoScope:null},orderBy:{recordedAt:'desc'},take:20}}}},orderBy:{productId:"asc"},skip,take:20});break;
         case "media":result=await prisma.mediaAsset.findMany({where:{resumes:{none:{}},creditNotes:{none:{}}},select:{id:true,status:true,visibility:true,mimeType:true,bytes:true,alt:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
-        case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
+        case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");if(id==="history")return Response.json(await activityHistory(url.searchParams),{headers:privateHeaders});result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
         default:throw new HttpError(404,"MODULE_NOT_CONNECTED");
       }
     } else {
-      requireOrigin(request);if(actor.root&&["users","roles","staff","invitations"].includes(resource)&&!await sensitiveSession(request.headers))throw new HttpError(403,"RECENT_PASSWORD_AND_MFA_REQUIRED");const body=await jsonBody(request);
+      requireOrigin(request);const body=await jsonBody(request);
       if(!action&&['products','categories','services','content','projects','quotations','documents','customers'].includes(resource)) {
         await authorize(`${resourceScope}.${body.id?'update':'create'}`,request.headers);
       }
       switch(resource) {
-        case 'document-settings':result=await saveDocumentSettings(actor.id,body);break;
+        case 'document-settings':result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveDocumentSettings(tx,actor.id,input));break;
         case "products":result=id&&action?await productState(actor,id,z.number().int().nonnegative().parse(body.revision),action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
         case "categories":result=id&&action?await archiveCategory(actor,id,z.number().int().nonnegative().parse(body.revision)):await saveCategory(actor,body);break;
         case "customers":result=await customerAction(actor,id,action,body);break;
         case "inventory":result=action==='threshold'?await saveReorderPoint(actor,id,body):await adjustStock(actor,body);break;
         case "projects":case "content":if(resource==="projects"&&!action&&body.kind!=="PROJECT")throw new HttpError(422,"PROJECT_REQUIRED");if(resource==="content"&&!action&&body.kind==="PROJECT")await authorize(`projects.${body.id?"update":"create"}`,request.headers);result=id&&action?await publishContent(actor.id,id,z.number().int().nonnegative().parse(body.revision),action==="publish"):await saveContent(actor.id,body);break;
         case "services":result=action==='archive'?await archiveService(actor.id,id,z.number().int().nonnegative().parse(body.revision)):id&&action?await publishService(actor.id,id,z.number().int().nonnegative().parse(body.revision),action==="publish"):await saveService(actor.id,body);break;
-        case "company":await authorize("company.update",request.headers);if(action==="publish"&&!hasAccess(actor,"company.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");result=await saveCompany(actor.id,body,action==="publish");break;
-        case "invitations":result=await inviteStaff(actor,body);break;
-        case "users":case "staff":result=await updateAccess(actor,body);break;
-        case "roles":result=await saveRole(actor,body);break;
+        case "company":await authorize("company.update",request.headers);if(action==="publish"&&!hasAccess(actor,"company.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveCompany(tx,actor.id,input,action==="publish"));break;
+        case "invitations":result=await administrationMutation(actor,request.headers,body,(tx,input)=>inviteStaff(tx,actor,input));break;
+        case "users":case "staff":result=await administrationMutation(actor,request.headers,body,(tx,input)=>updateAccess(tx,actor,input));break;
+        case "roles":throw new HttpError(405,"ROLE_TIERS_FIXED");
         case "quotations":if(action==='mark-sent'){await authorize('quotations.issue',request.headers);result=await recordQuotationDispatch(actor,id,body);break;}if(action?.startsWith('portal-')){if(actor.root&&!await sensitiveSession(request.headers))throw new HttpError(403,'RECENT_PASSWORD_AND_MFA_REQUIRED');z.object({confirm:z.literal(true)}).strict().parse(body);result=await grantQuotation(actor,id,action==='portal-revoke');break;}if(!action&&body.requestId)await authorize('requests.view',request.headers);if(!action&&body.customerId)await authorize('customers.view',request.headers);result=id&&action?await quoteAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveQuotation(actor,body);break;
         case "documents":if(!action&&body.sourceQuotationVersionId)await authorize('quotations.view',request.headers);result=id&&action?await documentAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveCommercialDraft(actor,body);break;
         case "sales":if(action==='deliver'){await authorize('sales.view',request.headers);await authorize('inventory.update',request.headers);await authorize('documents.create',request.headers);if(body.saleId!==id)throw new HttpError(422,'SALE_ID_MISMATCH');result=await recordDelivery(actor,body);break;}if(action==='document'){await authorize('documents.create',request.headers);await authorize('payments.view',request.headers);result=await documentFromSale(actor,body);break;}await authorize('documents.view',request.headers);if(action!=='commit')throw new HttpError(501,'SALE_ACTION_NOT_CONNECTED');result=await commitSale(actor,body);break;
@@ -133,7 +154,7 @@ async function handle(request:Request,{params}:Context) {
   } catch(error) {
     const isDuplicate=error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2002';
     const status=error instanceof HttpError?error.status:error instanceof ZodError?422:isDuplicate?409:503;
-    return Response.json({error:error instanceof HttpError?error.code:error instanceof ZodError?"INVALID_INPUT":isDuplicate?"DUPLICATE_RECORD":"BUSINESS_SERVICE_UNAVAILABLE",...(error instanceof ZodError?{issues:error.issues.map(i=>({path:i.path,message:i.message}))}:{})},{status,headers:privateHeaders});
+    return Response.json({error:error instanceof HttpError?error.code:error instanceof ZodError?"INVALID_INPUT":isDuplicate?"DUPLICATE_RECORD":"BUSINESS_SERVICE_UNAVAILABLE",...(error instanceof HttpError&&error.code==="ADMIN_MFA_SETUP_REQUIRED"?{redirectTo:MFA_SETUP_PATH}:{}),...(error instanceof ZodError?{issues:error.issues.map(i=>({path:i.path,message:i.message}))}:{})},{status,headers:privateHeaders});
   }
 }
 export const GET=handle;export const POST=handle;export const PUT=handle;export const PATCH=handle;

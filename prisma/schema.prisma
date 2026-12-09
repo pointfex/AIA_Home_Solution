@@ -130,6 +130,9 @@ model DatabaseHealthCheck {
 // Logical identity proposal. Reconcile provider-specific adapter fields before
 // migration. Never implement passwords, recovery, or cookies in domain code.
 model User {
+  // Existing users and new OAuth identities must bind a phone before account access.
+  phone          String?            @unique
+  isProtectedRoot Boolean           @default(false)
   twoFactorEnabled Boolean @default(false)
   twoFactors TwoFactor[]
   id             String             @id @default(cuid())
@@ -140,6 +143,7 @@ model User {
   overrides UserPermission[]
   displayName    String
   disabledAt     DateTime?
+  suspendedAt    DateTime?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   roles          RoleAssignment[]
@@ -1275,6 +1279,7 @@ model UserPermission {
 model StaffInvitation {
   id String @id @default(cuid())
   email String
+  phone String?
   tokenHash String @unique
   purpose String
   rootBootstrap Boolean @default(false)
@@ -1312,5 +1317,6 @@ model TwoFactor {
  verified Boolean @default(false)
  failedVerificationCount Int @default(0)
  lockedUntil DateTime?
+ lastAdministrationStep BigInt?
  @@index([secret])
 }
