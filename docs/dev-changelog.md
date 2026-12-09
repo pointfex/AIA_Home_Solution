@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Quotation PDF fits one A4 page (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Exported the quotation through Playwright Chromium with the app's print settings (A4, backgrounds, print media) and compared to Specification v2 page 6. Layout matched; Terms and footer spilled to a second page, so spacing in the quotation-scoped styles was tightened (row/header padding, logo height, section gaps). A 4-line quotation with two terms columns now fits one page.
+- **Changes**: `lib/business/documents.ts` (`.quote-doc` CSS only). Sample export kept at `.claude/quotation-sample.pdf` (untracked).
+- **Not covered**: exported from sample HTML, not through the admin UI; quotations with many lines paginate normally.
+
 ### 2026-12-09 — WhatsApp/Email buttons redesigned (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: The stacked solid green/black bars were heavy. Now one compact row: WhatsApp (filled green, official logo glyph) and Email (outlined, fills on hover), 44px tall. `Icon` `whatsapp` is now the recognisable filled logo everywhere it is used.
