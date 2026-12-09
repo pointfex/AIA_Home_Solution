@@ -8,6 +8,7 @@ import {Button,Field} from "./ui";
 import {AdministrationError,AdministrationPagination,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
 import {AdministrationAvatar} from "./administration-avatar";
 import {useAdministrationConfirmation} from "./administration-confirmation";
+import {useConfirm} from "./confirm-dialog";
 
 const tabs=[
   {id:"team",label:"Admins & Staff"},
@@ -18,7 +19,7 @@ const tabs=[
 ] as const;
 type TabId=(typeof tabs)[number]["id"];
 type View=Exclude<TabId,"roles">;
-type Action={label:string;summary:string;endpoint:"users"|"invitations";body:Record<string,string>};
+type Action={label:string;summary:string;confirmTitle:string;confirmMessage:string;destructive?:boolean;endpoint:"users"|"invitations";body:Record<string,string>};
 const headings=["Name","Phone Number","Email","Role","MFA","Status","Actions"];
 
 function resolveTab(raw:string|null):TabId{
@@ -27,22 +28,38 @@ function resolveTab(raw:string|null):TabId{
 
 function userActions(actor:RoleKind,user:DirectoryUser):Action[]{
   if(user.isProtectedRoot||user.role==="SUPER_ADMIN")return [];
-  const action=(label:string,summary:string,body:Record<string,string>,endpoint:Action["endpoint"]="users"):Action=>
-    ({label,summary,endpoint,body:{userId:user.id,...body}});
+  const action=(label:string,summary:string,confirmTitle:string,confirmMessage:string,body:Record<string,string>,endpoint:Action["endpoint"]="users",destructive=false):Action=>
+    ({label,summary,confirmTitle,confirmMessage,destructive,endpoint,body:{userId:user.id,...body}});
   const choices=roleKinds.filter(role=>
     role!==user.role&&(user.phone!==null||role==="CUSTOMER")&&canManageUser(actor,user.role,role),
   ).map(role=>{
     const verb=roleKinds.indexOf(role)<roleKinds.indexOf(user.role)?"Promote":"Demote";
-    return action(`Change role to ${roleLabels[role]}`,`${verb} ${user.displayName} to ${roleLabels[role]}`,{role});
+    return action(
+      `Change role to ${roleLabels[role]}`,
+      `${verb} ${user.displayName} to ${roleLabels[role]}`,
+      "Change user role?",
+      `Are you sure you want to change ${user.displayName}'s role to ${roleLabels[role]}?`,
+      {role},
+    );
   });
   if(!canManageUser(actor,user.role,user.role))return choices;
-  const stateAction=(verb:string,status:AccountStatus)=>
-    action(verb,`${verb} ${user.displayName}`,{status});
+  const stateAction=(verb:string,status:AccountStatus,destructive=false)=>
+    action(
+      verb,
+      `${verb} ${user.displayName}`,
+      `${verb} user account?`,
+      destructive
+        ? `Are you sure you want to ${verb.toLowerCase()} ${user.displayName}? They will lose access immediately.`
+        : `Are you sure you want to ${verb.toLowerCase()} ${user.displayName}?`,
+      {status},
+      "users",
+      destructive,
+    );
   if(user.status==="active"){
-    choices.push(stateAction("Suspend","suspended"),stateAction("Deactivate","deactivated"));
-    choices.push(action("Reset Password",`Create a password reset link for ${user.displayName}`,{purpose:"RESET"},"invitations"));
+    choices.push(stateAction("Suspend","suspended",true),stateAction("Deactivate","deactivated",true));
+    choices.push(action("Reset Password",`Create a password reset link for ${user.displayName}`,"Create password reset link?",`Are you sure you want to generate a password reset link for ${user.displayName}?`,{purpose:"RESET"},"invitations"));
   }
-  if(user.status==="suspended")choices.push(stateAction("Unsuspend","active"),stateAction("Deactivate","deactivated"));
+  if(user.status==="suspended")choices.push(stateAction("Unsuspend","active"),stateAction("Deactivate","deactivated",true));
   if(user.status==="deactivated")choices.push(stateAction("Reactivate","active"));
   return choices;
 }
@@ -84,6 +101,7 @@ function Directory({actor,locale,notify,view,showLink}:{
   actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;showLink:(link:string)=>void;
 }){
   const confirm=useAdministrationConfirmation();
+  const confirmAction=useConfirm();
   const [page,setPage]=useState(1);
   const [search,setSearch]=useState("");
   const [query,setQuery]=useState("");
@@ -104,17 +122,25 @@ function Directory({actor,locale,notify,view,showLink}:{
   const summary=directory.data?.summary;
 
   function choose(action:Action){
-    confirm({summary:action.summary,run:async mfaCode=>{
-      if(action.endpoint==="invitations"){
-        const result=await api<{token:string}>(action.endpoint,"POST",{...action.body,mfaCode});
-        showLink(`${location.origin}/${locale}/onboarding#token=${result.token}`);
-        notify("Password reset link created.");
-      }else{
-        await api(action.endpoint,"POST",{...action.body,mfaCode});
-        directory.reload();
-        notify("Account access updated.");
-      }
-    }});
+    confirmAction({
+      title:action.confirmTitle,
+      message:action.confirmMessage,
+      confirmLabel:action.label,
+      variant:action.destructive?"danger":"primary",
+      onConfirm:()=>{
+        confirm({summary:action.summary,run:async mfaCode=>{
+          if(action.endpoint==="invitations"){
+            const result=await api<{token:string}>(action.endpoint,"POST",{...action.body,mfaCode});
+            showLink(`${location.origin}/${locale}/onboarding#token=${result.token}`);
+            notify("Password reset link created.");
+          }else{
+            await api(action.endpoint,"POST",{...action.body,mfaCode});
+            directory.reload();
+            notify("Account access updated.");
+          }
+        }});
+      },
+    });
   }
 
   return <>

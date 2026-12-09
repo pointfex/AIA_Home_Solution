@@ -104,7 +104,7 @@ export function QuotationEditor({
           >
             Export draft
           </Button>
-          <Button disabled={!!connected&&(!connected.canSave||connected.busy)} onClick={save}>{connected?'Save to PostgreSQL':'Save draft locally'}</Button>
+          <Button disabled={!!connected&&(!connected.canSave||connected.busy)} onClick={save}>{connected?'Save Quotation':'Save draft locally'}</Button>
         </div>
       </div>
       {saved.length > 0 && (
