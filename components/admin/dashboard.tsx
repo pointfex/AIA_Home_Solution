@@ -14,6 +14,9 @@ import {
   type DemoProduct,
 } from "@/lib/business/demo-fixtures";
 import { Button, download } from "./ui";
+import { hasAccess, type AccessProfile } from "@/lib/business/access";
+import { canOpenModule } from "@/lib/business/workspace-access";
+import type { RequestRow } from "./live-requests";
 
 import {LiveRevenue,type RevenuePoint} from './live-revenue';
 export type LiveDashboardData = {returnCredits?:string|null;refunds?:string|null;collection?:number[]|null;days?:number;series?:RevenuePoint[]|null;activity?:{id:string;action:string;entityType:string;createdAt:string}[];customers?:number|null;quotations?:number|null;services?:number|null;source:"POSTGRESQL"; financial:boolean;salesCount:number|null;salesTotal:string|null;paid:string|null;balance:string|null; requests:number|null; products:number|null; categories:number|null; projects:number|null};
@@ -30,6 +33,56 @@ function formatActivityAction(action: string) {
   if (ACTIVITY_LABELS[action]) return ACTIVITY_LABELS[action];
   const cleaned = action.replace(/[._-]+/g, " ").trim();
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+const REQUEST_KIND_LABELS: Record<string, string> = {
+  PRODUCT_QUOTATION: "Product quotation",
+  MULTI_PRODUCT_QUOTATION: "Multi-product quotation",
+  CONSULTATION: "Consultation",
+  SERVICE_BOOKING: "Service booking",
+  SITE_VISIT: "Site visit",
+  OFFICE_VISIT: "Office visit",
+  INSTALLATION: "Installation",
+  ENQUIRY: "Enquiry",
+};
+
+const REQUEST_STATUS_LABELS: Record<string, string> = {
+  PENDING_REVIEW: "Pending review",
+  IN_REVIEW: "In review",
+  AWAITING_CUSTOMER: "Awaiting customer",
+  SCHEDULED: "Scheduled",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
+function formatRequestKind(kind: string) {
+  return (
+    REQUEST_KIND_LABELS[kind] ||
+    kind
+      .replace(/_/g, " ")
+      .toLowerCase()
+      .replace(/^\w/, (c) => c.toUpperCase())
+  );
+}
+
+function formatRequestStatus(status: string) {
+  return (
+    REQUEST_STATUS_LABELS[status] ||
+    status
+      .replace(/_/g, " ")
+      .toLowerCase()
+      .replace(/^\w/, (c) => c.toUpperCase())
+  );
+}
+
+function summarizeRequest(row: RequestRow) {
+  const itemPart = row.items.length
+    ? `${row.items.length} requested item${row.items.length === 1 ? "" : "s"}`
+    : "";
+  const text = row.requirements.trim().replace(/\s+/g, " ");
+  const clipped = text.length > 110 ? `${text.slice(0, 107)}…` : text;
+  if (itemPart && clipped) return `${itemPart} · ${clipped}`;
+  return clipped || itemPart || "Quotation inquiry";
 }
 
 function RevenueChart({
@@ -161,11 +214,19 @@ export function Dashboard({
   dataset,
   products,
   live,
+  actor,
+  liveRequests,
+  requestsLoading,
+  requestsError,
 }: {
-  navigate: (id: string) => void;
+  navigate: (id: string, query?: string) => void;
   dataset: DemoDataset;
   products: DemoProduct[];
   live?: LiveDashboardData;
+  actor?: AccessProfile;
+  liveRequests?: RequestRow[];
+  requestsLoading?: boolean;
+  requestsError?: string;
 }) {
   const [period, setPeriod] = useState("30"),
     [metric, setMetric] = useState<"sales" | "payments">("sales"),
@@ -256,10 +317,10 @@ export function Dashboard({
       {label:'Posted return credits',value:money(live.returnCredits||'0'),note:'Original sales remain unchanged',icon:'receipt' as const},
       {label:'Recorded refunds',value:money(live.refunds||'0'),note:'Manually recorded refunds already paid',icon:'wallet' as const},
     ] : []),
-    ...(live.requests!==null?[{label:'Customer requests',value:String(live.requests),note:'Persisted inquiries and consultations',icon:'users' as const}]:[]),
-    ...(!live.financial&&live.products!==null?[{label:'Products',value:String(live.products),note:'Active catalog records',icon:'box' as const,emphasis:true}]:[]),
+    ...(live.requests!==null?[{label:'Customer requests',value:String(live.requests),note:'Active inquiries and consultations',icon:'users' as const}]:[]),
+    ...(!live.financial&&live.products!==null?[{label:'Products',value:String(live.products),note:'Active catalog products',icon:'box' as const,emphasis:true}]:[]),
     ...(!live.financial&&live.categories!==null?[{label:'Categories',value:String(live.categories),note:'Active catalog categories',icon:'folder' as const}]:[]),
-    ...(!live.financial&&live.projects!==null?[{label:'Projects',value:String(live.projects),note:'Persisted portfolio entries',icon:'architecture' as const}]:[]),
+    ...(!live.financial&&live.projects!==null?[{label:'Projects',value:String(live.projects),note:'Portfolio showcase entries',icon:'architecture' as const}]:[]),
   ] : demoKpis;
   const growth =
     amount(previous.total) > BigInt(0)
@@ -285,19 +346,74 @@ export function Dashboard({
       "text/csv;charset=utf-8",
     );
   }
+  const canNewQuotation =
+    !actor ||
+    (canOpenModule(actor, "quotations") &&
+      hasAccess(actor, "quotations.create"));
+  const canUpdateQuotations =
+    !actor || canOpenModule(actor, "quotation-register");
+  const canCreateMemo =
+    !actor ||
+    (canOpenModule(actor, "memo-studio") &&
+      hasAccess(actor, "documents.create"));
+  const canViewRequests = !actor || hasAccess(actor, "requests.view");
+  const canOpenRequests = !actor || canOpenModule(actor, "requests");
+  const canManageQuotationFromRequest =
+    !actor ||
+    (canOpenModule(actor, "quotations") &&
+      (hasAccess(actor, "quotations.create") ||
+        hasAccess(actor, "quotations.update")));
+  const showQuickActions =
+    canNewQuotation || canUpdateQuotations || canCreateMemo;
+
+  const pendingLiveRequests = (liveRequests || [])
+    .filter((row) => !["COMPLETED", "CANCELLED"].includes(row.status))
+    .slice(0, 8);
+  const pendingDemoRequests = dataset.requests
+    .filter((row) => !["COMPLETED", "CANCELLED"].includes(row.status))
+    .slice(0, 8);
+
   return (
     <>
+      {showQuickActions && (
+        <section className="a-quick-actions" aria-label="Quick actions">
+          <div className="a-quick-actions-copy">
+            <p className="a-overline">QUICK ACTIONS</p>
+            <span>Jump straight into quotations and sales memos</span>
+          </div>
+          <div className="a-quick-actions-buttons">
+            {canNewQuotation && (
+              <Button onClick={() => navigate("quotations")}>
+                <Icon name="file" />
+                New Quotation
+              </Button>
+            )}
+            {canUpdateQuotations && (
+              <Button secondary onClick={() => navigate("quotation-register")}>
+                <Icon name="clipboard" />
+                Update Quotations
+              </Button>
+            )}
+            {canCreateMemo && (
+              <Button secondary onClick={() => navigate("memo-studio")}>
+                <Icon name="receipt" />
+                Create Sales Memo
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
       <div className="a-dashboard-controls">
         <div className="a-data-source">
           <span className="a-chip">
-            {live ? "POSTGRESQL RECORDS" : source === "demo"
-              ? "FICTIONAL DEMO DATA"
+            {live ? "LIVE BUSINESS DATA" : source === "demo"
+              ? "SAMPLE DEMO DATA"
               : "LIVE DATA DISCONNECTED"}
           </span>
-          <span>{live?'All authorized records · Verification data excluded':'Fixed review period · ending 08 Nov 2026'}</span>
+          <span>{live?'Live records based on your role':'Fixed review period · ending 08 Nov 2026'}</span>
         </div>
         <div>
-          {live&&<><select name="dataSource" aria-label="Dashboard data source" disabled value="postgresql"><option value="postgresql">PostgreSQL</option></select><span>Lifetime totals · chart period above</span></>}
+          {live&&<span>Lifetime totals · chart period above</span>}
           {!live&&<><select
             name="dataSource"
             aria-label="Dashboard data source"
@@ -354,7 +470,7 @@ export function Dashboard({
                 </small>
                 <strong>{k.value}</strong>
                 <p>{k.note}</p>
-                {live&&live.financial&&k.emphasis&&<span className="a-growth">Current persisted records</span>}
+                {live&&live.financial&&k.emphasis&&<span className="a-growth">Current live totals</span>}
                 {!live && k.emphasis && growth !== null && (
                   <span className="a-growth">
                     {growth > 0 ? "+" : ""}
@@ -388,7 +504,202 @@ export function Dashboard({
             </button>
           </div>
           }
-          {live&&<div className="a-insight-strip">{([['Products',live.products,'products'],['Categories',live.categories,'categories'],['Projects',live.projects,'projects']] as const).filter(([,value])=>value!==null).map(([label,value,id])=><button key={id} onClick={()=>navigate(id)}><Icon name="box"/><span>{label}<strong>{value} records</strong></span><small>PostgreSQL</small></button>)}</div>}
+          {live&&<div className="a-insight-strip">{([['Products',live.products,'products'],['Categories',live.categories,'categories'],['Projects',live.projects,'projects']] as const).filter(([,value])=>value!==null).map(([label,value,id])=><button key={id} onClick={()=>navigate(id)}><Icon name="box"/><span>{label}<strong>{value} items</strong></span><small>Live catalog</small></button>)}</div>}
+          {canViewRequests && (
+            <section
+              className="a-panel a-quote-requests"
+              aria-label="Quotation requests"
+            >
+              <header className="a-panel-header">
+                <div>
+                  <p className="a-overline">INCOMING LEADS</p>
+                  <h2>Quotation Requests</h2>
+                  <p className="a-support">
+                    {live
+                      ? "Pending quotation and guest inquiries awaiting follow-up."
+                      : "Pending sample quotation and guest inquiries."}
+                  </p>
+                </div>
+                <div className="a-quote-requests-head-actions">
+                  <span className="a-badge a-quote-count">
+                    {(live ? pendingLiveRequests : pendingDemoRequests).length}{" "}
+                    pending
+                  </span>
+                  {canOpenRequests && (
+                    <button
+                      type="button"
+                      className="a-text-button"
+                      onClick={() => navigate("requests")}
+                    >
+                      View all requests <Icon name="arrow" />
+                    </button>
+                  )}
+                </div>
+              </header>
+              {live ? (
+                requestsError ? (
+                  <div className="a-panel-body">
+                    <p role="alert">{requestsError}</p>
+                  </div>
+                ) : requestsLoading && !liveRequests?.length ? (
+                  <div className="a-panel-body">
+                    <p role="status" className="a-support">
+                      Loading pending quotation requests…
+                    </p>
+                  </div>
+                ) : pendingLiveRequests.length ? (
+                  <ul className="a-quote-request-list">
+                    {pendingLiveRequests.map((row) => {
+                      const contact = [row.guest?.phone, row.guest?.email]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return (
+                        <li key={row.id} className="a-quote-request-item">
+                          <div className="a-quote-request-main">
+                            <div className="a-quote-request-title">
+                              <strong>
+                                {row.guest?.name || "Guest inquiry"}
+                              </strong>
+                              <span className="a-quote-ref">
+                                {row.reference}
+                              </span>
+                              <span
+                                className={`a-status-label a-quote-status-${row.status.toLowerCase()}`}
+                              >
+                                {formatRequestStatus(row.status)}
+                              </span>
+                            </div>
+                            <p className="a-quote-request-meta">
+                              <span>{contact || "No contact recorded"}</span>
+                              <span>·</span>
+                              <span>{formatRequestKind(row.kind)}</span>
+                              <span>·</span>
+                              <time dateTime={row.createdAt}>
+                                {new Date(row.createdAt).toLocaleString()}
+                              </time>
+                            </p>
+                            <p className="a-quote-request-summary">
+                              {summarizeRequest(row)}
+                            </p>
+                          </div>
+                          <div className="a-quote-request-actions">
+                            {canOpenRequests && (
+                              <Button
+                                secondary
+                                onClick={() =>
+                                  navigate(
+                                    "requests",
+                                    `?q=${encodeURIComponent(row.reference)}`,
+                                  )
+                                }
+                              >
+                                Open Request
+                              </Button>
+                            )}
+                            {canManageQuotationFromRequest && (
+                              <Button
+                                onClick={() =>
+                                  navigate(
+                                    "quotations",
+                                    `?request=${encodeURIComponent(row.id)}`,
+                                  )
+                                }
+                              >
+                                Create / Update Quotation
+                              </Button>
+                            )}
+                            {canCreateMemo && (
+                              <Button
+                                secondary
+                                onClick={() =>
+                                  navigate(
+                                    "memo-studio",
+                                    `?request=${encodeURIComponent(row.id)}`,
+                                  )
+                                }
+                              >
+                                Make Sales Memo
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className="a-quote-requests-empty">
+                    <p>
+                      No pending quotation or guest requests right now. New
+                      inquiries submitted from the storefront will appear here
+                      automatically.
+                    </p>
+                    <div className="a-register-actions">
+                      {canNewQuotation && (
+                        <Button onClick={() => navigate("quotations")}>
+                          New Quotation
+                        </Button>
+                      )}
+                      {canOpenRequests && (
+                        <Button
+                          secondary
+                          onClick={() => navigate("requests")}
+                        >
+                          Open Guest Requests
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              ) : pendingDemoRequests.length ? (
+                <ul className="a-quote-request-list">
+                  {pendingDemoRequests.map((row) => (
+                    <li key={row.id} className="a-quote-request-item">
+                      <div className="a-quote-request-main">
+                        <div className="a-quote-request-title">
+                          <strong>{row.customer}</strong>
+                          <span className="a-quote-ref">{row.id}</span>
+                          <span className="a-status-label">
+                            {formatRequestStatus(row.status)}
+                          </span>
+                        </div>
+                        <p className="a-quote-request-meta">
+                          <span>{row.area}</span>
+                          <span>·</span>
+                          <span>{row.type}</span>
+                          <span>·</span>
+                          <span>{row.date}</span>
+                        </p>
+                        <p className="a-quote-request-summary">
+                          Assigned: {row.assignee}
+                        </p>
+                      </div>
+                      <div className="a-quote-request-actions">
+                        <Button
+                          secondary
+                          onClick={() => navigate("requests")}
+                        >
+                          Open Request
+                        </Button>
+                        <Button onClick={() => navigate("quotations")}>
+                          Create / Update Quotation
+                        </Button>
+                        <Button
+                          secondary
+                          onClick={() => navigate("memo-studio")}
+                        >
+                          Make Sales Memo
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="a-quote-requests-empty">
+                  <p>No pending quotation requests in the demo sandbox.</p>
+                </div>
+              )}
+            </section>
+          )}
           {live&&<section className="a-panel a-panel-pad"><h2>Customers, quotations and services</h2><div className="a-insight-strip">{([['Customers',live.customers,'customers'],['Quotations',live.quotations,'quotation-register'],['Services',live.services,'services']] as const).filter(([,value])=>value!==null&&value!==undefined).map(([label,value,id])=><button key={id} onClick={()=>navigate(id)}><span>{label}<strong>{value} records</strong></span></button>)}</div><h3>Recent authorized activity</h3>{live.activity?.length?<ul className="a-record-list a-activity-list">{live.activity.map(a=><li key={a.id}><span><strong>{formatActivityAction(a.action)}</strong> · {a.entityType}</span><span className="a-activity-meta">{new Date(a.createdAt).toLocaleString()}</span></li>)}</ul>:<p className="a-support">No activity recorded.</p>}</section>}
           <div className="a-dashboard-grid">
             {(!live||live.financial)&&<><section className="a-panel a-revenue-panel">
@@ -397,7 +708,7 @@ export function Dashboard({
                   <p className="a-overline">SALES PERFORMANCE</p>
                   <h2>Business over time</h2>
                   <p className="a-support">
-                    {live?"Committed sales and posted allocations by UTC date.":"Committed sale records and their allocated payments."}
+                    {live?"Completed sales and recorded payments by date.":"Committed sale records and their allocated payments."}
                   </p>
                 </div>
                 <div className="a-tabs">
@@ -417,7 +728,7 @@ export function Dashboard({
               </header>
               {live?.series?<LiveRevenue series={live.series} metric={metric}/>:<RevenueChart sales={dataset.sales} days={days} metric={metric} live={!!live}/>}
               <footer className="a-chart-foot">
-                <span>{live?"Totals come from committed PostgreSQL records.":"Quotes are excluded from this chart."}</span>
+                <span>{live?"Totals reflect completed sales records.":"Quotes are excluded from this chart."}</span>
                 <button
                   className="a-text-button"
                   disabled={!!live}
