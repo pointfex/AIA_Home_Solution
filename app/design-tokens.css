@@ -442,7 +442,9 @@ html[data-theme="dark"] .cart-item-title a:hover { color: var(--sf-brass); }
 @keyframes aiaCheckDraw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
 @keyframes aiaLabelIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes aiaSpark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(0.2); } }
-@keyframes aiaFeedbackIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes aiaToastIn { from { opacity: 0; transform: translateY(-14px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes aiaToastBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes aiaBadgePop { 0% { transform: scale(0); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @keyframes aiaCartBump { 0% { transform: scale(1); } 30% { transform: scale(1.28) rotate(-8deg); } 55% { transform: scale(0.94) rotate(5deg); } 100% { transform: scale(1) rotate(0); } }
 @keyframes aiaCartRing { from { opacity: 0.7; transform: scale(0.6); } to { opacity: 0; transform: scale(2.2); } }
 @keyframes aiaCountPop { 0% { transform: scale(1); } 40% { transform: scale(1.6); background: var(--sf-brass); } 100% { transform: scale(1); } }
@@ -469,9 +471,33 @@ html[data-theme] .product-actions .product-action-primary[data-just-added="true"
 .storefront-cart[data-bump="true"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--sf-brass); pointer-events: none; animation: aiaCartRing 620ms ease-out forwards; }
 .storefront-cart[data-bump="true"] .storefront-cart-count { animation: aiaCountPop 560ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 
-.product-actions .action-feedback[data-visible="true"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 10px; padding: 9px 12px; border: 1px solid rgba(30, 111, 78, 0.28); border-radius: var(--sf-radius-control); background: var(--sf-success-tint); color: #155c3f; font-size: 12px; font-weight: 600; animation: aiaFeedbackIn 260ms cubic-bezier(0.2, 0, 0, 1); }
-html[data-theme="dark"] .product-actions .action-feedback[data-visible="true"] { background: rgba(30, 111, 78, 0.24); border-color: rgba(102, 214, 159, 0.34); color: #d6f5e5; }
-.action-feedback-link { color: inherit; text-decoration: underline 1.5px currentColor; text-underline-offset: 3px; white-space: nowrap; }
+.cart-toast-region { position: fixed; z-index: 2147482000; top: 84px; right: 20px; width: min(392px, calc(100vw - 32px)); pointer-events: none; }
+.cart-toast { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 18px; border: 1px solid var(--ui-border); border-radius: var(--sf-radius-card); background: var(--ui-surface); color: var(--ui-ink); box-shadow: 0 18px 48px rgba(11, 18, 23, 0.22), 0 2px 6px rgba(11, 18, 23, 0.08); pointer-events: auto; animation: aiaToastIn 360ms cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.cart-toast-main { display: flex; align-items: center; gap: 12px; }
+.cart-toast-badge { position: absolute; top: 10px; left: 10px; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--sf-success); color: #fff; box-shadow: 0 0 0 2px var(--ui-surface); animation: aiaBadgePop 420ms 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.cart-toast-badge svg { width: 13px; height: 13px; stroke-width: 3; }
+.cart-toast-thumb { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--ui-tint); border: 1px solid var(--ui-border); }
+.cart-toast-body { min-width: 0; flex: 1; }
+.cart-toast-title { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--sf-success); }
+html[data-theme="dark"] .cart-toast-title { color: #7fe0b0; }
+.cart-toast-name { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.cart-toast-name span { font-weight: 500; color: var(--ui-secondary); white-space: nowrap; }
+.cart-toast-note { margin: 4px 0 0; font-size: 12px; color: var(--ui-secondary); }
+.cart-toast-close { align-self: flex-start; display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; margin: -6px -6px 0 0; border: 0; border-radius: 8px; background: transparent; color: var(--ui-secondary); cursor: pointer; }
+.cart-toast-close:hover { background: var(--ui-hover); color: var(--ui-ink); }
+.cart-toast-close svg { width: 16px; height: 16px; }
+.cart-toast-actions { display: grid; grid-template-columns: 1.1fr 1fr; gap: 8px; }
+.cart-toast-primary, .cart-toast-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 12px; border-radius: var(--sf-radius-control); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; transition: background-color var(--sf-motion), transform var(--sf-motion); }
+.cart-toast-primary { background: var(--sf-brass); color: var(--sf-ink); border: 1px solid var(--sf-brass); }
+.cart-toast-primary:hover { background: var(--sf-brass-deep); }
+.cart-toast-secondary { background: transparent; color: var(--ui-ink); border: 1px solid var(--ui-border); }
+.cart-toast-secondary:hover { background: var(--ui-hover); }
+.cart-toast-primary:active, .cart-toast-secondary:active { transform: scale(0.97); }
+.cart-toast :is(a, button):focus-visible { outline: 2px solid var(--sf-brass-deep); outline-offset: 2px; }
+.cart-toast-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--sf-brass); transform-origin: left; animation: aiaToastBar var(--toast-ms, 5600ms) linear forwards; }
+.cart-toast:hover .cart-toast-progress, .cart-toast:focus-within .cart-toast-progress { animation-play-state: paused; }
+@media (max-width: 599px) { .cart-toast-region { top: auto; bottom: 16px; right: 16px; left: 16px; width: auto; } .cart-toast { animation-name: aiaToastInUp; } }
+@keyframes aiaToastInUp { from { opacity: 0; transform: translateY(18px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .product-contact { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .product-contact-label { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ui-secondary); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -518,7 +544,7 @@ html[data-theme="dark"] .product-consultation-email .consult-icon { background: 
 }
 @media (prefers-reduced-motion: reduce) {
   .product-card, .cart-item-card, .cart-remove-btn, .category-navigation button, .category-expand svg, .segmented-pill, .pagination-btn, .product-action-primary, .product-consultation { transition: none !important; animation: none !important; }
-  .product-action-primary[data-just-added="true"], .product-action-primary::before, .cart-add-check path, .cart-sparks i, .cart-add-label, .consult-icon, .storefront-cart[data-bump], .product-actions .action-feedback[data-visible="true"] { animation: none !important; }
+  .product-action-primary[data-just-added="true"], .product-action-primary::before, .cart-add-check path, .cart-sparks i, .cart-add-label, .consult-icon, .storefront-cart[data-bump], .cart-toast, .cart-toast-badge, .cart-toast-progress { animation: none !important; }
   .product-action-primary[data-just-added="true"]::before { clip-path: none; background: var(--sf-success); }
   .cart-add-check path { stroke-dashoffset: 0; }
   .cart-sparks { display: none; }

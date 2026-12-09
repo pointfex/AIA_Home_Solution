@@ -7,7 +7,7 @@ import { requestCopy } from "@/lib/request-copy";
 import { usePublished } from "./published-provider";
 import { inquiryEmail, inquiryWhatsApp, contactText } from "@/lib/public-contact";
 import { addToCart, useCart } from "@/lib/cart";
-import { flyToCart } from "@/lib/cart-fly";
+import { announceCartAdded, flyToCart } from "@/lib/cart-fly";
 
 export function CartLink({ locale }: { locale: Locale }) {
   const { products } = usePublished();
@@ -43,7 +43,6 @@ export function ProductActions({
   const product = productConcepts.find((p) => p.slug === id);
   const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qtyId = useId();
@@ -57,14 +56,19 @@ export function ProductActions({
 
   const updateQuantity = (next: number) => {
     setQuantity(Math.max(1, Math.min(99, Math.trunc(next) || 1)));
-    setAdded(false);
     setJustAdded(false);
   };
 
   const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
     flyToCart(event.currentTarget);
     addToCart(id, quantity);
-    setAdded(true);
+    announceCartAdded({
+      name: product?.name[locale] || id,
+      image: product?.images[0]?.src ?? null,
+      quantity,
+      locale,
+      storageNote: !storageAvailable,
+    });
     setJustAdded(false);
     requestAnimationFrame(() => setJustAdded(true));
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -156,19 +160,6 @@ export function ProductActions({
             </a>
           </div>
         </div>
-      </div>
-      <div role="status" className="action-feedback" data-visible={added ? "true" : undefined}>
-        {added && (
-          <>
-            <span>
-              {c.added}
-              {!storageAvailable ? ` ${c.storageNote}` : ""}
-            </span>
-            <Link className="action-feedback-link" href={href(locale, "cart")}>
-              {locale === "bn" ? "কার্ট দেখুন" : "View cart"} →
-            </Link>
-          </>
-        )}
       </div>
     </div>
   );

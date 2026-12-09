@@ -59,3 +59,9 @@ export function flyToCart(source: HTMLElement) {
     window.setTimeout(() => target.removeAttribute("data-bump"), 700);
   };
 }
+
+export const CART_ADDED_EVENT = "aia:cart-added";
+export type CartAddedDetail = { name: string; image: string | null; quantity: number; locale: "en" | "bn"; storageNote: boolean };
+/** Tells the global CartToast what was just added. */
+export const announceCartAdded = (detail: CartAddedDetail) =>
+  window.dispatchEvent(new CustomEvent<CartAddedDetail>(CART_ADDED_EVENT, { detail }));

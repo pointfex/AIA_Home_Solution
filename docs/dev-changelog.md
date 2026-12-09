@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Add-to-cart confirmation popup (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Replaced the inline "Added to your consultation cart / View cart →" text under the buttons with a global popup card (top-right; bottom sheet on mobile): product thumbnail, name and quantity, green check badge, **View cart** and **Continue browsing** buttons, close button, Escape to dismiss, and a countdown bar that pauses on hover/focus and dismisses at the end. It appears after the fly-to-cart orb lands; reduced-motion shows it immediately without animation. Bengali copy included.
+- **Changes**: new `components/site/cart-toast.tsx` (mounted in `FloatingTools`), `announceCartAdded` event in `lib/cart-fly.ts`, `components/site/product-actions.tsx` (inline feedback removed; button now also renders the sweep label and spark burst), `app/design-tokens.css`.
+- **Verified**: tsc/eslint clean; popup seen in the browser on `/en/products` (light theme, desktop). Dark theme, Bengali and mobile not yet viewed.
+
 ### 2026-12-09 — Local dev fix: Prisma debian engine; card link spacing (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Local DB-backed pages failed because the generated Prisma client only had the `rhel-openssl-3.0.x` engine while the preview runtime needs `debian-openssl-3.0.x`. Fixed locally with `PRISMA_CLI_BINARY_TARGETS=rhel-openssl-3.0.x,debian-openssl-3.0.x pnpm exec prisma generate` (no schema change). Note: plain `pnpm build`/`prisma generate` regenerates the native engine only; re-run with that variable for this preview. Also spaced "Manufacturer reference" from "Quick View" on product cards.
