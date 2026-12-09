@@ -1,16 +1,24 @@
 "use client";
 import {usePublished} from "./published-provider";
-﻿
+
 import { type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { whatsappUrl } from "@/lib/whatsapp";
+import { officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
 import { Icon, type IconName } from "@/components/ui/icon";
 export function ContactDetails({ locale }: { locale: Locale }) {
-  const {company}=usePublished();
+  const site=usePublished();
+  const office=storefrontOffice(site,locale);
+  const whatsapp=whatsappUrl(office.whatsapp,site.company.contact.whatsappMessage[locale]);
+  const {directions}=officeMapLinks(office);
   return <address className="business-contact">
-    {company.contact.phone && <a href={`tel:${company.contact.phone}`}>{company.contact.phone}</a>}
-    {company.contact.email && <a href={`mailto:${company.contact.email}`}>{company.contact.email}</a>}
-    {company.contact.address && <p>{company.contact.address[locale]}</p>}
+    {office.phone && <a href={`tel:${office.phone}`}>{office.phone}</a>}
+    {office.email && <a href={`mailto:${office.email}`}>{office.email}</a>}
+    {whatsapp && <a href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+    {office.address && <p>{office.address}</p>}
+    {(office.address||office.coordinates) && <a href={directions} target="_blank" rel="noopener noreferrer">
+      {locale==="bn"?"গুগল ম্যাপে দেখুন":"Open in Google Maps"}
+    </a>}
   </address>;
 }
 function safeSocialUrl(value: string | null, network: string) {
@@ -27,7 +35,8 @@ function safeSocialUrl(value: string | null, network: string) {
   } catch { return null; }
 }
 export function SocialLinks({ locale }: { locale: Locale }) {
-  const {company}=usePublished();
+  const site=usePublished();
+  const {company}=site;
   const settings = company.socialLinks;
   const profiles: { label: string; icon: IconName; url: string | null }[] = [
     { label: "Facebook", icon: "facebook" as const, url: settings.facebookUrl },
@@ -35,7 +44,7 @@ export function SocialLinks({ locale }: { locale: Locale }) {
     { label: "YouTube", icon: "youtube" as const, url: settings.youtubeUrl },
     { label: "LinkedIn", icon: "linkedin" as const, url: settings.linkedinUrl },
   ].map((item) => ({ ...item, url: safeSocialUrl(item.url || company.social.find((s) => s.network === item.icon)?.url || null, item.icon) }));
-  profiles.push({ label: "WhatsApp", icon: "whatsapp", url: whatsappUrl(company.contact.whatsapp, company.contact.whatsappMessage[locale]) });
+  profiles.push({ label: "WhatsApp", icon: "whatsapp", url: whatsappUrl(storefrontOffice(site,locale).whatsapp, company.contact.whatsappMessage[locale]) });
   const unavailable = locale === "bn" ? "লিংক এখনো যুক্ত হয়নি" : "Link not configured yet";
   return <div className="social-links">
     <p>{requestCopy(locale).socials}</p>

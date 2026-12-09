@@ -25,6 +25,7 @@ export function ConfirmDialog({
   message,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
+  busyLabel = "Please wait…",
   variant = "primary",
   busy = false,
   onConfirm,
@@ -35,6 +36,7 @@ export function ConfirmDialog({
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  busyLabel?: string;
   variant?: "primary" | "danger";
   busy?: boolean;
   onConfirm: () => void;
@@ -81,7 +83,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onConfirm}
           >
-            {busy ? "Please wait…" : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </footer>
       </section>

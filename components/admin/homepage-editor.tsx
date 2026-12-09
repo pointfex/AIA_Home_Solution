@@ -1,0 +1,332 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { z } from "zod";
+import { Icon } from "@/components/ui/icon";
+import { BrandArtwork } from "@/components/site/brand-artwork";
+import { Hero } from "@/components/site/hero";
+import { usePublished } from "@/components/site/published-provider";
+import { formatAdminError } from "@/lib/admin/format-error";
+import { hasAccess, type AccessProfile } from "@/lib/business/access";
+import { contentInput, imagePath, officeLocationSchema } from "@/lib/business/validation";
+import { href, type Locale } from "@/lib/i18n";
+import { homepageCollections, homepagePresentation, officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
+import { useConfirm } from "./confirm-dialog";
+import { api, useRemote } from "./live-api";
+import { Button, Field } from "./ui";
+import { MediaAttachmentControl } from "./media-attachment";
+
+type ContentDraft = z.infer<typeof contentInput>;
+type Page = "home" | "contact";
+type PageRow = {
+  id: string;
+  revision: number;
+  status: string;
+  draft: unknown;
+  translations: { locale: string; title: string; body: unknown; seo: unknown }[];
+};
+type EditorProps = { actor: AccessProfile; locale: Locale; notify: (message: string) => void };
+type PageBody = ContentDraft["body"]["en"];
+type HomepageFields = NonNullable<PageBody["homepage"]>;
+
+function pageDraft(page: Page, row?: PageRow): ContentDraft {
+  const stored = contentInput.safeParse(row?.draft);
+  if (stored.success) return { ...stored.data, id: row?.id, revision: row?.revision ?? 0 };
+  if (row?.draft != null) throw stored.error;
+
+  const en = row?.translations?.find(translation => translation.locale === "en");
+  const bn = row?.translations?.find(translation => translation.locale === "bn");
+  const initial = {
+    id: row?.id,
+    revision: row?.revision ?? 0,
+    slug: page,
+    kind: "PAGE" as const,
+    title: { en: en?.title ?? (page === "home" ? "Home" : "Contact"), bn: bn?.title ?? "" },
+    body: { en: en?.body ?? {}, bn: bn?.body ?? {} },
+    seo: {
+      en: { title: "", description: "", ...(en?.seo as object) },
+      bn: { title: "", description: "", ...(bn?.seo as object) },
+    },
+  };
+  return contentInput.parse(initial);
+}
+
+function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["notify"]) {
+  const remote = useRemote<PageRow[]>(`content?slug=${page}`);
+  const confirm = useConfirm();
+  const router = useRouter();
+  const [edited, setEdited] = useState<ContentDraft>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const row = remote.data?.[0];
+
+  let draft: ContentDraft;
+  try {
+    draft = edited ?? pageDraft(page, row);
+  } catch {
+    return { remote, error: "The saved page contains invalid data and could not be opened.", draft: null };
+  }
+
+  const canEdit = hasAccess(actor, draft.id ? "content.update" : "content.create");
+  const canPublish = hasAccess(actor, "content.publish");
+  function amend(body: PageBody) {
+    setEdited({ ...draft, body: { ...draft.body, en: body } });
+  }
+  function save(publish: boolean, body: PageBody = draft.body.en) {
+    if (busy || remote.loading || !canEdit || (publish && !canPublish)) return;
+    const parsed = contentInput.safeParse({ ...draft, body: { ...draft.body, en: body } });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0].message);
+      return;
+    }
+    const data = parsed.data;
+    setError("");
+    async function write() {
+      setBusy(true);
+      try {
+        const saved = await api<PageRow>("content", data.id ? "PUT" : "POST", data);
+        const savedDraft = { ...data, id: saved.id, revision: saved.revision };
+        setEdited(savedDraft);
+        if (publish) {
+          const published = await api<PageRow>(`content/${saved.id}/publish`, "POST", { revision: saved.revision });
+          setEdited({ ...savedDraft, revision: published.revision });
+          router.refresh();
+        }
+        notify(publish ? "Changes published to the website." : "Draft saved privately.");
+      } catch (failure) {
+        setError(formatAdminError(failure));
+      } finally {
+        setBusy(false);
+      }
+    }
+    if (publish) {
+      confirm({
+        title: page === "home" ? "Publish homepage changes?" : "Publish contact details?",
+        message: "These changes will appear on the public website.",
+        confirmLabel: "Publish",
+        onConfirm: write,
+      });
+    } else {
+      void write();
+    }
+  }
+
+  return { draft, amend, save, canEdit, canPublish, busy, error, setError, remote };
+}
+
+function PageLoadStatus({ error, retry }: { error: string; retry: () => void }) {
+  return <section className="a-panel a-panel-pad">
+    {error ? <>
+      <p role="alert">{error}</p>
+      <div className="a-register-actions"><Button secondary onClick={retry}>Retry</Button></div>
+    </> : <p role="status">Loading page settings…</p>}
+  </section>;
+}
+
+function PageActions({ busy, canEdit, canPublish, error, save }: {
+  busy: boolean; canEdit: boolean; canPublish: boolean; error: string; save: (publish: boolean) => void;
+}) {
+  return <section className="a-panel a-panel-pad">
+    {error && <p role="alert">{error}</p>}
+    <div className="a-register-actions">
+      <Button secondary disabled={!canEdit || busy} onClick={() => save(false)}>Save draft</Button>
+      <Button disabled={!canEdit || !canPublish || busy} onClick={() => save(true)}>
+        {busy ? "Saving…" : "Publish"}
+      </Button>
+    </div>
+  </section>;
+}
+
+export function HomepageEditor({ actor, locale, notify }: EditorProps) {
+  const site = usePublished();
+  const editor = usePageEditor("home", actor, notify);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  if (!editor.draft || editor.remote.loading || editor.remote.error) {
+    return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.remote.reload} />;
+  }
+
+  const body = editor.draft.body.en;
+  const fields = body.homepage;
+  const visual = homepagePresentation(site, body);
+  const office = storefrontOffice(site, "en");
+  const { featured, products, domains, services, projects, partners, reviews } = homepageCollections(site);
+  const edit = (change: Partial<HomepageFields>) => editor.amend({ ...body, homepage: { ...fields, ...change } });
+  const videoUrl = fields?.heroYoutubeUrl === undefined && visual.videoId
+    ? `https://www.youtube.com/watch?v=${visual.videoId}`
+    : fields?.heroYoutubeUrl ?? "";
+  const destination = (module: string) => href(locale, `admin/${module}`);
+
+  return <div className="a-administration-stack">
+    <section className="a-panel a-panel-pad">
+      <h2>Hero</h2>
+      <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
+        <Field wide label="Hero headline">
+          <input name="heroHeadline" maxLength={180} value={visual.headline} onChange={event => edit({ headline: event.target.value })} />
+        </Field>
+        <Field wide label="Hero subtitle">
+          <textarea name="heroSubtitle" maxLength={1000} rows={3} value={visual.subtitle} onChange={event => edit({ subtitle: event.target.value })} />
+        </Field>
+        {([["primaryCta", "Primary"], ["secondaryCta", "Secondary"]] as const).map(([key, label]) => (
+          <div key={key} className="a-wide grid gap-4 sm:grid-cols-2">
+            <Field label={`${label} CTA label`}>
+              <input name={`${key}Label`} maxLength={80} value={visual[key].label}
+                onChange={event => edit({ [key]: { ...visual[key], label: event.target.value } })} />
+            </Field>
+            <Field label={`${label} CTA link`}>
+              <input name={`${key}Link`} maxLength={2048} value={visual[key].href} placeholder="/en/products"
+                onChange={event => edit({ [key]: { ...visual[key], href: event.target.value } })} />
+            </Field>
+          </div>
+        ))}
+        <Field wide label="Hero YouTube video URL">
+          <input name="heroYoutubeUrl" type="text" inputMode="url" maxLength={2048} value={videoUrl} placeholder="https://youtu.be/…"
+            onChange={event => edit({ heroYoutubeUrl: event.target.value || null })} />
+          <small>Leave blank to use the fallback image. Site paths or HTTPS URLs can be used for the buttons above.</small>
+        </Field>
+        <MediaAttachmentControl label="Fallback hero image" src={body.heroImage} actor={actor}
+          onChange={image => editor.amend({ ...body, heroImage: image?.src })} />
+      </fieldset>
+    </section>
+
+    <section className="a-panel a-panel-pad">
+      <h2>Brand identity &amp; logo</h2>
+      <div className="a-form-grid">
+        {(["light", "dark"] as const).map(appearance => (
+          <figure key={appearance} className={`rounded-(--sf-radius-card) border border-(--ui-border) p-4 ${appearance === "light" ? "bg-(--sf-page) text-(--sf-ink)" : "bg-(--sf-dark) text-(--sf-white)"}`}>
+            <figcaption>{appearance === "light" ? "Light logo" : "Dark logo"}</figcaption>
+            <div className="mt-3 w-32 max-w-full">
+              <BrandArtwork variants={site.company.logos.header} appearance={appearance} />
+            </div>
+          </figure>
+        ))}
+      </div>
+      <div className="a-register-actions">
+        <Link className="a-button a-button-secondary whitespace-normal!" href={destination("settings")}>Edit logo in Company Settings <Icon name="arrow" /></Link>
+        <Link className="a-button a-button-secondary" href={destination("media")}>Open Media Library <Icon name="arrow" /></Link>
+      </div>
+    </section>
+
+    <section className="a-panel a-panel-pad">
+      <h2>Location &amp; footer</h2>
+      <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
+        <Field wide label="Footer tagline">
+          <textarea name="footerTagline" maxLength={500} value={visual.footerTagline} onChange={event => edit({ footerTagline: event.target.value })} />
+        </Field>
+        <Field label="Copyright">
+          <input name="footerCopyright" maxLength={200} value={visual.footerCopyright} onChange={event => edit({ footerCopyright: event.target.value })} />
+        </Field>
+        <Field label="Office summary">
+          <input name="footerAddressSummary" maxLength={240} value={visual.footerAddressSummary} onChange={event => edit({ footerAddressSummary: event.target.value })} />
+        </Field>
+      </fieldset>
+      <p className="a-support mt-4">Published address: {office.address}</p>
+      <div className="a-register-actions">
+        <Link className="a-button whitespace-normal!" href={destination("contact")}>Edit Location, Map &amp; Contact Details <Icon name="arrow" /></Link>
+      </div>
+    </section>
+
+    <section className="a-panel a-panel-pad">
+      <h2>Live homepage sections</h2>
+      <div className="a-form-grid">
+        {[
+          { name: "Featured products & categories", summary: `${featured.length} featured · ${products.length} published products · ${domains.length} catalog categories`, module: "products", label: "Products" },
+          { name: "Services", summary: `${services.length} published`, module: "services", label: "Services" },
+          { name: "Projects & clients", summary: `${projects.length} published projects · ${partners.length} client and partner profiles`, module: "projects", label: "Projects" },
+          { name: "Customer reviews", summary: `${reviews.length} published reviews`, module: "reviews", label: "Reviews" },
+        ].map(section => (
+          <article key={section.module} className="a-panel a-panel-pad">
+            <h3>{section.name}</h3>
+            <p className="a-support">{section.summary}</p>
+            <Link className="a-text-button" href={destination(section.module)}>Manage in {section.label} <Icon name="arrow" /></Link>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <details className="a-panel a-panel-pad" onToggle={event => setPreviewOpen(event.currentTarget.open)}>
+      <summary>Preview homepage draft</summary>
+      {previewOpen && <div className="mt-4">
+        <div className="storefront-home">
+          <Hero preview={{ ...visual, image: imagePath.safeParse(visual.image).success ? visual.image : homepagePresentation(site).image }} />
+        </div>
+        <section className="storefront-footer p-5">
+          <h3 className="text-(--sf-white)!">Footer preview</h3>
+          <p>{visual.footerTagline}</p>
+          {visual.footerAddressSummary && <p>{visual.footerAddressSummary}</p>}
+          <p>{office.address}</p>
+          <p>{visual.footerCopyright}</p>
+        </section>
+      </div>}
+    </details>
+
+    <PageActions {...editor} />
+  </div>;
+}
+
+export function ContactInfoEditor({ actor, notify }: EditorProps) {
+  const site = usePublished();
+  const editor = usePageEditor("contact", actor, notify);
+  const [coordinateEdits, setCoordinateEdits] = useState<{ latitude: string; longitude: string }>();
+  if (!editor.draft || editor.remote.loading || editor.remote.error) {
+    return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.remote.reload} />;
+  }
+
+  const body = editor.draft.body.en;
+  const office = body.officeLocation ?? storefrontOffice(site, "en");
+  const { save: savePage, setError } = editor;
+  const coordinates = coordinateEdits ?? {
+    latitude: office.coordinates?.latitude.toString() ?? "",
+    longitude: office.coordinates?.longitude.toString() ?? "",
+  };
+  function save(publish: boolean) {
+    const latitude = coordinates.latitude.trim(), longitude = coordinates.longitude.trim();
+    if (Boolean(latitude) !== Boolean(longitude)) {
+      setError("Enter both map coordinates, or leave both blank to use the address.");
+      return;
+    }
+    const parsed = officeLocationSchema.safeParse({
+      ...office, coordinates: latitude ? { latitude: Number(latitude), longitude: Number(longitude) } : null,
+    });
+    if (!parsed.success) {
+      setError(`Check ${parsed.error.issues[0].path.join(" ")}. ${parsed.error.issues[0].message}`);
+      return;
+    }
+    savePage(publish, { ...body, officeLocation: parsed.data });
+  }
+  return <div className="a-administration-stack">
+    <section className="a-panel a-panel-pad">
+      <h2>Location, map &amp; contact details</h2>
+      <p className="a-support">Publishing updates the public contact details and the homepage footer.</p>
+      <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
+        <Field wide label="Office address">
+          <textarea name="officeAddress" maxLength={300} value={office.address}
+            onChange={event => editor.amend({ ...body, officeLocation: { ...office, address: event.target.value } })} />
+        </Field>
+        {([["phone", "Phone", "tel"], ["whatsapp", "WhatsApp", "tel"], ["email", "Email", "email"]] as const).map(([key, label, type]) => (
+          <Field key={key} label={label}>
+            <input name={key} type={type} maxLength={key === "email" ? 254 : 40} value={office[key]}
+              onChange={event => editor.amend({ ...body, officeLocation: { ...office, [key]: event.target.value } })} />
+          </Field>
+        ))}
+        {(["latitude", "longitude"] as const).map(key => (
+          <Field key={key} label={key === "latitude" ? "Map latitude" : "Map longitude"}>
+            <input name={key} type="number" step="any" value={coordinates[key]}
+              onChange={event => setCoordinateEdits({ ...coordinates, [key]: event.target.value })} />
+          </Field>
+        ))}
+      </fieldset>
+      <details className="mt-4">
+        <summary>Preview contact details</summary>
+        <p>{office.address}</p>
+        <p>{[office.phone, office.whatsapp, office.email].filter(Boolean).join(" · ")}</p>
+        <Link className="a-text-button" href={officeMapLinks({
+          ...office, coordinates: coordinates.latitude && coordinates.longitude
+            ? { latitude: Number(coordinates.latitude), longitude: Number(coordinates.longitude) } : null,
+        }).directions} target="_blank" rel="noopener noreferrer">Preview in Google Maps <Icon name="arrow" /></Link>
+      </details>
+    </section>
+    <PageActions {...editor} save={save} />
+  </div>;
+}

@@ -38,7 +38,13 @@ export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw
   const old=await tx.companySettings.findUnique({where:{id:"company"}});
   if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
   await assertPublicIdentitySafe(tx,input);if(publish)await publicMediaReferences(tx,input);
-  const fields={name:input.name,contact:{address:input.address,phone:input.phone,email:input.email,whatsapp:input.whatsapp},logoVariants:{document:input.logo},socialLinks:input.socialLinks};
+  const variants=old?.logoVariants;
+  const logoVariants={
+    ...(variants&&typeof variants==="object"&&!Array.isArray(variants)?variants:{}),
+    document:input.logo,
+    ...(input.heroYoutubeUrl!==undefined?{heroYoutubeUrl:input.heroYoutubeUrl}:{}),
+  };
+  const fields={name:input.name,contact:{address:input.address,phone:input.phone,email:input.email,whatsapp:input.whatsapp},logoVariants,socialLinks:input.socialLinks};
   if(!old&&!publish)throw new HttpError(422,"FIRST_COMPANY_REVISION_REQUIRES_PUBLISH");
   const row=old?await tx.companySettings.update({where:{id:"company"},data:{draft:input as Prisma.InputJsonValue,revision:{increment:1},...(publish?fields:{})}}):await tx.companySettings.create({data:{id:"company",...fields,draft:input as Prisma.InputJsonValue,branches:[],businessHours:{},quotationTerms:{},documentFooter:{},emailFooter:{},numberingPreferences:{}}});
   await audit(tx,actorId,publish?"company.publish":"company.draft.save","CompanySettings","company",{revision:row.revision});return row;

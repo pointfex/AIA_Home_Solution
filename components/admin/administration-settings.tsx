@@ -7,6 +7,7 @@ import {hasAccess,requiresMfa,roleLabels,type AccessProfile} from "@/lib/busines
 import {canAccessAdminProfile} from "@/lib/business/admin-profile";
 import {companySettings} from "@/lib/business/company-settings";
 import {companyInput} from "@/lib/business/validation";
+import {MediaAttachmentControl} from "./media-attachment";
 import {api,useRemote} from "./live-api";
 import {Field} from "./ui";
 import {AdministrationError,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
@@ -30,7 +31,6 @@ const contacts=[
   {key:"email",label:"Contact email",type:"email",max:254},
   {key:"phone",label:"Phone number",type:"tel",max:40},
   {key:"whatsapp",label:"WhatsApp number",type:"tel",max:40},
-  {key:"logo",label:"Company logo image",type:"text",max:500},
 ] as const;
 const socials=[
   {key:"facebookUrl",label:"Facebook link"},{key:"instagramUrl",label:"Instagram link"},
@@ -49,7 +49,8 @@ function companyProfile(row:ProfileRecord|null):Profile {
     ?row.logoVariants.document:fallback.logo;
   const published=companyInput.safeParse({...fallback,...contact,logo,socialLinks:row.socialLinks??fallback.socialLinks});
   const draft=companyInput.safeParse(row.draft);
-  return {...(draft.success?draft.data:published.success?published.data:fallback),revision:row.revision};
+  const profile=draft.success?draft.data:published.success?published.data:fallback;
+  return {...profile,heroYoutubeUrl:undefined,revision:row.revision};
 }
 
 function contactFields(value:unknown){
@@ -92,15 +93,16 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
     if(!canUpdate)return;
     const publish=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="publish";
     if(publish&&!canPublish)return;
-    if(!companyInput.safeParse(data).success){
-      setError("Check the company details. Use an approved logo image and secure links.");
+    const parsed=companyInput.safeParse(data);
+    if(!parsed.success){
+      setError("Check the company details, logo attachment, and links.");
       return;
     }
     setError("");
     confirm({
       summary:publish?"Publish the company profile":"Save the company profile draft",
       run:async mfaCode=>{
-        const saved=await api<ProfileRecord>(publish?"company/company/publish":"company","POST",{...data,mfaCode});
+        const saved=await api<ProfileRecord>(publish?"company/company/publish":"company","POST",{...parsed.data,mfaCode});
         setEdited(companyProfile(saved));
         profile.reload();
         notify(publish?"Company profile published.":"Company profile draft saved.");
@@ -115,7 +117,7 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
         <form onSubmit={save}>
           <fieldset className="a-form-grid" disabled={!canUpdate}>
             {contacts.map(({key,label,type,max})=><Field key={key} label={label}>
-              <input name={key} type={type} maxLength={max} required={key==="name"||key==="email"||key==="logo"}
+              <input name={key} type={type} maxLength={max} required={key==="name"||key==="email"}
                 value={data[key]} onChange={event=>setEdited({...data,[key]:event.target.value})}/>
             </Field>)}
             <Field label="Office address"><textarea name="officeAddress" required value={data.address.en}
@@ -124,6 +126,9 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
               <input name={key} type="url" maxLength={2048} value={data.socialLinks[key]??""}
                 onChange={event=>setEdited({...data,socialLinks:{...data.socialLinks,[key]:event.target.value||null}})}/>
             </Field>)}
+            <MediaAttachmentControl label="Company logo" src={data.logo} actor={actor}
+              removable={data.logo!==companySettings.logos.header.light.src}
+              onChange={image=>setEdited({...data,logo:image?.src??companySettings.logos.header.light.src})}/>
           </fieldset>
           {error&&<p role="alert">{error}</p>}
           <div className="a-register-actions">

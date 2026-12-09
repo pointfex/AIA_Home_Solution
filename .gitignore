@@ -81,7 +81,6 @@ yarn-error.log*
 .env*
 *.env
 *.env.*
-!/.env.example
 
 # Local database data/backups (Compose uses a named volume, not a bind mount)
 postgres-data/

@@ -324,27 +324,51 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   color: var(--sf-white);
 }
 
-.storefront-hero-backdrop { position: absolute; z-index: -1; inset: 0; }
-.storefront-hero-backdrop img { object-fit: cover; object-position: center 60%; }
-.storefront-hero-backdrop::after {
+.storefront-hero-backdrop,
+.storefront-hero-player,
+.storefront-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, var(--sf-scrim-strong), var(--sf-scrim) 64%);
-  content: "";
+  pointer-events: none;
+}
+.storefront-hero-backdrop { z-index: 0; }
+.storefront-hero-backdrop img { object-fit: cover; object-position: center 60%; }
+.storefront-hero-player {
+  z-index: 1;
+  overflow: hidden;
+  container-type: size;
+}
+.storefront-hero-player[data-ready="false"] { opacity: 0; }
+.storefront-hero-player iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  /* Cover the hero's actual dimensions, including taller copy and narrow previews. */
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  height: max(100cqh, calc(100cqw * 9 / 16));
+  transform: translate(-50%, -50%);
+  border: 0;
+  pointer-events: none;
+}
+.storefront-hero-scrim {
+  z-index: 2;
+  background:
+    linear-gradient(0deg, rgb(10 14 20 / 45%), transparent 55%),
+    linear-gradient(90deg, rgb(10 14 20 / 90%) 0%, rgb(10 14 20 / 77%) 57%, rgb(10 14 20 / 35%) 100%);
 }
 
 .storefront-hero-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+  z-index: 3;
+  display: flex;
   align-items: center;
-  gap: 32px;
   min-height: clamp(500px, 43vw, 640px);
   padding-block: 72px;
 }
-.storefront-hero-inner[data-playing="true"] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
-.storefront-hero-copy { max-width: 610px; }
+.storefront-hero-copy { width: min(100%, 610px); }
 .storefront-eyebrow {
   width: fit-content;
+  color: var(--sf-white);
   margin-bottom: 20px;
   padding-bottom: 8px;
   border-bottom: 2px solid var(--sf-brass);
@@ -352,8 +376,8 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   font-weight: 600;
   letter-spacing: 0.04em;
 }
-.storefront-hero h1 { font: 600 clamp(44px, 5.1vw, 68px)/1.06 var(--sf-serif); letter-spacing: -0.025em; text-wrap: balance; }
-.storefront-hero-description { max-width: 47ch; margin-block: 20px 28px; color: var(--sf-mineral); font-size: 18px; line-height: 28px; }
+.storefront-hero .storefront-hero-heading { color: var(--sf-white); font: 600 clamp(44px, 5.1vw, 68px)/1.06 var(--sf-serif); letter-spacing: -0.025em; text-wrap: balance; }
+.storefront-hero-description { max-width: 47ch; margin-block: 20px 28px; color: #e5e7eb; font-size: 18px; line-height: 28px; }
 .storefront-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .storefront-button, .storefront-video-toggle, .storefront-footer-cta {
   display: inline-flex;
@@ -374,15 +398,6 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
 .storefront-button:hover, .storefront-footer-cta:hover { background: var(--sf-brass-deep); }
 .storefront-button-outline { border-color: var(--sf-dark-border); background: var(--sf-dark); color: var(--sf-white); }
 .storefront-button-outline:hover { background: var(--sf-dark-elevated); color: var(--sf-white); }
-.storefront-hero-media iframe {
-  display: block;
-  width: 100%;
-  min-height: 200px;
-  aspect-ratio: 16 / 9;
-  border: 1px solid var(--sf-dark-border);
-  border-radius: var(--sf-radius-card);
-  background: var(--sf-dark);
-}
 .storefront-video-toggle {
   border-color: var(--sf-dark-border);
   background: var(--sf-dark);
@@ -390,7 +405,6 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   cursor: pointer;
 }
 .storefront-video-toggle:hover { background: var(--sf-dark-elevated); }
-.storefront-hero-media iframe + button { margin-top: 8px; }
 
 .storefront-section { padding-block: clamp(48px, 6.25vw, 88px); }
 .storefront-section-head {
@@ -648,12 +662,13 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   background: var(--sf-dark-elevated);
   color: var(--sf-white);
 }
-.storefront-after-footer ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px; }
+.storefront-after-footer ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
 .storefront-footer .storefront-after-footer a {
+  justify-content: center;
+  min-width: 56px;
   min-height: 56px;
   padding-inline: 8px;
   border-radius: var(--sf-radius-control);
-  font-weight: 600;
   transition: background-color var(--sf-motion);
 }
 .storefront-after-footer a:hover { background: var(--sf-dark); }
@@ -662,13 +677,17 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
 
 @media (width < 1024px) {
   .storefront-spaces, .storefront-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .storefront-footer-grid, .storefront-after-footer ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storefront-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storefront-hero-scrim {
+    background:
+      linear-gradient(0deg, rgb(10 14 20 / 45%), transparent 55%),
+      linear-gradient(90deg, rgb(10 14 20 / 90%), rgb(10 14 20 / 74%));
+  }
 }
 
 @media (width < 768px) {
-  .storefront-hero-inner, .storefront-hero-inner[data-playing="true"], .storefront-future-grid { grid-template-columns: minmax(0, 1fr); }
-  .storefront-hero-inner { align-content: center; padding-block: 48px; }
-  .storefront-hero-backdrop::after { background: var(--sf-scrim); }
+  .storefront-future-grid { grid-template-columns: minmax(0, 1fr); }
+  .storefront-hero-inner { padding-block: 48px; }
   .storefront-future-grid { gap: 20px; }
   .storefront-future-copy { padding-block: 8px; }
   .storefront-assurances, .storefront-certificates, .storefront-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -678,7 +697,7 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   .storefront-hero-actions { display: grid; }
   .storefront-catalog-grid, .storefront-spaces, .storefront-assurances, .storefront-certificates, .storefront-review-grid { grid-template-columns: minmax(0, 1fr); }
   .storefront-spaces a { min-height: 190px; }
-  .storefront-footer-grid, .storefront-after-footer ul { grid-template-columns: minmax(0, 1fr); }
+  .storefront-footer-grid { grid-template-columns: minmax(0, 1fr); }
   .storefront-footer-grid { gap: 24px; }
 }
 

@@ -195,6 +195,8 @@ async function handle(request:Request) {
       if(path==="/bind-phone")return await bindPhone(request,raw);
       if(path==="/change-password")return await changeOwnPassword(request,raw);
       let body:unknown=raw;
+      if(path==="/sign-out"||path==="/revoke-sessions"||path==="/revoke-other-sessions")body=z.object({}).strict().parse(raw);
+      if(path==="/revoke-session")body=z.object({token:z.string().min(1).max(512)}).strict().parse(raw);
       if(path==="/sign-in/email"){
         const input=login.parse(raw);
         const normalized=normalizePhone(input.email);
@@ -218,13 +220,15 @@ async function handle(request:Request) {
         body=enrollment.parse(raw);
       }
       if(path==="/two-factor/verify-totp"||path==="/two-factor/verify-backup-code"){
+        const verifyBackup=path.endsWith("verify-backup-code");
+        const verification=verifyBackup?recovery.parse(raw):otp.parse(raw);
         const user=await currentIdentity(request.headers);
         if(user){
           if(!requiresMfa(user.kind))throw new HttpError(403,"AUTHENTICATOR_NOT_REQUIRED");
-          if(path.endsWith("verify-backup-code")&&!user.enrolled)throw new HttpError(403,"TOTP_NOT_ENABLED");
+          if(verifyBackup&&!user.enrolled)throw new HttpError(403,"TOTP_NOT_ENABLED");
           await limit(request,"verify",user.id);
         }
-        body=path==="/two-factor/verify-totp"?otp.parse(raw):{code:recoveryDigest(recovery.parse(raw).code)};
+        body=verifyBackup?{code:recoveryDigest(verification.code)}:verification;
       }
       if(path==="/two-factor/generate-backup-codes")body=z.object({password:password.optional()}).strict().parse(raw);
       const headers=new Headers(request.headers);

@@ -226,7 +226,7 @@ export function LoginPanel({
       const data=await send("sign-in/social",{provider:"google"});
       if(!data.url)throw new Error("Google sign-in is unavailable right now.");
       const url=new URL(data.url);
-      if(url.origin!=="https://accounts.google.com")throw new Error("Google sign-in is unavailable.");
+      if(url.origin!=="https://accounts.google.com"||url.searchParams.get("prompt")!=="select_account")throw new Error("Google sign-in is unavailable.");
       location.assign(url.href);
     }catch(error){
       setMessage(error instanceof Error?error.message:"Google sign-in could not be started.");

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { publishedCatalogDomains } from "@/lib/catalog-taxonomy";
-import { companySettings } from "@/lib/business/company-settings";
+import { homepagePresentation, officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
 import { Brand } from "./brand";
 import { CatalogDomainIcon } from "./home-content";
 import { SocialLinks } from "./contact-details";
-import { usePublished, useSiteCopy } from "./published-provider";
+import { usePublished } from "./published-provider";
 
 const siteLinks = [
   { label: "Home", href: "/en" },
@@ -28,13 +28,13 @@ const policyLinks = [
 const quoteUrl = "/en/request?entry=direct&type=quotation";
 
 export function Footer() {
-  const { company, connected, categories } = usePublished();
-  const { address, email, phone, whatsapp } = company.contact;
+  const site = usePublished();
+  const { company, connected, categories } = site;
+  const office = storefrontOffice(site, "en");
+  const { address, phone, email, whatsapp } = office;
   const hasSocialLinks = Object.values(company.socialLinks).some(Boolean) || company.social.some(({ url }) => url) || whatsapp;
-  const copy = useSiteCopy("en");
-  const office = address?.en.trim() || companySettings.contact.address.en;
-  const directions = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: office })}`;
-  const map = `https://maps.google.com/maps?${new URLSearchParams({ q: office, output: "embed" })}`;
+  const { footerTagline, footerCopyright, footerAddressSummary } = homepagePresentation(site);
+  const { directions, embed } = officeMapLinks(office);
   const domains = connected ? publishedCatalogDomains(categories) : [];
 
   return (
@@ -46,7 +46,7 @@ export function Footer() {
               <div className="storefront-footer-brand" data-custom={company.logos.footer.dark.src === company.logos.footer.light.src}>
                 <Brand locale="en" placement="footer" appearance="dark" />
               </div>
-              <p className="storefront-footer-summary">{copy.footerCopy}</p>
+              {footerTagline && <p className="storefront-footer-summary">{footerTagline}</p>}
               {hasSocialLinks && <SocialLinks locale="en" />}
             </div>
             <nav aria-labelledby="footer-explore">
@@ -58,13 +58,14 @@ export function Footer() {
               {policyLinks.map(({ label, href }) => <Link key={href} href={href}>{label}</Link>)}
             </nav>
             <div>
-              <h2>Dhaka office</h2>
+              <h2>Office</h2>
+              {footerAddressSummary && <p>{footerAddressSummary}</p>}
               <address className="storefront-footer-contact">
-                <p><Icon name="pin" /><span>{office}</span></p>
+                <p><Icon name="pin" /><span>{address}</span></p>
                 {phone && <a href={`tel:${phone}`}>{phone}</a>}
                 {email && <a href={`mailto:${email}`}>{email}</a>}
               </address>
-              <iframe className="storefront-footer-map" src={map} title="Google Maps — Dhaka office"
+              <iframe className="storefront-footer-map" src={embed} title="Google Maps — office"
                 loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
               <a className="storefront-footer-map-link" href={directions} target="_blank" rel="noopener noreferrer">
                 Open in Google Maps <Icon name="diagonal" />
@@ -72,14 +73,14 @@ export function Footer() {
               <Link className="storefront-footer-cta" href={quoteUrl}>Request Quotation <Icon name="arrow" /></Link>
             </div>
           </div>
-          <p className="storefront-footer-copyright">© 2026 AI Home Solution BD Limited</p>
+          {footerCopyright && <p className="storefront-footer-copyright">{footerCopyright}</p>}
         </div>
       </div>
       <nav className="storefront-after-footer" aria-label="Lighting and catalogs">
         <ul className="storefront-wrap">
           {domains.length ? domains.map(({ id, name, href }) => (
-            <li key={id}><Link href={href}><CatalogDomainIcon domain={id} /> <span>{name}</span></Link></li>
-          )) : <li><Link href="/en/products">Browse the catalog</Link></li>}
+            <li key={id}><Link href={href} aria-label={name} title={name}><CatalogDomainIcon domain={id} /></Link></li>
+          )) : <li><Link href="/en/products" aria-label="Browse the catalog" title="Browse the catalog"><CatalogDomainIcon domain="catalog" /></Link></li>}
         </ul>
       </nav>
     </footer>

@@ -1,8 +1,9 @@
 import {reviewSchema,navigationSchema} from './editorial.ts';
 import {z} from "zod";
+import {youtubeVideoId} from "./youtube.ts";
 export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000)}).strict();
 export const slug=z.string().regex(/^[a-z0-9][a-z0-9-]{0,100}$/);
-export const imagePath=z.string().max(1000).regex(/^\/(?:images|branding|api\/media)\/[a-zA-Z0-9/_.-]+$/).refine(v=>!v.includes(".."));
+export const imagePath=z.string().max(1000).regex(/^\/(?:api\/media\/[a-zA-Z0-9_-]+|(?:images|branding)\/[a-zA-Z0-9/_.-]+)$/).refine(v=>!v.includes(".."));
 export const mediaSchema=z.object({src:imagePath,alt:localized,kind:z.enum(["concept","verified"])}).strict();
 export const moneyInput=z.string().regex(/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/);
 export const productPublicSchema=z.object({slug,category:slug,name:localized,description:localized,illustration:z.enum(["linear","halo","lock","switch","sensor","camera","speaker","outdoor","network"]),images:z.array(mediaSchema).max(12),specifications:z.array(z.object({label:localized,value:localized}).strict()).max(50),status:z.enum(["draft","published"]),contentKind:z.enum(["concept","verified-product"]),brand:z.string().trim().max(120).optional(),cameraType:z.string().trim().max(120).optional(),manufacturerUrl:z.url().refine(s=>s.startsWith("https://")).optional(),collections:z.array(z.enum(["featured","new-arrivals","new-designs","hikvision"])).max(4).optional(),availabilityStatus:z.enum(["in-stock","pre-order"]).default("in-stock"),priceVisibility:z.enum(["inherit","show","hide"]).default("inherit")}).strict();
@@ -13,14 +14,65 @@ export const servicePublicSchema=z.object({slug,name:localized,description:local
 export const serviceInput=z.object({id:z.string().optional(),revision:z.number().int().nonnegative(),categoryId:z.string(),editorial:servicePublicSchema,relatedProductIds:z.array(z.string()).max(30).default([])}).strict();
 export const projectPublicSchema=z.object({slug,name:localized,category:localized,location:localized.nullable(),client:localized.optional(),scope:z.array(localized).max(30).optional(),deliverables:z.array(localized).max(30).optional(),cover:mediaSchema,gallery:z.array(mediaSchema).max(20),description:localized,areas:z.array(slug).max(20),status:z.enum(["draft","published"]),contentKind:z.enum(["concept","completed-project"])}).strict();
 export const jobPublicSchema=z.object({slug,title:localized,team:localized,location:localized,description:localized,responsibilities:z.array(localized).max(30),requirements:z.array(localized).max(30),status:z.enum(['draft','published']),applicationsOpen:z.boolean().default(false)}).strict();
-export const contentBodySchema=z.object({review:reviewSchema.optional(),navigation:navigationSchema.optional(),job:jobPublicSchema.optional(),project:projectPublicSchema.optional(),copy:z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.string().max(15000),z.array(z.string().max(2000)).max(30)])).default({}),leadership:z.object({name:z.string().max(160),designation:z.string().max(160),biography:z.string().max(10000),photo:imagePath.optional()}).optional(),heroImage:imagePath.optional(),hiddenSections:z.array(z.enum(["categories","services","projects","reviews","trust","cta"])).max(6).default([])}).strict();
+export const heroYoutubeUrlInput=z.string().trim().max(2048).nullable().transform((value,ctx)=>{
+  if(!value)return null;
+  const id=youtubeVideoId(value);
+  if(id)return `https://www.youtube.com/watch?v=${id}`;
+  ctx.addIssue({code:"custom",message:"Enter a YouTube video URL or leave it blank."});
+  return z.NEVER;
+});
+const storefrontCtaHref=z.string().trim().min(1).max(2048).refine(value=>{
+  if(/[\s\\]/.test(value)||/[\u0000-\u001f\u007f]/.test(value))return false;
+  if(value.startsWith("/"))return !value.startsWith("//");
+  try {
+    const url=new URL(value);
+    return value.startsWith("https://")&&url.protocol==="https:"&&!url.username&&!url.password;
+  } catch {
+    return false;
+  }
+},"Use a site path beginning with / or an HTTPS URL.");
+const homepageCta=z.object({label:z.string().trim().min(1).max(80),href:storefrontCtaHref}).strict();
+export const homepageSectionsSchema=z.object({
+  headline:z.string().trim().min(1).max(180).optional(),
+  subtitle:z.string().trim().max(1000).optional(),
+  primaryCta:homepageCta.optional(),
+  secondaryCta:homepageCta.optional(),
+  heroYoutubeUrl:heroYoutubeUrlInput.optional(),
+  footerTagline:z.string().trim().max(500).optional(),
+  footerCopyright:z.string().trim().max(200).optional(),
+  footerAddressSummary:z.string().trim().max(240).optional(),
+}).strict();
+const publicPhone=z.string().trim().max(40).regex(/^(?:\+?[0-9() .-]*[0-9][0-9() .-]*)?$/,"Use a phone number or leave it blank.");
+export const officeLocationSchema=z.object({
+  address:z.string().trim().min(1).max(300),
+  phone:publicPhone,
+  whatsapp:publicPhone.refine(value=>!value||/^[1-9]\d{7,14}$/.test(value.replace(/\D/g,"")),"Use an international WhatsApp number or leave it blank."),
+  email:z.union([z.email(),z.literal("")]),
+  coordinates:z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().nullable(),
+}).strict();
+
+export const contentBodySchema=z.object({review:reviewSchema.optional(),navigation:navigationSchema.optional(),job:jobPublicSchema.optional(),project:projectPublicSchema.optional(),copy:z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.string().max(15000),z.array(z.string().max(2000)).max(30)])).default({}),leadership:z.object({name:z.string().max(160),designation:z.string().max(160),biography:z.string().max(10000),photo:imagePath.optional()}).optional(),heroImage:imagePath.optional(),homepage:homepageSectionsSchema.optional(),officeLocation:officeLocationSchema.optional(),hiddenSections:z.array(z.enum(["categories","services","projects","reviews","trust","cta"])).max(6).default([])}).strict();
+// A malformed stored video URL must not hide the rest of the published homepage.
+export const publishedContentBodySchema=z.preprocess(raw=>{
+  if(!raw||typeof raw!=="object"||!("homepage" in raw))return raw;
+  const homepage=raw.homepage;
+  if(!homepage||typeof homepage!=="object"||!("heroYoutubeUrl" in homepage)||
+    heroYoutubeUrlInput.safeParse(homepage.heroYoutubeUrl).success)return raw;
+  return {...raw,homepage:{...homepage,heroYoutubeUrl:null}};
+},contentBodySchema);
 export const contentInput=z.object({
   id:z.string().optional(),slug,kind:z.enum(["PAGE","PROJECT","REVIEW","CAREER"]),
   revision:z.number().int().nonnegative(),title:localized,
   body:z.object({en:contentBodySchema,bn:contentBodySchema}).strict(),
   seo:z.object({en:z.object({title:z.string().max(160),description:z.string().max(320)}),bn:z.object({title:z.string().max(160),description:z.string().max(320)})}).strict(),
-}).strict();
-export const companyInput=z.object({revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(160),address:localized,phone:z.string().max(40),email:z.email(),whatsapp:z.string().max(40),logo:imagePath,socialLinks:z.record(z.enum(["facebookUrl","instagramUrl","youtubeUrl","linkedinUrl"]),z.union([z.url().refine(s=>s.startsWith("https://")),z.null()]))}).strict();
+}).strict().superRefine((input,ctx)=>{
+  for(const locale of ["en","bn"] as const){
+    const body=input.body[locale];
+    if(body.homepage&&(input.kind!=="PAGE"||input.slug!=="home"))ctx.addIssue({code:"custom",path:["body",locale,"homepage"],message:"Homepage settings belong on the homepage."});
+    if(body.officeLocation&&(input.kind!=="PAGE"||input.slug!=="contact"))ctx.addIssue({code:"custom",path:["body",locale,"officeLocation"],message:"Office details belong on the contact page."});
+  }
+});
+export const companyInput=z.object({revision:z.number().int().nonnegative(),name:z.string().trim().min(1).max(160),address:localized,phone:z.string().max(40),email:z.email(),whatsapp:z.string().max(40),logo:imagePath,socialLinks:z.record(z.enum(["facebookUrl","instagramUrl","youtubeUrl","linkedinUrl"]),z.union([z.url().refine(s=>s.startsWith("https://")),z.null()])),heroYoutubeUrl:heroYoutubeUrlInput.optional()}).strict();
 export const inquiryInput=z.object({idempotencyKey:z.uuid(),kind:z.enum(["CONSULTATION","PRODUCT_QUOTATION","MULTI_PRODUCT_QUOTATION","SERVICE_BOOKING","SITE_VISIT","OFFICE_VISIT","INSTALLATION","ENQUIRY"]),name:z.string().trim().min(2).max(120),email:z.union([z.email(),z.literal("")]),phone:z.string().trim().regex(/^\+?[\d\s()-]{8,24}$/).refine(v=>v.replace(/\D/g,"").length>=8),address:z.string().max(1000),requirements:z.string().max(10000),preferredCommunication:z.enum(["phone","email","whatsapp"]),preferredDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),items:z.array(z.object({slug,quantity:z.number().int().min(1).max(99)}).strict()).max(100),serviceSlug:slug.optional(),serviceSlugs:z.array(slug).max(20).optional(),website:z.string().max(0).optional(),consent:z.literal(true)}).strict().refine(input=>input.preferredCommunication!=="email"||!!input.email,{path:["email"],message:"Email is required for email follow-up."});
 export const lineSchema=z.object({id:z.string().max(100),code:z.string().max(100),description:z.string().trim().min(1).max(4000),unit:z.string().min(1).max(20),quantity:z.string().regex(/^\d+(?:\.\d{1,4})?$/),unitPrice:moneyInput}).strict();
 export const quotationSchema=z.object({client:z.string().trim().min(1).max(200),attention:z.string().max(160),email:z.union([z.email(),z.literal("")]),address:z.string().max(1000),project:z.string().max(500),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),validUntil:z.string().max(10),items:z.array(lineSchema).min(1).max(200),discount:moneyInput,taxPercent:moneyInput,charges:moneyInput,terms:z.string().max(4000),paymentTerms:z.string().max(2000),deliveryTerms:z.string().max(2000),notes:z.string().max(4000)}).strict();
