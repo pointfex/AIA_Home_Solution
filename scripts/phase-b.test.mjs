@@ -1,14 +1,114 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {hasAccess,effectiveScopes} from '../lib/business/access.ts';
+import {execFileSync} from 'node:child_process';
+import {canManageUser,hasAccess,effectiveScopes,primaryRole,requiresMfa} from '../lib/business/access.ts';
+import {
+  EMAIL_MAX,
+  evaluatePasswordStrength,
+  FULL_NAME_MAX,
+  normalizePhone,
+  PASSWORD_MAX,
+  validateFullName,
+  validateOptionalEmail,
+  validateStrongPassword,
+} from '../lib/business/auth-identity.mjs';
 import {productPublicSchema,inquiryInput,imagePath,contentInput,companyInput} from '../lib/business/validation.ts';
 import {validateCart} from '../lib/cart.ts';
 import {redactIdentities} from '../lib/business/identity-redaction.ts';
 import {canOpenModule,canonicalModule} from '../lib/business/workspace-access.ts';
 import {workspaceModules} from '../lib/business/modules.ts';
-import {authenticatorCode,base32,verifyAuthenticator} from '../lib/business/totp.ts';
+import {authenticatorCode,authenticatorStep,base32,verifyAuthenticator} from '../lib/business/totp.ts';
+import {googleAvatarUrl} from '../lib/business/administration-avatar.ts';
+import {matchesDirectoryView,resolveDirectoryView} from '../lib/business/administration.ts';
 test('authenticator rotation follows RFC 6238 SHA-1 vectors and Base32 encoding',()=>{assert.equal(base32(Buffer.from('foo')),'MZXW6');assert.equal(authenticatorCode('12345678901234567890',59000),'287082');assert.equal(authenticatorCode('12345678901234567890',1111111109000),'081804');assert.equal(verifyAuthenticator('12345678901234567890','287082',59000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',89000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',120000),false);assert.equal(verifyAuthenticator('12345678901234567890','28708a',59000),false);});
 const staff={id:'test-only',active:true,root:false,customerOnly:false,roles:['TEST ONLY'],allowed:['products.view'],denied:[]};
+test('four tiers cap legacy scope grants and require MFA for both administrator roles',()=>{
+ assert.equal(primaryRole(['CUSTOMER','STAFF','ADMIN']),'ADMIN');
+ assert.deepEqual(['SUPER_ADMIN','ADMIN','STAFF','CUSTOMER'].map(requiresMfa),[true,true,false,false]);
+ const actualStaff={...staff,kind:'STAFF'};
+ for(const scope of ['sales.view','requests.view','email.view'])assert.equal(hasAccess(actualStaff,scope),true);
+ for(const scope of ['sales.update','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
+ for(const moduleId of ['orders','requests','email'])assert.equal(canOpenModule(actualStaff,moduleId),true);
+ for(const moduleId of ['dashboard','users','products','templates','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
+});
+test('only Super Admin can assign Admin and no operator can modify a protected root',()=>{
+ assert.equal(canManageUser('ADMIN','CUSTOMER','STAFF'),true);
+ assert.equal(canManageUser('ADMIN','CUSTOMER','CUSTOMER'),false);
+ assert.equal(canManageUser('ADMIN','STAFF','CUSTOMER'),true);
+ assert.equal(canManageUser('ADMIN','STAFF','STAFF'),true);
+ for(const target of ['ADMIN','SUPER_ADMIN'])assert.equal(canManageUser('ADMIN',target,'CUSTOMER'),false);
+ assert.equal(canManageUser('ADMIN','CUSTOMER','ADMIN'),false);
+ assert.equal(canManageUser('SUPER_ADMIN','CUSTOMER','ADMIN'),true);
+ assert.equal(canManageUser('SUPER_ADMIN','SUPER_ADMIN','CUSTOMER'),false);
+ assert.equal(canManageUser('SUPER_ADMIN','STAFF','STAFF',true),false);
+ assert.equal(canManageUser('SUPER_ADMIN','ADMIN','SUPER_ADMIN'),false);
+});
+test('step-up identifies the matched authenticator time step so it can be consumed once',()=>{
+ const secret='12345678901234567890';
+ assert.equal(authenticatorStep(secret,'287082',59000),1n);
+ assert.equal(authenticatorStep(secret,'287082',89000),1n);
+ assert.equal(authenticatorStep(secret,'287082',120000),null);
+});
+test('directory views honor explicit tab selection and include every user tier on All Users',()=>{
+ assert.equal(resolveDirectoryView(undefined,false),'all');
+ assert.equal(resolveDirectoryView(undefined,true),'team');
+ assert.equal(resolveDirectoryView('all',true),'all');
+ assert.equal(resolveDirectoryView('customers',true),'customers');
+ assert.equal(resolveDirectoryView('disabled',true),'disabled');
+ const roster=[
+  {id:'sa',role:'SUPER_ADMIN',disabledAt:null},
+  {id:'ad',role:'ADMIN',disabledAt:null},
+  {id:'st',role:'STAFF',disabledAt:'2026-12-09T00:00:00Z'},
+  {id:'cu',role:'CUSTOMER',disabledAt:null},
+ ];
+ assert.deepEqual(roster.filter(u=>matchesDirectoryView(u,'team')).map(u=>u.id),['sa','ad','st']);
+ assert.deepEqual(roster.filter(u=>matchesDirectoryView(u,'all')).map(u=>u.id),['sa','ad','st','cu']);
+ assert.deepEqual(roster.filter(u=>matchesDirectoryView(u,'customers')).map(u=>u.id),['cu']);
+ assert.deepEqual(roster.filter(u=>matchesDirectoryView(u,'disabled')).map(u=>u.id),['st']);
+});
+test('avatars only accept ordinary HTTPS URLs on Google profile image hosts',()=>{
+ const url='https://lh3.googleusercontent.com/profile=test';
+ assert.equal(googleAvatarUrl(url),url);
+ for(const input of [null,'https://lh3.googleusercontent.com.example.test/x','http://lh3.googleusercontent.com/x',
+   'https://user@lh3.googleusercontent.com/x','https://lh3.googleusercontent.com:1234/x','data:image/png;base64,xxx']){
+  assert.equal(googleAvatarUrl(input),null);
+ }
+});
+test('phone identifiers normalize local and international input to one identity',()=>{
+ for(const input of ['01700 123456','+880 (1700) 123456','008801700123456','8801700123456','019-1234-5678']){
+  assert.equal(normalizePhone(input),input.includes('19')?'+8801912345678':'+8801700123456');
+ }
+ assert.equal(normalizePhone('+1 415 555 0199'),'+14155550199');
+ for(const invalid of ['01012345678','01112345678','01212345678','+8801212345678','01700123456 ext 12','123','user@example.com','+123+45678901']){
+  assert.equal(normalizePhone(invalid),null,invalid);
+ }
+});
+test('registration full name, optional email, and strong password validation enforce length and format limits',()=>{
+ const cleanName=validateFullName('  Tariqul   Islam  ');
+ assert.equal(cleanName.ok,true);
+ if(cleanName.ok)assert.equal(cleanName.value,'Tariqul Islam');
+ assert.equal(validateFullName('A').ok,false);
+ assert.equal(validateFullName('A'.repeat(FULL_NAME_MAX+1)).ok,false);
+ assert.equal(validateFullName('<script>alert(1)</script>').ok,false);
+ assert.equal(validateFullName('Name\u0000Test').ok,false);
+
+ assert.deepEqual(validateOptionalEmail(''),{ok:true,value:undefined});
+ assert.deepEqual(validateOptionalEmail('  User@Example.COM '),{ok:true,value:'user@example.com'});
+ assert.equal(validateOptionalEmail('not-an-email').ok,false);
+ assert.equal(validateOptionalEmail('bad@phone.aia.invalid').ok,false);
+ assert.equal(validateOptionalEmail(`${'a'.repeat(EMAIL_MAX)}@example.com`).ok,false);
+
+ assert.equal(validateStrongPassword('Short1!').ok,false);
+ assert.equal(validateStrongPassword('lowercase1!').ok,false);
+ assert.equal(validateStrongPassword('UPPERCASE1!').ok,false);
+ assert.equal(validateStrongPassword('NoNumbers!!').ok,false);
+ assert.equal(validateStrongPassword('NoSpecial123').ok,false);
+ assert.equal(validateStrongPassword(`${'Aa1!'.repeat(18)}x`).ok,false);
+ assert.equal(PASSWORD_MAX,72);
+ assert.equal(validateStrongPassword('StrongPass1!').ok,true);
+ assert.equal(evaluatePasswordStrength('StrongPass1!').label,'Strong');
+ assert.equal(evaluatePasswordStrength('weak').label,'Weak');
+});
 test('premium module routes enforce effective permissions, canonical aliases and Root-only areas',()=>{
  assert.equal(canOpenModule(staff,'products'),true);
  for(const id of ['users','roles','requests','settings','root-admin','audit-logs','unknown'])assert.equal(canOpenModule(staff,id),false);
@@ -59,4 +159,34 @@ test('CMS accepts bilingual CEO content but refuses unknown body structures',()=
  assert.equal(contentInput.safeParse(page).success,true);
  assert.equal(contentInput.safeParse({...page,body:{...page.body,en:{copy:{},script:'<script>'}}}).success,false);
  assert.equal(companyInput.safeParse({revision:0,name:'TEST ONLY',address:{en:'',bn:''},phone:'',email:'test@example.invalid',whatsapp:'',logo:'/images/test-only.webp',socialLinks:{facebookUrl:null,instagramUrl:null,youtubeUrl:null,linkedinUrl:null}}).success,true);
+});
+
+
+test('native and portable Argon2id verify the same stored credentials', () => {
+  const moduleUrl = new URL('../lib/server/auth-password.ts', import.meta.url).href;
+  const child = `
+    import crypto from 'node:crypto';
+    import {syncBuiltinESMExports} from 'node:module';
+    import assert from 'node:assert/strict';
+    const [moduleUrl, engine, otherHash] = process.argv.slice(1);
+    if (engine === 'portable') {
+      crypto.argon2 = undefined;
+      syncBuiltinESMExports();
+    }
+    const {hashPassword, verifyPassword} = await import(moduleUrl);
+    const password = 'deterministic unit test input 🧪';
+    if (otherHash) {
+      assert.equal(await verifyPassword({hash:otherHash,password}), true);
+      assert.equal(await verifyPassword({hash:otherHash,password:'different test input'}), false);
+    }
+    assert.equal(await verifyPassword({hash:'argon2id:v1:invalid',password}), false);
+    process.stdout.write(await hashPassword(password));
+  `;
+  const run = (engine, previous) => execFileSync(process.execPath, [
+    '--conditions=react-server', '--input-type=module', '--eval', child, moduleUrl, engine, previous,
+  ], {encoding:'utf8', timeout: 10000});
+  const nativeHash = run('native', '');
+  assert.match(nativeHash, /^argon2id:v1:[a-f0-9]{32}:[a-f0-9]{64}$/);
+  const portableHash = run('portable', nativeHash);
+  run('native', portableHash);
 });

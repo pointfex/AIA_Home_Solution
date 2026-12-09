@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 // Focused integration checks against the approved local database and dev server.
 // Synthetic users are suspended and sessions revoked on exit. No owner credentials used.
 import {PrismaClient} from '@prisma/client';
@@ -18,8 +19,8 @@ try{
  const editor=await account(['products.view','products.create','products.update','products.publish','products.archive','categories.view','categories.create','categories.update','categories.publish','content.view','content.create','content.update','content.publish','company.view','company.update','company.publish','requests.view','requests.update','pricing.create','pricing.update','pricing.view','users.view','users.manage','roles.manage','audit.view','projects.view','projects.create','projects.update','projects.publish']);
  const limited=await account(['products.view','users.view']);
  await check('Anonymous privileged API denied',()=>request('/api/admin/products',{status:401}));
- await check('Invalid password rejected generically',()=>request('/api/auth/sign-in/email',{method:'POST',body:{email:editor.user.email,password:'incorrect-verification-only'},status:401}));
- await check('Knowing the private owner email does not authenticate',()=>request('/api/auth/sign-in/email',{method:'POST',body:{email:privateIdentity,password:'incorrect-verification-only'},status:401}));
+ await check('Invalid password rejected generically',()=>request('/api/auth/sign-in/email',{method:'POST',body:{email:editor.user.email,password:randomBytes(24).toString('hex')},status:401}));
+ await check('Knowing the private owner email does not authenticate',()=>request('/api/auth/sign-in/email',{method:'POST',body:{email:privateIdentity,password:randomBytes(24).toString('hex')},status:401}));
  await check('Unsafe account mutation endpoints are unavailable',async()=>{for(const path of ['update-user','change-email','delete-user','two-factor/disable'])await request('/api/auth/'+path,{method:'POST',body:{},status:404});});
  await check('Real credential sign-in creates secure cookie session',async()=>{for(const actor of [editor,limited])await request('/api/auth/sign-in/email',{actor,method:'POST',body:{email:actor.user.email,password:actor.password}});assert(editor.cookies.includes('session_token'));});
  await check('Limited staff cannot change products or retrieve inquiry data',async()=>{await request('/api/admin/products',{actor:limited,method:'POST',body:{},status:403});await request('/api/admin/requests',{actor:limited,status:403});});

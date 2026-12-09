@@ -2,7 +2,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
-import { dictionaries } from "@/lib/i18n";
 import { Icon } from "@/components/ui/icon";
 
 const storageKey = "aia-onboarding-token";
@@ -31,7 +30,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
   const [showPassword, setShowPassword] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [showConfirmation, setShowConfirmation] = useState(false);
-  const d = dictionaries[locale];
+  const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
@@ -64,31 +63,25 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
     event.preventDefault();
     if (!activeToken) {
       setMessage(
-        locale === "bn"
-          ? "আপনার আমন্ত্রণ লিংক বা টোকেন দিন।"
-          : "Paste your invitation link or token to activate your account.",
+        "Paste your invitation link or token to activate your account.",
       );
       return;
     }
     if (name.trim().length < 2) {
       setMessage(
-        locale === "bn"
-          ? "কমপক্ষে ২ অক্ষরের নাম লিখুন।"
-          : "Enter your name (at least 2 characters).",
+        "Enter your name (at least 2 characters).",
       );
       return;
     }
     if (password.length < 16) {
       setMessage(
-        locale === "bn"
-          ? "পাসওয়ার্ড কমপক্ষে ১৬ অক্ষরের হতে হবে।"
-          : "Password must be at least 16 characters.",
+        "Password must be at least 16 characters.",
       );
       return;
     }
     if (password !== confirmation) {
       setMessage(
-        locale === "bn" ? "পাসওয়ার্ড দুটি মিলছে না।" : "Passwords must match.",
+        "Passwords must match.",
       );
       return;
     }
@@ -98,9 +91,13 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
       const response = await fetch("/api/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: activeToken, name, password }),
+        body: JSON.stringify({ token: activeToken, name, password, ...(phone ? {phone} : {}) }),
       });
       const result = await response.json();
+      if (result.error === "PHONE_REQUIRED") {
+        setMessage("Enter the phone number you will use to sign in.");
+        return;
+      }
       if (!response.ok) throw Error(result.error);
       setToken("");
       setManualToken("");
@@ -112,9 +109,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
       setDone(true);
     } catch {
       setMessage(
-        locale === "bn"
-          ? "লিংক ব্যবহার করা যায়নি। নতুন লিংকের জন্য প্রশাসকের সঙ্গে যোগাযোগ করুন।"
-          : "This link could not be used. It may have expired or already been consumed. Request a new link from your administrator.",
+        "This link could not be used. It may have expired or already been consumed. Request a new link from your administrator.",
       );
     } finally {
       setBusy(false);
@@ -122,14 +117,9 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
   }
 
   return (
-    <main id="main-content" className="section-space security-panel">
+    <main id="main-content" className="section-space security-panel account-auth" lang="en">
       <div className="shell narrow">
-        <p className="section-label">
-          {locale === "bn" ? "AIA · অ্যাকাউন্ট অনবোর্ডিং" : "AIA · Account onboarding"}
-        </p>
-        <h1>
-          {locale === "bn" ? "অ্যাকাউন্ট প্রস্তুত করুন" : "Set up your account"}
-        </h1>
+        <h1>Set up your account</h1>
         {message && (
           <p role="alert" className="notice security-alert">
             {message}
@@ -137,9 +127,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
         )}
         {done ? (
           <p role="status" className="notice">
-            {locale === "bn"
-              ? "অ্যাকাউন্ট প্রস্তুত। এখন লগইন করুন।"
-              : "Your account is ready. Sign in using the password you chose."}
+            Your account is ready. Sign in using the password you chose.
           </p>
         ) : (
           <section className="security-card">
@@ -147,28 +135,20 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
               <fieldset disabled={busy}>
                 {!token && (
                   <label className="field">
-                    <span>
-                      {locale === "bn"
-                        ? "আমন্ত্রণ লিংক বা টোকেন"
-                        : "Invitation link or token"}
-                    </span>
+                    <span>Invitation link or token</span>
                     <input
                       name="token"
                       required
                       spellCheck={false}
                       value={manualToken}
                       onChange={(e) => setManualToken(e.target.value)}
-                      placeholder={
-                        locale === "bn"
-                          ? "https://…/onboarding#token=… লিংক বা টোকেন পেস্ট করুন"
-                          : "Paste https://…/onboarding#token=… or token"
-                      }
+                      placeholder="Paste your link or token"
                       autoComplete="off"
                     />
                   </label>
                 )}
                 <label className="field">
-                  <span>{locale === "bn" ? "নাম" : "Name"}</span>
+                  <span>Full name</span>
                   <input
                     name="name"
                     required
@@ -179,11 +159,12 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                   />
                 </label>
                 <label className="field">
-                  <span>
-                    {locale === "bn"
-                      ? "নতুন পাসওয়ার্ড (কমপক্ষে ১৬ অক্ষর)"
-                      : "New password · at least 16 characters"}
-                  </span>
+                  <span>Phone number (if your invitation did not include one)</span>
+                  <input name="phone" type="tel" autoComplete="tel" value={phone}
+                    onChange={(event) => setPhone(event.target.value)} maxLength={40}/>
+                </label>
+                <label className="field">
+                  <span>New password (at least 16 characters)</span>
                   <span className="password-field">
                     <input
                       name="password"
@@ -198,7 +179,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                     <button
                       type="button"
                       className="icon-button"
-                      aria-label={showPassword ? d.hidePassword : d.showPassword}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
                       onClick={() => setShowPassword(!showPassword)}
                     >
@@ -207,11 +188,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                   </span>
                 </label>
                 <label className="field">
-                  <span>
-                    {locale === "bn"
-                      ? "পাসওয়ার্ড আবার লিখুন"
-                      : "Confirm password"}
-                  </span>
+                  <span>Confirm password</span>
                   <span className="password-field">
                     <input
                       name="confirmPassword"
@@ -227,7 +204,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                       type="button"
                       className="icon-button"
                       aria-label={
-                        showConfirmation ? d.hidePassword : d.showPassword
+                        showConfirmation ? "Hide password" : "Show password"
                       }
                       aria-pressed={showConfirmation}
                       onClick={() => setShowConfirmation(!showConfirmation)}
@@ -239,12 +216,8 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
                 <div className="security-actions">
                   <button className="button button-gold" type="submit">
                     {busy
-                      ? locale === "bn"
-                        ? "সংরক্ষণ হচ্ছে…"
-                        : "Saving…"
-                      : locale === "bn"
-                        ? "অ্যাকাউন্ট সক্রিয় করুন"
-                        : "Activate account"}
+                      ? "Saving…"
+                      : "Activate account"}
                   </button>
                 </div>
               </fieldset>
@@ -253,7 +226,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
         )}
         <div className="security-links">
           <Link className="text-link" href={`/${locale}/login`}>
-            {locale === "bn" ? "লগইন" : "Sign in"}
+            Sign in
           </Link>
         </div>
       </div>

@@ -2,8 +2,8 @@
 import {usePublished,useSiteCopy} from "./published-provider";
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
-import { dictionaries, href, type Locale } from "@/lib/i18n";
+import { Suspense } from "react";
+import { href, type Locale } from "@/lib/i18n";
 import {media} from "@/lib/public-content";
 import { BrandedLoading } from "./branded-loading";
 import { Catalog } from "./catalog";
@@ -16,7 +16,7 @@ import { flattenCategories } from "@/lib/category-tree";
 import { CartPage } from "./cart-page";
 import { RequestFlow } from "./request-flow";
 import { requestCopy } from "@/lib/request-copy";
-import { HomeContent, ClosingCTA } from "./home-content";
+import { ClosingCTA } from "./home-content";
 import { ServiceActions } from "./service-actions";
 
 import { ContactDetails, SocialLinks } from "./contact-details";
@@ -74,45 +74,17 @@ function ProjectCards({ locale }: { locale: Locale }) {
     </div>
   );
 }
-function Home({ locale, extras }: { locale: Locale; extras?: ReactNode }) {
-  const d = dictionaries[locale];
-  return (
-    <HomeContent locale={locale}>
-      <section className="section-space">
-        <div className="shell">
-          <div className="section-heading-row">
-            <div>
-              <p className="section-label">{d.projects}</p>
-              <h2 lang="en" className="editorial-brand">
-                {dictionaries.en.projectsTitle}
-              </h2>
-            </div>
-            <Link className="text-link" href={href(locale, "projects")}>
-              {d.projects}
-            </Link>
-          </div>
-          <ProjectCards locale={locale} />
-          <p className="content-note">{d.projectNotice}</p>
-        </div>
-      </section>
-      {extras}
-    </HomeContent>
-  );
-}
 function PageContent({
   locale,
   segments,
-  extras,
 }: {
   locale: Locale;
   segments: string[];
-  extras?: ReactNode;
 }) {
   const {categories,company,jobs,portfolio,products:productConcepts,services:publicServices,pages,connected}=usePublished();
   const allCategories=flattenCategories(categories);
   const d = useSiteCopy(locale),
     [page, slug] = segments;
-  if (!page) return <Home locale={locale} extras={extras} />;
   if (page === "privacy")
     return (
       <section className="section-space">
@@ -244,10 +216,12 @@ function PageContent({
             title={d.projectsTitle}
             description={d.projectsIntro}
           />
-          <div className="empty-state compact">
-            <h2 className="subheading">{d.verifiedProjects}</h2>
-            <p>{d.projectsEmpty}</p>
-          </div>
+          {!portfolio.some((project) => project.status === "published") && (
+            <div className="empty-state compact">
+              <h2 className="subheading">{d.verifiedProjects}</h2>
+              <p>{d.projectsEmpty}</p>
+            </div>
+          )}
           <p className="notice">{d.projectNotice}</p>
           <ProjectCards locale={locale} />
         </div>
@@ -278,15 +252,15 @@ function PageContent({
             <div>
               <h2 className="subheading">{d.related}</h2>
               <div className="related-links">
-                {project.areas.map((id) => (
-                  <Link
-                    className="text-link"
-                    key={id}
-                    href={`${href(locale, "products")}?category=${id}`}
-                  >
-                    {allCategories.find((c) => c.id === id)!.name[locale]}
-                  </Link>
-                ))}
+                {project.areas.flatMap((id) => {
+                  const category = allCategories.find((item) => item.id === id);
+                  return category ? (
+                    <Link className="text-link" key={id}
+                      href={`${href(locale, "products")}?${new URLSearchParams({ category: id })}`}>
+                      {category.name[locale]}
+                    </Link>
+                  ) : [];
+                })}
               </div>
             </div>
           </div>
@@ -489,16 +463,14 @@ function PageContent({
 export function PublicPage({
   locale,
   segments,
-  extras,
 }: {
   locale: Locale;
   segments: string[];
-  extras?: ReactNode;
 }) {
   return (
     <>
       <main id="main-content" data-page-path={href(locale, segments.join("/"))}>
-        <PageContent locale={locale} segments={segments} extras={extras} />
+        <PageContent locale={locale} segments={segments} />
       </main>
     </>
   );

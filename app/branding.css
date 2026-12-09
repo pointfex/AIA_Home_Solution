@@ -3,11 +3,11 @@
 .brand-footer { width: 162px; max-width: 100%; }
 .brand-artwork { position: relative; display: block; width: 100%; aspect-ratio: var(--brand-ratio); }
 .brand-logo-image { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.brand-appearance-theme .brand-on-light { display: none; }
-html[data-theme="light"] .brand-appearance-theme .brand-on-dark { display: none; }
-html[data-theme="light"] .brand-appearance-theme .brand-on-light { display: block; }
-.brand-appearance-dark { color: #f7f4ed; }
-.brand-appearance-light { color: #191e1a; }
+.brand-appearance-theme .brand-on-dark { display: none; }
+html[data-theme="dark"] .brand-appearance-theme .brand-on-light { display: none; }
+html[data-theme="dark"] .brand-appearance-theme .brand-on-dark { display: block; }
+.brand-appearance-dark { color: var(--sf-white); }
+.brand-appearance-light { color: var(--sf-ink); }
 .brand-image-fallback { display: flex; align-items: center; width: 100%; height: 100%; font: 500 12px/1.5 var(--font-geist-sans), sans-serif; }
 .brand-loading-page { min-width: 0; }
 .branded-loading { display: grid; place-items: center; min-height: clamp(220px, 32svh, 310px); padding: 24px; color: var(--foreground); background: var(--background); }

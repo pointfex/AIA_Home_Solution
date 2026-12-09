@@ -3,20 +3,31 @@ import {isIP} from "node:net";
 import {headers} from "next/headers";
 import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
-import {effectiveScopes,hasAccess,type AccessProfile} from "@/lib/business/access";
+import {allScopes,hasAccess,primaryRole,roleLabels,staffScopes,type AccessProfile} from "@/lib/business/access";
 import {businessEnabled,authConfiguration} from "./config";
-import {mfaProof} from "./mfa-policy";
 import {getAuth} from "./auth";
 export class HttpError extends Error {constructor(public status:number,public code:string){super(code);}}
-export async function principal(requestHeaders?:Headers):Promise<AccessProfile|null> {
+export async function currentIdentity(requestHeaders?:Headers) {
   if(!businessEnabled())return null;
   const session=await getAuth().api.getSession({headers:requestHeaders||await headers(),query:{disableCookieCache:true}});
   if(!session)return null;
-  const user=await prisma.user.findUnique({where:{id:session.user.id},include:{roles:{include:{role:{include:{permissions:true}}}},overrides:true}});
+  const user=await prisma.user.findUnique({where:{id:session.user.id},select:{
+    id:true,phone:true,disabledAt:true,twoFactorEnabled:true,
+    twoFactors:{where:{verified:true},select:{id:true},take:1},
+    accounts:{where:{providerId:"credential",password:{not:null}},select:{id:true},take:1},
+    roles:{select:{role:{select:{kind:true}}}},
+  }});
   if(!user||user.disabledAt)return null;
-  const roles=user.roles.map(a=>a.role);
-  if(roles.some(r=>r.kind==="SUPER_ADMIN")&&(process.env.AIA_MFA_ENABLED!=="true"||!await mfaProof(session.session.id,user.id)))throw new HttpError(403,"MFA_REQUIRED");
-  return {id:user.id,active:true,root:roles.some(r=>r.kind==="SUPER_ADMIN"),customerOnly:!roles.some(r=>r.kind!=="CUSTOMER"),roles:roles.map(r=>r.name),...effectiveScopes(roles.flatMap(r=>r.permissions.map(p=>p.scope)),user.overrides)};
+  const kind=primaryRole(user.roles.map(a=>a.role.kind));
+  return {...user,kind,sessionId:session.session.id,enrolled:user.twoFactorEnabled&&user.twoFactors.length>0};
+}
+export async function principal(requestHeaders?:Headers):Promise<AccessProfile|null> {
+  const user=await currentIdentity(requestHeaders);
+  if(!user?.phone)return null;
+  const {kind}=user;
+  const allowed=kind==="STAFF"?staffScopes:kind==="CUSTOMER"?[]:
+    allScopes.filter(scope=>kind==="SUPER_ADMIN"||!scope.startsWith("roles.")&&!scope.startsWith("audit."));
+  return {id:user.id,kind,active:true,root:kind==="SUPER_ADMIN",customerOnly:kind==="CUSTOMER",roles:[roleLabels[kind]],allowed,denied:[],mfaEnrolled:user.enrolled};
 }
 export async function authorize(scope:string,requestHeaders?:Headers) {
   const user=await principal(requestHeaders);

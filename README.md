@@ -1,10 +1,10 @@
 # AIA Home Solutions BD
 
-Bilingual (`en` / `bn`) public catalog and authenticated business management platform for **AIA Home Solutions BD**.
+English-language public catalog and authenticated business management platform for **AIA Home Solutions BD**.
 
 - **Public site**: product/service/project catalog, editorial content, customer requests, careers, light/dark themes.
 - **Business workspace** (`/[lang]/admin`): RBAC-protected products, inventory, quotations, sales memos, payments, returns, customers, reports, audit logs, media, and PDF document archival.
-- **Security**: Better Auth with TOTP two-factor (mandatory for Root/`SUPER_ADMIN`), recent-reauth for sensitive actions, strict Zod validation, origin checks on all mutations.
+- **Security**: phone-first sign-in, optional Google OAuth, server-enforced role tiers, and TOTP confirmation on protected Administration writes and administrator password changes.
 
 ## Tech Stack
 
@@ -12,29 +12,30 @@ Bilingual (`en` / `bn`) public catalog and authenticated business management pla
 | --- | --- |
 | Framework | Next.js 16.5 (App Router, Turbopack, `cacheComponents`, `proxy.ts`), React 19.3, TypeScript 5 |
 | Styling | Tailwind CSS v4 + custom CSS layers in `app/*.css` |
-| Data & auth | PostgreSQL, Prisma 6.19, Better Auth 1.7 (`twoFactor`), Zod 4 |
+| Data & auth | PostgreSQL, Prisma 6.19.3, Better Auth 1.7 (`twoFactor`), Zod 4 |
 | Media & documents | S3-compatible storage (Cloudflare R2), `sharp`, `qrcode`, `playwright-core` (A4 PDFs) |
 | Email | Resend (queue + webhook + worker) |
-| Tooling | pnpm 12.16.1, Node 24.x, ESLint 9 |
+| Tooling | pnpm 12.16.1, Node 22.18+ or 24.7+, ESLint 9 |
 
 ## Prerequisites
 
-- Node.js **24.x** (required for the tests that import `.ts` directly)
+- Node.js **22.18+** in the 22.x series or **24.7+** in the 24.x series. CI uses Node 24. Password verification uses the native Argon2id implementation when available and the portable implementation otherwise.
 - pnpm **12.16.1** (via Corepack: `corepack enable`)
 - Docker (for the local PostgreSQL service)
 
 ## Getting Started
 
 ```bash
-pnpm install
-cp .env.example .env          # then fill in values (see below)
-docker compose --env-file .env up -d postgres   # local PostgreSQL on 127.0.0.1
+pnpm install --frozen-lockfile
+cp .env.example .env.local    # fill in the local database and auth values
+docker compose --env-file .env.local up -d postgres   # local PostgreSQL on 127.0.0.1
 pnpm db:generate
-pnpm db:deploy                # apply existing migrations
+node --env-file=.env.local node_modules/prisma/build/index.js migrate deploy
+node --env-file=.env.local prisma/seed-catalog-taxonomy.ts
 pnpm dev
 ```
 
-Open <http://localhost:3000>. The proxy redirects to `/en` or `/bn`.
+Open <http://localhost:3000>. The proxy redirects to `/en` and redirects legacy `/bn` URLs to their English equivalents. The seed adds missing official categories and preserves existing category records. Run migrations and the seed only against the intended database.
 
 > Don't run `docker compose up` against an existing development database unless you intend to recreate the service, and never remove the `aia-home-solution-bd-postgres-data` volume without a backup.
 
@@ -69,7 +70,7 @@ Copy [.env.example](.env.example); never commit `.env`, `.env.local`, or other s
 ## Project Structure
 
 ```
-proxy.ts            Locale routing (/en, /bn)
+proxy.ts            English canonical routing and legacy redirects
 app/[lang]/         Localized pages: public, login, onboarding, security, account, admin
 app/api/            auth proxy, admin dispatcher, security, onboarding, portal, requests, careers, media, email
 components/         site/, auth/, admin/, ui/
@@ -79,6 +80,26 @@ prisma/             schema.prisma and migrations
 scripts/            Tests, DB tools, verification scripts
 docs/               Architecture, deployment, database, status and changelog
 ```
+
+## Access and step-up verification
+
+- Better Auth resolves a phone number or email to a credential account and accepts Google OAuth when configured. Users who sign in with Google complete phone binding before entering the workspace or customer portal.
+- The server checks the live session and role for protected requests. The four tiers are `SUPER_ADMIN`, `ADMIN`, `STAFF`, and `CUSTOMER`. The database protects the provisioned Super Admin record. Staff are limited to assigned operational views, and customers use the quotation portal.
+- Administrator sign-in does not prompt for TOTP. `SUPER_ADMIN` and `ADMIN` enroll an authenticator and supply a fresh code when saving protected Administration changes, including account management, company settings, and document defaults, or when changing their own passwords. The code is consumed in the same database transaction as the write. Customer password changes require the current password.
+- The public storefront reads published catalog data, verified reviews, and approved editorial records. Empty views remain empty when no published records match.
+
+## Verification
+
+```bash
+pnpm db:generate
+pnpm tsc --noEmit
+pnpm lint
+pnpm test
+pnpm build
+pnpm audit --audit-level low
+```
+
+The pull-request workflow uses an unreachable placeholder database and disables the business feature for the production build. Use a disposable PostgreSQL database for authenticated integration checks. With a local server running, `node scripts/verify-header-navigation.mjs` checks the header and footer at 320, 375, 1024, and 1440 pixels. Set `AIA_TEST_BASE` for a different loopback URL or `AIA_TEST_CHROME` for an installed Chrome executable.
 
 ## Engineering Notes
 

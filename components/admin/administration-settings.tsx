@@ -1,0 +1,150 @@
+"use client";
+
+import Link from "next/link";
+import {useState,type FormEvent} from "react";
+import type {z} from "zod";
+import {hasAccess,requiresMfa,roleLabels,type AccessProfile} from "@/lib/business/access";
+import {companySettings} from "@/lib/business/company-settings";
+import {companyInput} from "@/lib/business/validation";
+import {api,useRemote} from "./live-api";
+import {Field} from "./ui";
+import {AdministrationError,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
+import {useAdministrationConfirmation} from "./administration-confirmation";
+import {LiveDocumentSettings} from "./live-document-settings";
+
+const tabs=[{id:"profile",label:"Company Profile"},{id:"security",label:"Security & Access"}] as const;
+type Profile=z.infer<typeof companyInput>;
+type ProfileRecord={revision:number;name:string;contact:unknown;logoVariants:unknown;socialLinks:unknown;draft:unknown};
+const contacts=[
+  {key:"name",label:"Company name",type:"text",max:160},
+  {key:"email",label:"Contact email",type:"email",max:254},
+  {key:"phone",label:"Phone number",type:"tel",max:40},
+  {key:"whatsapp",label:"WhatsApp number",type:"tel",max:40},
+  {key:"logo",label:"Company logo image",type:"text",max:500},
+] as const;
+const socials=[
+  {key:"facebookUrl",label:"Facebook link"},{key:"instagramUrl",label:"Instagram link"},
+  {key:"youtubeUrl",label:"YouTube link"},{key:"linkedinUrl",label:"LinkedIn link"},
+] as const;
+
+function companyProfile(row:ProfileRecord|null):Profile {
+  const fallback:Profile={
+    revision:row?.revision??0,name:row?.name??companySettings.name,address:companySettings.contact.address,
+    phone:companySettings.contact.phone,email:companySettings.contact.email,whatsapp:companySettings.contact.whatsapp,
+    logo:companySettings.logos.header.light.src,socialLinks:companySettings.socialLinks,
+  };
+  if(!row)return fallback;
+  const contact=contactFields(row.contact);
+  const logo=row.logoVariants&&typeof row.logoVariants==="object"&&"document" in row.logoVariants
+    ?row.logoVariants.document:fallback.logo;
+  const published=companyInput.safeParse({...fallback,...contact,logo,socialLinks:row.socialLinks??fallback.socialLinks});
+  const draft=companyInput.safeParse(row.draft);
+  return {...(draft.success?draft.data:published.success?published.data:fallback),revision:row.revision};
+}
+
+function contactFields(value:unknown){
+  if(!value||typeof value!=="object")return {};
+  const {address,phone,email,whatsapp}=value as Partial<Profile>;
+  return {...(address?{address}:{}),...(typeof phone==="string"?{phone}:{}),
+    ...(typeof email==="string"?{email}:{}),...(typeof whatsapp==="string"?{whatsapp}:{})};
+}
+
+const resolveSettingsTab=(raw:string|null):"profile"|"security"=>raw==="security"?"security":"profile";
+
+export function BusinessSettings({actor,notify,locale="en"}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
+  const [section,selectSection]=useUrlTab(resolveSettingsTab);
+  return <div className="a-administration-stack">
+    <AdministrationTabs label="Business settings sections" base={`/${locale}/admin/settings`} active={section} tabs={tabs}
+      onSelect={selectSection}/>
+    {section==="profile"?<>
+      <CompanyProfile actor={actor} notify={notify}/>
+      <LiveDocumentSettings actor={actor} notify={notify}/>
+    </>:<SecurityAccess actor={actor} locale={locale}/>}
+  </div>;
+}
+
+function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:string)=>void}){
+  const profile=useRemote<ProfileRecord|null>("company");
+  const confirm=useAdministrationConfirmation();
+  const [edited,setEdited]=useState<Profile|null>(null);
+  const [error,setError]=useState("");
+  const data=edited??companyProfile(profile.data);
+  const canUpdate=hasAccess(actor,"company.update");
+  const canPublish=hasAccess(actor,"company.publish");
+
+  function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!canUpdate)return;
+    const publish=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="publish";
+    if(publish&&!canPublish)return;
+    if(!companyInput.safeParse(data).success){
+      setError("Check the company details. Use an approved logo image and secure links.");
+      return;
+    }
+    setError("");
+    confirm({
+      summary:publish?"Publish the company profile":"Save the company profile draft",
+      run:async mfaCode=>{
+        const saved=await api<ProfileRecord>(publish?"company/company/publish":"company","POST",{...data,mfaCode});
+        setEdited(companyProfile(saved));
+        profile.reload();
+        notify(publish?"Company profile published.":"Company profile draft saved.");
+      },
+    });
+  }
+
+  return <section className="a-panel a-panel-pad">
+    <h2>Company Profile</h2>
+    {profile.error?<AdministrationError retry={profile.reload}>The company profile could not be loaded.</AdministrationError>:
+      profile.loading?<p role="status">Loading company details…</p>:
+        <form onSubmit={save}>
+          <fieldset className="a-form-grid" disabled={!canUpdate}>
+            {contacts.map(({key,label,type,max})=><Field key={key} label={label}>
+              <input name={key} type={type} maxLength={max} required={key==="name"||key==="email"||key==="logo"}
+                value={data[key]} onChange={event=>setEdited({...data,[key]:event.target.value})}/>
+            </Field>)}
+            <Field label="Office address"><textarea name="officeAddress" required value={data.address.en}
+              onChange={event=>setEdited({...data,address:{...data.address,en:event.target.value}})}/></Field>
+            {socials.map(({key,label})=><Field key={key} label={label}>
+              <input name={key} type="url" maxLength={2048} value={data.socialLinks[key]??""}
+                onChange={event=>setEdited({...data,socialLinks:{...data.socialLinks,[key]:event.target.value||null}})}/>
+            </Field>)}
+          </fieldset>
+          {error&&<p role="alert">{error}</p>}
+          <div className="a-register-actions">
+            {profile.data&&canUpdate&&<button type="submit" value="draft" className="a-button a-button-secondary">Save draft</button>}
+            {canUpdate&&canPublish&&<button type="submit" value="publish" className="a-button">Publish company profile</button>}
+          </div>
+        </form>}
+  </section>;
+}
+
+type WorkspaceStatus={database:boolean;mfaEnabled:boolean;storageDriver:string;storageVerification:boolean;remotePdfConfigured:boolean;localPdfOnly:boolean};
+
+function SecurityAccess({actor,locale}:{actor:AccessProfile;locale:"en"|"bn"}){
+  const health=useRemote<WorkspaceStatus>("system-status");
+  const status=health.data;
+  const fileStorage=status&&(status.storageVerification?"Ready":status.storageDriver==="unconfigured"?"Not set up":"Awaiting review");
+  const printing=status&&(status.remotePdfConfigured?"Service configured":status.localPdfOnly?"Available locally":"Service not set up");
+  const adminRole=Boolean(actor.kind&&requiresMfa(actor.kind));
+  return <section className="a-panel a-panel-pad a-administration-role-guide">
+    <h2>Security & Access</h2>
+    <dl>
+      <div><dt>Your role</dt><dd>{actor.kind?<RoleBadge role={actor.kind}/>:actor.roles.join(", ")}</dd></div>
+      <div><dt>Two-step verification</dt><dd>{health.data?(health.data.mfaEnabled?`Required for ${roleLabels.SUPER_ADMIN} and ${roleLabels.ADMIN} actions`:"Unavailable"):"Checking…"}</dd></div>
+      {adminRole&&<div><dt>Your authenticator</dt><dd>{actor.mfaEnrolled?"Active":<Link className="text-link" href={`/${locale}/security/mfa-setup`}>Setup required — enroll now</Link>}</dd></div>}
+      <div><dt>Workspace availability</dt><dd>{health.data?.database?"Available":health.error?"Could not be confirmed":"Checking…"}</dd></div>
+      {status&&<>
+        <div><dt>File storage</dt><dd>{fileStorage}</dd></div>
+        <div><dt>Document printing</dt><dd>{printing}</dd></div>
+      </>}
+      <div><dt>Backups and restores</dt><dd>Managed by your workspace owner.</dd></div>
+    </dl>
+    {health.error&&<AdministrationError retry={health.reload}>Security settings could not be loaded.</AdministrationError>}
+    <div className="a-register-actions">
+      <Link className="a-button" href={`/${locale}/security`}>Account security &amp; password</Link>
+      {adminRole&&!actor.mfaEnrolled&&<Link className="a-button a-button-secondary" href={`/${locale}/security/mfa-setup`}>Set up authenticator</Link>}
+      <Link className="a-button a-button-secondary" href={`/${locale}/admin/users`}>Manage team access</Link>
+    </div>
+  </section>;
+}

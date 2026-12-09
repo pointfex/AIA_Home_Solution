@@ -20,13 +20,17 @@ import {
 } from "@/lib/business/sales";
 import { initialDemoRoles } from "@/lib/business/role-matrix";
 import { moduleGroups, workspaceModules } from "@/lib/business/modules";
-import { themeStorageKey } from "@/lib/theme";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Button, getFontCss } from "./ui";
 import { LocalDraftProvider } from "./local-drafts";
 import { Dashboard } from "./dashboard";
 import { DemoRegister, PlannedModule } from "./module-pages";
 import {type AccessProfile} from '@/lib/business/access';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
+import {AdministrationConfirmationProvider} from "./administration-confirmation";
+import {notifyUrlTabChange} from "./administration-controls";
+import {AdministrationAvatar} from "./administration-avatar";
+import type {AccountAvatar} from "@/lib/business/administration";
 import {authClient} from '@/lib/auth-client';
 
 const PanelLoading = () => <section className="a-panel a-panel-pad" role="status">Loading workspace module…</section>;
@@ -43,14 +47,21 @@ export function Workspace({
   locale,
   initialSection,
   actor,
+  avatar,
 }: {
   locale: "en" | "bn";
   initialSection: string;
   actor?: AccessProfile;
+  avatar?: AccountAvatar;
 }) {
   const [section, setSection] = useState(initialSection),
+    [prevInitial, setPrevInitial] = useState(initialSection),
     [collapsed, setCollapsed] = useState(false),
     [mobileOpen, setMobileOpen] = useState(false);
+  if (prevInitial !== initialSection) {
+    setPrevInitial(initialSection);
+    setSection(initialSection);
+  }
   const [search, setSearch] = useState(""),
     [notice, setNotice] = useState(""),
     [accountOpen, setAccountOpen] = useState(false);
@@ -84,6 +95,7 @@ export function Workspace({
   const active =
       workspaceModules.find((m) => m.id === section) || workspaceModules[0],
     group = moduleGroups.find((g) => g.modules.some((m) => m.id === section))!;
+  const administration=group.id==="administration";
   function navigate(id: string) {
     if(actor&&!canOpenModule(actor,id))return;
     setSection(id);
@@ -92,6 +104,7 @@ export function Workspace({
     setNotice("");
     setAccountOpen(false);
     history.pushState({ module: id }, "", `/${locale}/${actor?'admin':'admin-preview'}/${id}`);
+    notifyUrlTabChange();
     window.scrollTo(0, 0);
     if (mobileOpen)
       requestAnimationFrame(() =>
@@ -187,16 +200,6 @@ export function Workspace({
       mounted = false;
     };
   }, []);
-  function toggleTheme() {
-    const next =
-      document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    document.documentElement.style.colorScheme = next;
-    try {
-      localStorage.setItem(themeStorageKey, next);
-    } catch {}
-    window.dispatchEvent(new Event("aia-theme-change"));
-  }
   function openQuote(id: string) {
     const q = dataset.quotations.find((q) => q.id === id);
     if (!q) return;
@@ -243,8 +246,14 @@ export function Workspace({
       setNotice((e as Error).message);
     }
   }
+  const administrationDescriptions:Record<string,string>={
+    users:"Find accounts and manage team access.",
+    "audit-logs":"See who made changes and when.",
+    settings:"Manage your company profile and review workspace security.",
+  };
   const description =
-    actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':connectedModules.includes(section)?'Manage persisted records. Draft website changes remain private until published.':'This module is unavailable until its operational workflow is verified.') : active.state === "Planned"
+    actor&&administration ? administrationDescriptions[section]
+      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':connectedModules.includes(section)?'Manage persisted records. Draft website changes remain private until published.':'This module is unavailable until its operational workflow is verified.') : active.state === "Planned"
       ? `Implementation scheduled for Phase ${active.phase}.`
       : section === "dashboard"
         ? "Sales, customer demand, collections, and the work ahead."
@@ -283,8 +292,9 @@ export function Workspace({
   return (
     <LocalDraftProvider>
       <div
-        className={`a-workspace ${collapsed ? "a-collapsed" : ""} ${mobileOpen ? "a-mobile-open" : ""}`}
+        className={`a-workspace ${actor&&administration ? "a-administration" : ""} ${collapsed ? "a-collapsed" : ""} ${mobileOpen ? "a-mobile-open" : ""}`}
       >
+        <AdministrationConfirmationProvider actor={actor} locale={locale}>
         {mobileOpen && (
           <button
             className="a-backdrop"
@@ -353,7 +363,7 @@ export function Workspace({
                 if (!matches.length) return null;
                 const open = !!search || expanded.includes(g.id);
                 return (
-                  <section className="a-nav-section" key={g.id}>
+                  <section className="a-nav-section" data-administration-nav={actor&&g.id==="administration"||undefined} key={g.id}>
                     <button
                       className="a-nav-group"
                       aria-expanded={open}
@@ -378,6 +388,17 @@ export function Workspace({
                     {open && !collapsed && (
                       <div className="a-nav-items">
                         {matches.map((m) => {
+                          if(actor&&g.id==="administration")return (
+                            <Link key={m.id} href={`/${locale}/admin/${m.id}`}
+                              className={section===m.id?"a-nav-active":undefined} aria-current={section===m.id?"page":undefined}
+                              onClick={(event)=>{
+                                if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+                                event.preventDefault();
+                                navigate(m.id);
+                              }}>
+                              <Icon name={m.icon}/><span>{m.label}</span>
+                            </Link>
+                          );
                           const moduleState = actor
                             ? connectedModules.includes(m.id)
                               ? "Connected"
@@ -419,8 +440,10 @@ export function Workspace({
               )}
           </div>
           <div className="a-sidebar-bottom">
-            <span className="a-chip">{actor?'AUTHENTICATED':'DEVELOPMENT'}</span>
-            <p>{actor?'Permission-controlled workspace':'Local tools & fictional demo data'}</p>
+            {!(actor&&administration)&&<>
+              <span className="a-chip">{actor?'AUTHENTICATED':'DEVELOPMENT'}</span>
+              <p>{actor?'Permission-controlled workspace':'Local tools & fictional demo data'}</p>
+            </>}
             <Link href={`/${locale}`}>
               <Icon name="diagonal" />
               <span>Public website</span>
@@ -465,9 +488,7 @@ export function Workspace({
               <kbd>/</kbd>
             </label>
             <div className="a-top-actions" ref={accountArea}>
-              <button aria-label="Toggle workspace theme" onClick={toggleTheme}>
-                <Icon name="sun" />
-              </button>
+              <ThemeToggle />
               <button
                 aria-label="Notifications"
                 disabled={!!actor&&!canOpenModule(actor,'notifications')}
@@ -482,11 +503,11 @@ export function Workspace({
                 aria-expanded={accountOpen}
                 onClick={() => setAccountOpen(!accountOpen)}
               >
-                A
+                {avatar?<AdministrationAvatar person={avatar}/>:"A"}
               </button>
               {accountOpen && (
                 <div className="a-popover" role="group" aria-label="Account information">
-                  {actor?<><strong>{actor.root?'Root Admin':actor.roles.join(' · ')}</strong><p>Authenticated session. Access is checked on the server.</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>void authClient.signOut().then(result=>{if(result.error)setNotice('Sign out failed. Please retry.');else location.replace(new URL(`/${locale}/login`,location.origin).href);}).catch(()=>setNotice('Sign out failed. Please retry.'))}>Sign out</Button></>:<><strong>Development reviewer</strong>
+                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>{administration?'Your access is based on your role.':'Authenticated session. Access is checked on the server.'}</p><Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>void authClient.signOut().then(result=>{if(result.error)setNotice('Sign out failed. Please retry.');else location.replace(new URL(`/${locale}/login`,location.origin).href);}).catch(()=>setNotice('Sign out failed. Please retry.'))}>Sign out</Button></>:<><strong>Development reviewer</strong>
                   <p>
                     No authenticated staff session is active. Permission changes
                     are local simulations.
@@ -500,21 +521,21 @@ export function Workspace({
           </header>
           <div className="a-local-banner">
             <Icon name="shield" />
-            <strong>{actor?'SECURE WORKSPACE':'DEMO SANDBOX'}</strong>
+            <strong>{actor?(administration?'Authorized workspace':'SECURE WORKSPACE'):'DEMO SANDBOX'}</strong>
             <span>
-              {actor?'PostgreSQL persistence · Server-authorized access · Unverified operations unavailable':'Fictional records · Local drafts reset on reload · No database, payment, or email actions'}
+              {actor?(administration?'Role-based access and activity tracking are enabled.':'PostgreSQL persistence · Server-authorized access · Unverified operations unavailable'):'Fictional records · Local drafts reset on reload · No database, payment, or email actions'}
             </span>
           </div>
-          <main id="main-content" className="a-content">
+          <main id="main-content" className="a-content" lang={actor&&administration?"en":undefined}>
             <div className="a-page-heading">
               <div>
                 <div className="a-heading-context">
                   <p className="a-overline">AIA BUSINESS PLATFORM</p>
-                  <span
+                  {!(actor&&administration)&&<span
                     className={`a-state-tag ${(actor?!connectedModules.includes(section):active.state === "Planned") ? "state-planned" : ""}`}
                   >
                     {actor?(connectedModules.includes(section)?'Connected':'Unavailable'):active.state}
-                  </span>
+                  </span>}
                 </div>
                 <h1 tabIndex={-1}>
                   {section === "dashboard"
@@ -692,9 +713,10 @@ export function Workspace({
           </main>
           <footer className="a-workspace-footer">
             <span>AIA Home Solutions BD · Business workspace</span>
-            <span>{actor?'Connected CMS · Restricted operations':'Phase A.1 · Local review'}</span>
+            <span>{actor?(administration?'Administration':'Connected CMS · Restricted operations'):'Phase A.1 · Local review'}</span>
           </footer>
         </div>
+        </AdministrationConfirmationProvider>
       </div>
     </LocalDraftProvider>
   );

@@ -1,10 +1,178 @@
 "use client";
-import {allScopes} from '@/lib/business/access';
-import {useState} from 'react';
-type Role={id:string;name:string;kind:string};
-type Draft={name?:string;kind?:string;scopes?:string[];roleIds?:string[];overrides?:{scope:string;effect:string}[];active?:boolean;email?:string;purpose?:string};
-export function LiveAccessFields({value,resource,roles,onChange}:{value:string;resource:string;roles:Role[];onChange:(s:string)=>void}) {
- const [query,setQuery]=useState('');let draft:Draft;try{draft=JSON.parse(value);}catch{return null;}
- const emit=(patch:Partial<Draft>)=>onChange(JSON.stringify({...draft,...patch},null,2));
- return <div className="a-form-grid">{resource==='roles'?<><label>Role name<input name="roleName" value={draft.name||''} onChange={e=>emit({name:e.target.value})}/></label><label>Role type<select name="roleKind" value={draft.kind} onChange={e=>emit({kind:e.target.value,scopes:e.target.value==='CUSTOMER'?[]:draft.scopes})}>{['ADMIN','STAFF','CUSTOMER'].map(s=><option key={s}>{s}</option>)}</select></label></>:<><fieldset><legend>Assigned roles</legend>{roles.filter(r=>resource==='users'||r.kind!=='SUPER_ADMIN').map(role=><label key={role.id}><input name={`assigned-role-${role.id}`} type="checkbox" checked={draft.roleIds?.includes(role.id)||false} onChange={e=>emit({roleIds:e.target.checked?[...(draft.roleIds||[]),role.id]:(draft.roleIds||[]).filter(id=>id!==role.id)})}/>{role.name}</label>)}</fieldset>{resource==='users'?<label><input name="userActive" type="checkbox" checked={draft.active||false} onChange={e=>emit({active:e.target.checked})}/>Account active</label>:<><label>Email<input name="inviteEmail" type="email" required value={draft.email||''} onChange={e=>emit({email:e.target.value})}/></label><label>Purpose<select name="invitePurpose" value={draft.purpose} onChange={e=>emit({purpose:e.target.value})}><option>INVITE</option><option>RESET</option></select></label></>}</>}{resource!=='invitations'&&<fieldset className="a-wide"><legend>{resource==='users'?'Individual permission overrides':'Role permissions'}</legend><input name="permissionFilter" aria-label="Filter permissions" placeholder="Filter permissions" value={query} onChange={e=>setQuery(e.target.value)}/><div className="a-live-scopes">{allScopes.filter(s=>s.includes(query)).map(scope=><label key={scope}>{scope}{resource==='roles'?<input name={`scope-${scope}`} type="checkbox" disabled={draft.kind==='CUSTOMER'} checked={draft.scopes?.includes(scope)||false} onChange={e=>emit({scopes:e.target.checked?[...(draft.scopes||[]),scope]:(draft.scopes||[]).filter(s=>s!==scope)})}/>:<select name={`override-${scope}`} value={draft.overrides?.find(o=>o.scope===scope)?.effect||'INHERIT'} onChange={e=>emit({overrides:[...(draft.overrides||[]).filter(o=>o.scope!==scope),...(e.target.value==='INHERIT'?[]:[{scope,effect:e.target.value}])]})}><option>INHERIT</option><option>ALLOW</option><option>DENY</option></select>}</label>)}</div></fieldset>}</div>;
+
+import {useEffect,useState} from "react";
+import {canManageUser,requiresMfa,roleKinds,roleLabels,type AccessProfile,type RoleKind} from "@/lib/business/access";
+import {accountStatuses,accountStatusLabels,type AccountStatus,type DirectoryUser,type UserDirectory} from "@/lib/business/administration";
+import {api,useRemote} from "./live-api";
+import {Button,Field} from "./ui";
+import {AdministrationError,AdministrationPagination,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
+import {AdministrationAvatar} from "./administration-avatar";
+import {useAdministrationConfirmation} from "./administration-confirmation";
+
+const tabs=[
+  {id:"team",label:"Admins & Staff"},
+  {id:"all",label:"All Users"},
+  {id:"customers",label:"Customers"},
+  {id:"disabled",label:"Suspended / Disabled"},
+  {id:"roles",label:"Roles & Permissions"},
+] as const;
+type TabId=(typeof tabs)[number]["id"];
+type View=Exclude<TabId,"roles">;
+type Action={label:string;summary:string;endpoint:"users"|"invitations";body:Record<string,string>};
+const headings=["Name","Phone Number","Email","Role","MFA","Status","Actions"];
+
+function resolveTab(raw:string|null):TabId{
+  return tabs.find(item=>item.id===raw)?.id??tabs[0].id;
+}
+
+function userActions(actor:RoleKind,user:DirectoryUser):Action[]{
+  if(user.isProtectedRoot||user.role==="SUPER_ADMIN")return [];
+  const action=(label:string,summary:string,body:Record<string,string>,endpoint:Action["endpoint"]="users"):Action=>
+    ({label,summary,endpoint,body:{userId:user.id,...body}});
+  const choices=roleKinds.filter(role=>
+    role!==user.role&&(user.phone!==null||role==="CUSTOMER")&&canManageUser(actor,user.role,role),
+  ).map(role=>{
+    const verb=roleKinds.indexOf(role)<roleKinds.indexOf(user.role)?"Promote":"Demote";
+    return action(`Change role to ${roleLabels[role]}`,`${verb} ${user.displayName} to ${roleLabels[role]}`,{role});
+  });
+  if(!canManageUser(actor,user.role,user.role))return choices;
+  const stateAction=(verb:string,status:AccountStatus)=>
+    action(verb,`${verb} ${user.displayName}`,{status});
+  if(user.status==="active"){
+    choices.push(stateAction("Suspend","suspended"),stateAction("Deactivate","deactivated"));
+    choices.push(action("Reset Password",`Create a password reset link for ${user.displayName}`,{purpose:"RESET"},"invitations"));
+  }
+  if(user.status==="suspended")choices.push(stateAction("Unsuspend","active"),stateAction("Deactivate","deactivated"));
+  if(user.status==="deactivated")choices.push(stateAction("Reactivate","active"));
+  return choices;
+}
+
+function RoleGuide(){
+  const responsibilities:Record<RoleKind,string>={
+    SUPER_ADMIN:"Manages accounts, team access, activity history, and business settings. This account is protected.",
+    ADMIN:"Manages Staff accounts and can promote Customers to Staff.",
+    STAFF:"Views orders, customer requests, and messages.",
+    CUSTOMER:"Uses their own customer account.",
+  };
+  return <section className="a-panel a-panel-pad a-administration-role-guide">
+    <h2>Roles &amp; Permissions</h2>
+    <dl>{roleKinds.map(role=><div key={role}>
+      <dt><RoleBadge role={role}/></dt><dd>{responsibilities[role]}</dd>
+    </div>)}</dl>
+  </section>;
+}
+
+export function LiveAccess({actor,notify,locale="en"}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
+  const [tabId,selectTab]=useUrlTab(resolveTab);
+  const [link,setLink]=useState("");
+
+  return <div className="a-administration-stack">
+    <div className="a-administration-toolbar">
+      <AdministrationTabs label="User directory views" base={`/${locale}/admin/users`} active={tabId} tabs={tabs}
+        onSelect={selectTab}/>
+    </div>
+    {link&&<div className="a-panel a-panel-pad a-administration-private-link" role="status">
+      <p>Share this private password reset link with its intended recipient. It expires in one hour.</p>
+      <input name="privateLink" aria-label="Private account link" readOnly value={link}/>
+      <Button secondary onClick={()=>setLink("")}>Dismiss link</Button>
+    </div>}
+    {tabId==="roles"?<RoleGuide/>:<Directory key={tabId} actor={actor} locale={locale} view={tabId} notify={notify} showLink={setLink}/>}
+  </div>;
+}
+
+function Directory({actor,locale,notify,view,showLink}:{
+  actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;showLink:(link:string)=>void;
+}){
+  const confirm=useAdministrationConfirmation();
+  const [page,setPage]=useState(1);
+  const [search,setSearch]=useState("");
+  const [query,setQuery]=useState("");
+  const [role,setRole]=useState("");
+  const [status,setStatus]=useState("");
+
+  useEffect(()=>{
+    const trimmed=search.trim();
+    if(trimmed===query)return;
+    const debounce=window.setTimeout(()=>{setQuery(trimmed);setPage(1);},250);
+    return ()=>window.clearTimeout(debounce);
+  },[search,query]);
+  const params=new URLSearchParams({view,page:String(page)});
+  if(query)params.set("q",query);
+  if(role)params.set("role",role);
+  if(status)params.set("status",status);
+  const directory=useRemote<UserDirectory>(`users/directory?${params}`);
+  const summary=directory.data?.summary;
+
+  function choose(action:Action){
+    confirm({summary:action.summary,run:async mfaCode=>{
+      if(action.endpoint==="invitations"){
+        const result=await api<{token:string}>(action.endpoint,"POST",{...action.body,mfaCode});
+        showLink(`${location.origin}/${locale}/onboarding#token=${result.token}`);
+        notify("Password reset link created.");
+      }else{
+        await api(action.endpoint,"POST",{...action.body,mfaCode});
+        directory.reload();
+        notify("Account access updated.");
+      }
+    }});
+  }
+
+  return <>
+    <dl className="a-administration-summary a-team-summary" aria-label="Account totals">
+      <div><dt>Total Users</dt><dd>{summary?.total??"—"}</dd></div>
+      <div><dt>Super Admin (Protected)</dt><dd>{summary?.protectedRoots??"—"}</dd></div>
+      <div><dt>Admins</dt><dd>{summary?.admins??"—"}</dd></div>
+      <div><dt>Active Staff</dt><dd>{summary?.activeStaff??"—"}</dd></div>
+      <div><dt>Suspended</dt><dd>{summary?.suspended??"—"}</dd></div>
+    </dl>
+    <section className="a-panel a-panel-pad a-administration-directory" aria-label="Account directory">
+      <div className="a-administration-filters">
+        <Field label="Search"><input aria-label="Search" name="directorySearch" type="search" placeholder="Search by name, phone, or email…"
+          value={search} maxLength={120} onChange={event=>setSearch(event.target.value)}/></Field>
+        <Field label="Role"><select aria-label="Role" name="directoryRole" value={view==="customers"?"CUSTOMER":role} disabled={view==="customers"}
+          onChange={event=>{setPage(1);setRole(event.target.value);}}>
+          <option value="">All roles</option>
+          {roleKinds.filter(kind=>view!=="team"||kind!=="CUSTOMER").map(kind=><option key={kind} value={kind}>{roleLabels[kind]}</option>)}
+        </select></Field>
+        <Field label="Status"><select aria-label="Status" name="directoryStatus" value={status}
+          onChange={event=>{setPage(1);setStatus(event.target.value);}}>
+          <option value="">All</option>
+          {accountStatuses.map(value=><option key={value} value={value}
+            disabled={view==="disabled"&&value==="active"}>{accountStatusLabels[value]}</option>)}
+        </select></Field>
+      </div>
+      {directory.error?<AdministrationError retry={directory.reload}>The directory could not be loaded.</AdministrationError>:
+        directory.loading?<p role="status">Loading accounts…</p>:directory.data&&<>
+          <div className="a-table-wrap">
+            <table className="a-table a-table-responsive">
+              <caption className="sr-only">Users and team accounts</caption>
+              <thead><tr>{headings.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{directory.data.rows.map(user=>{
+                const options=userActions(actor.kind??"CUSTOMER",user);
+                const locked=user.isProtectedRoot||user.role==="SUPER_ADMIN";
+                const mfa=user.mfaEnabled?"MFA Verified":requiresMfa(user.role)?"Setup Pending":"Not Required";
+                return <tr key={user.id}>
+                  <td data-label="Name"><div className="a-account-identity">
+                    <AdministrationAvatar person={user}/><strong>{user.displayName}</strong>
+                  </div></td>
+                  <td data-label="Phone Number">{user.phone??"—"}</td>
+                  <td data-label="Email">{user.email??"—"}</td>
+                  <td data-label="Role"><RoleBadge role={user.role}/></td>
+                  <td data-label="MFA"><span className="a-administration-badge" data-state={mfa}>{mfa}</span></td>
+                  <td data-label="Status"><span className="a-administration-badge" data-state={user.status}>{accountStatusLabels[user.status]}</span></td>
+                  <td data-label="Actions">{locked?<span className="a-administration-badge" data-state="Protected">Protected</span>:
+                    options.length>0?<select name={`accountAction-${user.id}`} aria-label={`Actions for ${user.displayName}`}
+                      value="" onChange={event=>{const action=options.find(option=>option.label===event.target.value);if(action)choose(action);}}>
+                      <option value="">Choose action</option>
+                      {options.map(option=><option key={option.label} value={option.label}>{option.label}</option>)}
+                    </select>:"—"}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {!directory.data.rows.length&&<p role="status">No accounts match your filters.</p>}
+          </div>
+          <AdministrationPagination info={directory.data} change={setPage}/>
+        </>}
+    </section>
+  </>;
 }
