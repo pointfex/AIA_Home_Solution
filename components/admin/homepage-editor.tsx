@@ -12,7 +12,7 @@ import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { contentInput, imagePath, officeLocationSchema } from "@/lib/business/validation";
 import { href, type Locale } from "@/lib/i18n";
-import { homepageCollections, homepagePresentation, officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
+import { homepageCollections, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
 import { Button, Field } from "./ui";
@@ -269,6 +269,8 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
   const site = usePublished();
   const editor = usePageEditor("contact", actor, notify);
   const [coordinateEdits, setCoordinateEdits] = useState<{ latitude: string; longitude: string }>();
+  const [mapsLink, setMapsLink] = useState("");
+  const [mapsLinkNote, setMapsLinkNote] = useState("");
   if (!editor.draft || editor.remote.loading || editor.remote.error) {
     return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.remote.reload} />;
   }
@@ -280,6 +282,29 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
     latitude: office.coordinates?.latitude.toString() ?? "",
     longitude: office.coordinates?.longitude.toString() ?? "",
   };
+  const parsedCoords =
+    coordinates.latitude.trim() &&
+    coordinates.longitude.trim() &&
+    Number.isFinite(Number(coordinates.latitude)) &&
+    Number.isFinite(Number(coordinates.longitude))
+      ? { latitude: Number(coordinates.latitude), longitude: Number(coordinates.longitude) }
+      : null;
+  const mapPreview = officeMapLinks({ ...office, coordinates: parsedCoords });
+  const tel = phoneHref(office.phone);
+
+  function applyMapsLink() {
+    const extracted = parseGoogleMapsCoordinates(mapsLink);
+    if (!extracted) {
+      setMapsLinkNote("Could not find @lat,lng coordinates in that Google Maps URL. Enter latitude & longitude manually or use a full Google Maps URL.");
+      return;
+    }
+    setCoordinateEdits({
+      latitude: extracted.latitude.toString(),
+      longitude: extracted.longitude.toString(),
+    });
+    setMapsLinkNote(`Extracted coordinates: ${extracted.latitude}, ${extracted.longitude}`);
+  }
+
   function save(publish: boolean) {
     const latitude = coordinates.latitude.trim(), longitude = coordinates.longitude.trim();
     if (Boolean(latitude) !== Boolean(longitude)) {
@@ -298,18 +323,34 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
   return <div className="a-administration-stack">
     <section className="a-panel a-panel-pad">
       <h2>Location, map &amp; contact details</h2>
-      <p className="a-support">Publishing updates the public contact details and the homepage footer.</p>
+      <p className="a-support">Publishing updates the /contact page, footer, and floating WhatsApp button.</p>
       <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
         <Field wide label="Office address">
           <textarea name="officeAddress" maxLength={300} value={office.address}
             onChange={event => editor.amend({ ...body, officeLocation: { ...office, address: event.target.value } })} />
         </Field>
-        {([["phone", "Phone", "tel"], ["whatsapp", "WhatsApp", "tel"], ["email", "Email", "email"]] as const).map(([key, label, type]) => (
+        {([["phone", "Phone", "tel"], ["whatsapp", "WhatsApp (international format, e.g. +8801...)", "tel"], ["email", "Email", "email"]] as const).map(([key, label, type]) => (
           <Field key={key} label={label}>
             <input name={key} type={type} maxLength={key === "email" ? 254 : 40} value={office[key]}
               onChange={event => editor.amend({ ...body, officeLocation: { ...office, [key]: event.target.value } })} />
           </Field>
         ))}
+        <Field wide label="Extract coordinates from a Google Maps link (optional)">
+          <div className="a-contact-maps-import">
+            <input
+              name="googleMapsUrl"
+              type="url"
+              placeholder="Paste a Google Maps URL containing @lat,lng or ?q=lat,lng"
+              value={mapsLink}
+              onChange={event => {
+                setMapsLink(event.target.value);
+                if (mapsLinkNote) setMapsLinkNote("");
+              }}
+            />
+            <Button secondary disabled={!mapsLink.trim()} onClick={applyMapsLink}>Use link coordinates</Button>
+          </div>
+          {mapsLinkNote && <p className="a-support">{mapsLinkNote}</p>}
+        </Field>
         {(["latitude", "longitude"] as const).map(key => (
           <Field key={key} label={key === "latitude" ? "Map latitude" : "Map longitude"}>
             <input name={key} type="number" step="any" value={coordinates[key]}
@@ -317,15 +358,33 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
           </Field>
         ))}
       </fieldset>
-      <details className="mt-4">
-        <summary>Preview contact details</summary>
-        <p>{office.address}</p>
-        <p>{[office.phone, office.whatsapp, office.email].filter(Boolean).join(" · ")}</p>
-        <Link className="a-text-button" href={officeMapLinks({
-          ...office, coordinates: coordinates.latitude && coordinates.longitude
-            ? { latitude: Number(coordinates.latitude), longitude: Number(coordinates.longitude) } : null,
-        }).directions} target="_blank" rel="noopener noreferrer">Preview in Google Maps <Icon name="arrow" /></Link>
-      </details>
+      {mapPreview.hasLocation && (
+        <div className="a-contact-preview-box">
+          <div className="a-contact-preview-meta">
+            <div>
+              <strong>Public contact &amp; map preview</strong>
+              <p>{office.address}</p>
+              <p>
+                {tel && <a href={tel}>{office.phone}</a>}
+                {tel && (office.whatsapp || office.email) ? " · " : ""}
+                {office.whatsapp ? `WhatsApp: ${office.whatsapp}` : ""}
+                {office.whatsapp && office.email ? " · " : ""}
+                {office.email && <a href={`mailto:${office.email}`}>{office.email}</a>}
+              </p>
+            </div>
+            <Link className="a-button a-button-secondary" href={mapPreview.directions} target="_blank" rel="noopener noreferrer">
+              Open in Google Maps <Icon name="diagonal" />
+            </Link>
+          </div>
+          <iframe
+            className="a-contact-preview-map"
+            src={mapPreview.embed}
+            title="Google Maps — office location preview"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+        </div>
+      )}
     </section>
     <PageActions {...editor} save={save} />
   </div>;

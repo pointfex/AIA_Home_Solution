@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/icon";
 import { useCart, validateCart, type CartLine } from "@/lib/cart";
 
 import { dictionaries, href, type Locale } from "@/lib/i18n";
+import { storefrontOffice } from "@/lib/storefront-content";
 import {
   contactModes,
   requestCopy,
@@ -110,7 +111,8 @@ function RequestForm({
   initialCustom: boolean;
   initialPurpose: keyof typeof requestPurposes;
 }) {
-  const {products,services,company,connected}=usePublished();
+  const site=usePublished();
+  const {products,services,company,connected}=site;
   const c = requestCopy(locale),
     d = dictionaries[locale];
   const [draftState, setDraft] = useState<RequestDraft>(
@@ -240,7 +242,7 @@ function RequestForm({
           ? [
               {
                 label: c.office,
-                value: company.contact.address?.[locale] || c.notProvided,
+                value: storefrontOffice(site, locale).address || c.notProvided,
               },
             ]
           : []),
