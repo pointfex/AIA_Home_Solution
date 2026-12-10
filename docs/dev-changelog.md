@@ -28,6 +28,13 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-09 — Top-Layer Cart Toast/Fly Popups & Admin Product/Page CMS Alignment (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Promoted `CartToast` and the flying add-to-cart orb (`flyToCart`) onto the HTML Top Layer (`popover="manual"` + `showPopover()`) so add-to-cart popups always render cleanly above open `ProductQuickView` `<dialog>` modals without UA `inset: auto` overlap; completed Admin Panel product workflows across `Products`, `Collections`, `Private Pricing`, `Categories`, and `Website Content` CMS.
+- **Changes**:
+  - `components/site/cart-toast.tsx`, `lib/cart-fly.ts`, `app/design-tokens.css`, `components/site/product-actions.tsx`: Added `popover="manual"` Top Layer promotion for `.cart-toast-region` and `.cart-fly-orb`, restored `<span className="cart-add-label">` for `aiaLabelIn` button animation, and removed empty-popover visibility override.
+  - `components/admin/connected-workspace.tsx`, `components/admin/live-catalog.tsx`: Added `products`, `cart`, and `request` pages to `PageEditors` (`Website Content` / `SEO` / `Translations`) with editable copy defaults (`productsPerPage`, `catalogIntro`, `searchPlaceholder`, `cartNote`); passed `section` context (`products`, `collections`, `private-pricing`) to `LiveCatalog`; added collection filter, collection badges, live `/en/products?product=...` preview links, one-click `Save & Publish` in Product Edit modal, optional Bengali (`bn`) translation fields on products/categories, and one-click `Publish`/`Unpublish` action on `LiveCategories` rows.
+
 ### 2026-12-09 — Merge `dev` (PR #9 admin streamlining) into `feat/catalog-admin-cms-pdf`
 
 - **Summary**: Resolved conflicts with PR #9. `components/admin/live-catalog.tsx` was rewritten on both sides: kept the v2 product section (2-layer categories, price visibility, availability, specs) and ported PR #9's behaviour into it: confirmation dialogs for publish/unpublish/archive (`useConfirm`), `validateSlugField`/`formatAdminError` messages, `noValidate` forms (the HTML slug `pattern` is gone, so the earlier regex bug is moot), status labels and business-friendly field labels. `components/admin/live-commercial.tsx` takes PR #9's markup plus the quotation phone search box and "Customer / phone" column. Changelog entries from both sides kept.

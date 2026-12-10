@@ -94,11 +94,20 @@ function orderedTwoLayerCategories(rows?: CategoryRow[] | null) {
   ];
 }
 
-export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (s: string) => void }) {
+export function LiveCatalog({
+  actor,
+  notify,
+  section = "products",
+}: {
+  actor: AccessProfile;
+  notify: (s: string) => void;
+  section?: string;
+}) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [collectionFilter, setCollectionFilter] = useState<"" | CollectionKind>("");
   const [editing, setEditing] = useState<ProductDraft | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,7 +175,7 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
     }
   }
 
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent, publishNow = false) {
     event.preventDefault();
     if (!editing || busy) return;
     if (!editing.editorial.name.en.trim()) return setError("Product Name is required.");
@@ -193,10 +202,17 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
             .filter((spec) => spec.label.en || spec.value.en),
         },
       };
-      await api("products", editing.id ? "PUT" : "POST", payload);
+      const saved = await api<{ id: string; revision: number }>("products", editing.id ? "PUT" : "POST", payload);
+      if (publishNow && hasAccess(actor, "products.publish")) {
+        await api(`products/${saved.id}/publish`, "POST", { revision: saved.revision });
+      }
       setEditing(null);
       records.reload();
-      notify("Product draft saved. Publish it when ready for the public website.");
+      notify(
+        publishNow
+          ? "Product saved and published to the live website."
+          : "Product draft saved. Publish it when ready for the public website.",
+      );
     } catch (e) {
       setError(formatAdminError(e));
     } finally {
@@ -241,10 +257,20 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
     });
   }
 
+  const visibleRows = (records.data?.rows || []).filter((row) =>
+    !collectionFilter ? true : Boolean(row.draft?.collections?.includes(collectionFilter)),
+  );
+  const sectionHeaderLabel =
+    section === "collections"
+      ? `Collections & badges · ${records.data?.total || 0} products`
+      : section === "private-pricing"
+        ? `Private & public pricing · ${records.data?.total || 0} products`
+        : `PostgreSQL catalog · ${records.data?.total || 0} products`;
+
   return (
     <>
       <div className="a-section-tools">
-        <span>PostgreSQL catalog · {records.data?.total || 0} products</span>
+        <span>{sectionHeaderLabel}</span>
         <div className="a-register-actions">
           <button
             type="button"
@@ -298,6 +324,19 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
               </option>
             ))}
           </select>
+          <select
+            name="productCollectionFilter"
+            aria-label="Product collection filter"
+            value={collectionFilter}
+            onChange={(e) => setCollectionFilter(e.target.value as "" | CollectionKind)}
+          >
+            <option value="">All collections</option>
+            {COLLECTIONS.map((col) => (
+              <option key={col} value={col}>
+                Collection: {col}
+              </option>
+            ))}
+          </select>
           <input
             name="productSearchQuery"
             aria-label="Search products"
@@ -327,11 +366,12 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
               </tr>
             </thead>
             <tbody>
-              {records.data?.rows.map((row) => {
+              {visibleRows.map((row) => {
                 const availability = row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
                 const visibilityMode = row.draft?.priceVisibility || "inherit";
                 const publicShown = resolvePublicPriceVisibility(showPublicPrice, visibilityMode);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
+                const cols = row.draft?.collections || [];
                 return (
                   <tr key={row.id}>
                     <td data-label="Product / SKU">
@@ -341,10 +381,21 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                         {categoryMeta
                           ? ` · ${categoryMeta.layer === 2 && categoryMeta.parentName ? `${categoryMeta.parentName} → ` : ""}${categoryName(categoryMeta.row)}`
                           : ""}
+                        {cols.length ? ` · [${cols.join(", ")}]` : ""}
                       </small>
                     </td>
                     <td data-label="Availability">{availability}</td>
-                    <td data-label="Publication">{STATUS_LABELS[row.status] || row.status}</td>
+                    <td data-label="Publication">
+                      {STATUS_LABELS[row.status] || row.status}
+                      {row.status === "PUBLISHED" && row.draft?.contentKind === "verified-product" && (
+                        <>
+                          {" · "}
+                          <a href={`/en/products?product=${encodeURIComponent(row.slug)}`} target="_blank" rel="noopener noreferrer">
+                            Live ↗
+                          </a>
+                        </>
+                      )}
+                    </td>
                     <td data-label="Stock">{hasAccess(actor, "inventory.view") ? row.inventory?.quantity || "0" : "Restricted"}</td>
                     {hasAccess(actor, "pricing.view") && (
                       <td data-label="Private / Public BDT" className="a-money">
@@ -384,8 +435,12 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
             </tbody>
           </table>
         </div>
-        {!records.loading && !records.data?.rows.length && (
-          <p className="a-table-empty">No business products yet. Add a product draft to begin.</p>
+        {!records.loading && !visibleRows.length && (
+          <p className="a-table-empty">
+            {collectionFilter
+              ? `No products in the "${collectionFilter}" collection on this page.`
+              : "No business products yet. Add a product draft to begin."}
+          </p>
         )}
         <footer className="a-pagination">
           <span>Page {page} · 20 per page</span>
@@ -738,6 +793,43 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                     )
                   }
                 />
+                <details className="a-wide">
+                  <summary>Bengali translations (bn) — optional</summary>
+                  <div className="a-form-grid">
+                    <Field label="Product Name (bn)">
+                      <input
+                        name="product-name-bn"
+                        maxLength={160}
+                        value={editing.editorial.name.bn}
+                        onChange={(e) =>
+                          setEditing({
+                            ...editing,
+                            editorial: {
+                              ...editing.editorial,
+                              name: { ...editing.editorial.name, bn: e.target.value },
+                            },
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Description (bn)">
+                      <textarea
+                        name="product-description-bn"
+                        rows={2}
+                        value={editing.editorial.description.bn}
+                        onChange={(e) =>
+                          setEditing({
+                            ...editing,
+                            editorial: {
+                              ...editing.editorial,
+                              description: { ...editing.editorial.description, bn: e.target.value },
+                            },
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                </details>
               </div>
               {error && (
                 <p role="alert" className="a-validation">
@@ -745,9 +837,19 @@ export function LiveCatalog({ actor, notify }: { actor: AccessProfile; notify: (
                 </p>
               )}
               <footer className="a-modal-footer">
-                <button disabled={busy} type="submit" className="a-button">
+                <button disabled={busy} type="submit" className="a-button" data-secondary={hasAccess(actor, "products.publish") || undefined}>
                   {busy ? "Saving…" : "Save Draft"}
                 </button>
+                {hasAccess(actor, "products.publish") && (
+                  <button
+                    disabled={busy}
+                    type="button"
+                    className="a-button"
+                    onClick={(e) => void save(e as unknown as FormEvent, true)}
+                  >
+                    {busy ? "Publishing…" : "Save & Publish"}
+                  </button>
+                )}
               </footer>
             </form>
           </section>
@@ -816,6 +918,32 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
     }
   }
 
+  async function toggleCategoryPublish(row: CategoryRow) {
+    if (busy || row.status === "ARCHIVED" || !hasAccess(actor, "categories.publish")) return;
+    const text = (key: "name" | "description", lang: string) =>
+      row.translations.find((t) => t.locale === lang)?.[key] || "";
+    const nextPublish = row.status !== "PUBLISHED";
+    setBusy(true);
+    try {
+      await api("categories", "PUT", {
+        id: row.id,
+        slug: row.slug,
+        name: { en: text("name", "en") || row.slug, bn: text("name", "bn") },
+        description: { en: text("description", "en"), bn: text("description", "bn") },
+        parentId: row.parentId,
+        revision: row.revision,
+        publish: nextPublish,
+        sortOrder: row.sortOrder,
+      });
+      records.reload();
+      notify(nextPublish ? "Category published." : "Category unpublished (hidden from public site).");
+    } catch (e) {
+      notify(formatAdminError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className="a-section-tools">
@@ -856,11 +984,20 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     <div className="a-register-actions">
                       <Button
                         secondary
-                        disabled={row.status === "ARCHIVED" || !hasAccess(actor, "categories.update")}
+                        disabled={row.status === "ARCHIVED" || !hasAccess(actor, "categories.update") || busy}
                         onClick={() => open(row)}
                       >
                         Edit
                       </Button>
+                      {row.status !== "ARCHIVED" && hasAccess(actor, "categories.publish") && (
+                        <Button
+                          secondary
+                          disabled={busy}
+                          onClick={() => void toggleCategoryPublish(row)}
+                        >
+                          {row.status === "PUBLISHED" ? "Unpublish" : "Publish"}
+                        </Button>
+                      )}
                       {row.status !== "ARCHIVED" && hasAccess(actor, "categories.archive") && (
                         <Button
                           secondary
@@ -979,6 +1116,30 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                   }}
                 />
               </Field>
+              <details className="a-wide">
+                <summary>Bengali translations (bn) — optional</summary>
+                <div className="a-form-grid">
+                  <Field label="Category Name (bn)">
+                    <input
+                      name="category-name-bn"
+                      value={editing.name.bn}
+                      onChange={(e) =>
+                        setEditing({ ...editing, name: { ...editing.name, bn: e.target.value } })
+                      }
+                    />
+                  </Field>
+                  <Field label="Description (bn)">
+                    <textarea
+                      name="category-description-bn"
+                      rows={2}
+                      value={editing.description.bn}
+                      onChange={(e) =>
+                        setEditing({ ...editing, description: { ...editing.description, bn: e.target.value } })
+                      }
+                    />
+                  </Field>
+                </div>
+              </details>
             </div>
             {hasChildren && (
               <p className="a-support">
