@@ -37,8 +37,8 @@ async function check(width) {
     }
     return route.abort();
   });
-  const header = page.locator(".storefront-header");
-  const footer = page.locator(".storefront-footer");
+  const header = page.locator(".storefront-header:visible");
+  const footer = page.locator(".storefront-footer:visible");
   const search = header.getByRole("button", { name: "Search products", exact: true });
   const field = header.getByRole("searchbox", { name: "Search products" });
   async function storefront(route) {
@@ -115,10 +115,40 @@ async function check(width) {
   await field.waitFor({ state: "hidden" });
   await header.getByRole("link", { name: /quotation cart/i }).click();
   await storefront("/en/cart");
-  await footer.getByRole("link", { name: "Terms & Conditions" }).click();
-  await storefront("/en/terms");
-  await footer.getByRole("link", { name: "Return Policy" }).click();
-  await storefront("/en/return-policy");
+  const drawer = header.getByRole("dialog");
+  if (width < 1024) await header.getByRole("button", { name: "Open menu" }).click();
+  const navigation = header.getByRole("navigation", { name: width < 1024 ? "Mobile navigation" : "Primary navigation" });
+  const info = navigation.locator(".storefront-info-disclosure > button");
+  await info.click();
+  assert.equal(await navigation.locator(".storefront-info-groups > div:visible").count(), 2);
+  for (const slug of ["about", "our-team", "certificate", "terms", "privacy", "return-policy"]) {
+    await navigation.locator(`a[href="/en/info/${slug}"]`).waitFor();
+  }
+  await info.press("Escape");
+  assert.equal(await info.getAttribute("aria-expanded"), "false");
+  assert.equal(await info.evaluate(button => button === document.activeElement), true);
+  await info.click();
+  await navigation.locator('a[href="/en/info"]').click();
+  await storefront("/en/info");
+  await drawer.waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".info-directory a:visible").count(), 6);
+  assert.equal(await page.locator(".info-directory-group:visible").count(), 2);
+  await page.getByRole("link", { name: "বাংলা", exact: true }).click();
+  await storefront("/bn/info");
+  assert.equal(await page.locator("html").getAttribute("lang"), "bn");
+  await page.getByRole("link", { name: "English", exact: true }).click();
+  await storefront("/en/info");
+  await footer.locator('a[href="/en/terms"]').click();
+  await storefront("/en/info/terms");
+  const jump = page.locator(".info-jump:visible a").first();
+  if (await jump.count()) {
+    const fragment = await jump.getAttribute("href");
+    await jump.click();
+    await page.waitForURL(base + "/en/info/terms" + fragment);
+    await page.locator(`.info-section${fragment}:target`).waitFor();
+  }
+  await footer.locator('a[href="/en/return-policy"]').click();
+  await storefront("/en/info/return-policy");
   await header.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL(base + "/en/login");
   await page.locator(".auth-top a").click();
@@ -130,7 +160,7 @@ async function check(width) {
   console.log(`${width}px passed`);
 }
 try {
-  for (const width of [320, 375, 1024, 1440]) await check(width);
+  for (const width of [320, 390, 768, 1024, 1440]) await check(width);
 } finally {
   await browser.close();
 }

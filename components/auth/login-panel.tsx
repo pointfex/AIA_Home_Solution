@@ -586,7 +586,7 @@ export function LoginPanel({
           <p>© 2026 AI Home Solution BD Limited</p>
           <nav className="auth-footer-links" aria-label="Legal and site links">
             <Link href={href(locale,"terms")}>Terms &amp; Conditions</Link>
-            <Link href={href(locale,"privacy")}>Privacy Policy</Link>
+            <Link href={href(locale,"info/privacy")}>Privacy Policy</Link>
             <Link href={href(locale)}>Back to Website</Link>
           </nav>
         </footer>

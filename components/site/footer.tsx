@@ -29,13 +29,13 @@ const quoteUrl = "/en/request?entry=direct&type=quotation";
 
 export function Footer() {
   const site = usePublished();
-  const { company, connected, categories } = site;
+  const { company, categories } = site;
   const office = storefrontOffice(site, "en");
   const { address, phone, email, whatsapp } = office;
   const hasSocialLinks = Object.values(company.socialLinks).some(Boolean) || company.social.some(({ url }) => url) || whatsapp;
   const { footerTagline, footerCopyright, footerAddressSummary } = homepagePresentation(site);
   const { directions, embed } = officeMapLinks(office);
-  const domains = connected ? publishedCatalogDomains(categories) : [];
+  const domains = publishedCatalogDomains(categories);
 
   return (
     <footer className="storefront-footer" lang="en">

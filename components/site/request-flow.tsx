@@ -677,7 +677,7 @@ function RequestForm({
                 {company.contact.email}
               </a>
             </p>
-            <Link className="text-link" href={href(locale, "privacy")}>
+            <Link className="text-link" href={href(locale, "info/privacy")}>
               {c.privacy}
             </Link>
           </div>

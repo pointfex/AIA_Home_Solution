@@ -10,7 +10,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { CartToast } from "./cart-toast";
 
 const protectedControls =
-  'footer a, button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
+  'footer a, .info-page :is(a, h1, h2, .info-hero p, .info-section-text, .info-section li), button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
 
 function cornerBottom(width: number, height: number, right: number, minimumBottom: number, obstacles: DOMRect[]) {
   const topLimit = 80;

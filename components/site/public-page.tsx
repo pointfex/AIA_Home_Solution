@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { href, type Locale } from "@/lib/i18n";
-import {media} from "@/lib/public-content";
 import { BrandedLoading } from "./branded-loading";
 import { Catalog } from "./catalog";
 import { ProjectBrief } from "./project-brief";
@@ -111,35 +110,10 @@ function PageContent({
   locale: Locale;
   segments: string[];
 }) {
-  const {categories,company,jobs,portfolio,products:productConcepts,services:publicServices,pages,connected}=usePublished();
+  const {categories,jobs,portfolio,products:productConcepts,services:publicServices,pages,connected}=usePublished();
   const allCategories=flattenCategories(categories);
   const d = useSiteCopy(locale),
     [page, slug] = segments;
-  if (page === "privacy")
-    return (
-      <section className="section-space">
-        <div className="shell privacy-copy">
-          <PageIntro title={requestCopy(locale).privacy} />
-          <h2>{locale === "bn" ? "এই ফর্মে কী হয়" : "What this form does"}</h2>
-          <p>{connected?"Submitting a request stores the contact details, preferences, and selected products or services you provide so AIA can review and follow up. Submission does not confirm an appointment or order.":requestCopy(locale).localOnly}</p>
-          <h2>
-            {locale === "bn" ? "আপনার ব্রাউজারের সংরক্ষণ" : "Browser storage"}
-          </h2>
-          <p>
-            {locale === "bn"
-              ? "কার্টে শুধু প্রকাশিত পণ্যের পরিচয় ও পরিমাণ সংরক্ষণ করা হয়। থিমের পছন্দও রাখা হয়। নাম, ফোন, ইমেইল, ঠিকানা ও বিবরণ ব্রাউজার স্টোরেজে রাখা হয় না। ডাউনলোড বা প্রিন্ট করা নথির কপি আপনার নিয়ন্ত্রণে থাকে।"
-              : "The cart stores published product identifiers and quantities. Your theme preference is also saved. Names, phone numbers, email, addresses, and request notes are not stored in browser storage. Copies you download or print remain under your control."}
-          </p>
-          <h2>{locale === "bn" ? "সরাসরি যোগাযোগ" : "Direct contact"}</h2>
-          <p>
-            {locale === "bn"
-              ? "ফোন, ইমেইল বা WhatsApp ব্যবহার করলে আপনার নির্বাচিত সেবার মাধ্যমে তথ্য পাঠানো হয়। অনলাইন অনুরোধ চালুর আগে তথ্য ব্যবহার, সংরক্ষণ ও মুছে ফেলার বিস্তারিত নীতি প্রকাশ করতে হবে।"
-              : "Using phone, email, or WhatsApp shares information through the service you choose. A detailed collection, retention, and deletion policy must be published before online request submission is enabled."}
-          </p>
-          <ContactDetails locale={locale} />
-        </div>
-      </section>
-    );
   if (page === "cart") return <CartPage locale={locale} />;
   if (page === "request")
     return (
@@ -467,40 +441,6 @@ function PageContent({
       </section>
     );
   }
-  if (page === "about")
-    return (
-      <>
-        <section className="section-space">
-          <div className="shell">
-            <PageIntro label={d.about} title={d.aboutTitle} />
-            <div className="editorial-split">
-              <div className="editorial-image">
-                <Image
-                  src={media.home.src}
-                  alt={media.home.alt[locale]}
-                  fill
-                  sizes="(max-width: 767px) 100vw, 50vw"
-                />
-                <span className="image-caption">{d.conceptVisual}</span>
-              </div>
-              <div className="prose">
-                <h2>{company.name}</h2>
-                {pages.about?.[locale]?.body.leadership?.name&&<section>{pages.about[locale]!.body.leadership!.photo&&<Image src={pages.about[locale]!.body.leadership!.photo!} alt={pages.about[locale]!.body.leadership!.name} width={320} height={360}/>}<h2>{pages.about[locale]!.body.leadership!.name}</h2><p>{pages.about[locale]!.body.leadership!.designation}</p><p>{pages.about[locale]!.body.leadership!.biography}</p></section>}
-                <p>{d.aboutCopy}</p>
-                <p>{d.aboutApproach}</p>
-                <h2 className="subheading">{d.approach}</h2>
-                <ul className="scope-list">
-                  {d.approachItems.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </section>
-        <QuotationCTA locale={locale} />
-      </>
-    );
   if (page === "careers" && !slug) {
     const openJobs = jobs.filter(
       (job) => job.status === "published" && job.applicationsOpen,
@@ -513,7 +453,7 @@ function PageContent({
             current={href(locale, "careers")}
             items={[
               { label: d.vacancies, href: href(locale, "careers") },
-              { label: d.about, href: href(locale, "about") },
+              { label: d.about, href: href(locale, "info/about") },
               { label: d.contact, href: href(locale, "contact") },
             ]}
           />
