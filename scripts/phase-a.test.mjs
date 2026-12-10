@@ -118,3 +118,20 @@ test('quotation tag treats $ literally and memos keep their compact terms layout
   const memo = renderSalesDocument({ ...emptyQuotation(), kind: 'MEMO', payments: [], issuer: '', demo: false, terms: 'Valid 14 days' }, company);
   assert.ok(memo.includes('<h2>Terms</h2><p>Valid 14 days</p>') && !memo.includes('<ul><li>'));
 });
+
+test('quotation draft supports client phone validation and prints phone in prepared-for block', async () => {
+  const { renderQuotation, emptyQuotation } = await import('../lib/business/documents.ts');
+  const { quotationSchema } = await import('../lib/business/validation.ts');
+  const base = emptyQuotation();
+  assert.equal(base.phone, '');
+  const parsed = quotationSchema.parse({
+    ...base,
+    client: 'Client Phone Co',
+    phone: '01712-345678',
+    date: '2026-12-10',
+    items: [line('1', '500')],
+  });
+  assert.equal(parsed.phone, '01712-345678');
+  const html = renderQuotation(parsed, company, 'en', '');
+  assert.ok(html.includes('01712-345678'));
+});

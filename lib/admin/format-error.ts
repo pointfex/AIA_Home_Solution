@@ -91,6 +91,45 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     "This notification could not be found. Please refresh the list.",
   USE_REVIEWED_ARCHIVE_ACTION:
     "Direct deletion is disabled. Please archive the item instead.",
+  INVALID_QUOTATION_TOTALS:
+    "Check item quantities, prices, discount, tax, and charges — one or more values are invalid.",
+  INVALID_DOCUMENT_DATE: "Please enter a valid document date.",
+  INVALID_VALIDITY:
+    "Valid until date cannot be earlier than the document date.",
+  INVALID_QUOTATION_TRANSITION:
+    "This quotation has already moved to another status. Please refresh and try again.",
+  INVALID_DOCUMENT_TRANSITION:
+    "This document has already moved to another status. Please refresh and try again.",
+  ISSUED_QUOTATION_REQUIRED:
+    "Issue this quotation first before performing this action.",
+  ISSUED_VERSION_REQUIRED:
+    "Issue this document first before previewing or archiving a PDF.",
+  QUOTATION_OWNER_IMMUTABLE:
+    "The linked customer or source request cannot be changed on an existing quotation.",
+  REQUEST_NOT_FOUND:
+    "The selected customer request could not be found or has been archived.",
+  CUSTOMER_NOT_FOUND:
+    "The selected customer could not be found or has been archived.",
+  QUOTATION_NOT_FOUND:
+    "This quotation could not be found. Please refresh the list.",
+  QUOTATION_ARCHIVED:
+    "This quotation has been deleted. Please refresh the list.",
+  DOCUMENT_NOT_FOUND:
+    "This document could not be found. Please refresh the list.",
+  DOCUMENT_ARCHIVED:
+    "This document has been deleted. Please refresh the list.",
+  RECORDED_DOCUMENT_IMMUTABLE:
+    "This document is linked to a committed sale and cannot be modified or deleted.",
+  RECIPIENT_EMAIL_REQUIRED:
+    "Add a recipient email address to the quotation before granting customer portal access.",
+  VERIFIED_CUSTOMER_ACCOUNT_REQUIRED:
+    "A verified customer account matching this quotation's recipient email is required before granting portal access.",
+  ARCHIVAL_UNAVAILABLE:
+    "PDF archival is unavailable in this environment (check private storage or Chromium settings).",
+  ARCHIVE_LIMIT_REACHED:
+    "Too many PDF archive requests. Please wait a few minutes and try again.",
+  PROTECTED_DOCUMENT_REQUIRES_ROOT:
+    "This document references a protected root identity and can only be archived by Root Admin.",
 };
 
 const FIELD_LABELS: Record<string, string> = {
