@@ -25,5 +25,77 @@ html[data-theme="dark"] .brand-appearance-theme .brand-on-dark { display: block;
 @media (prefers-reduced-motion: reduce) {
   .branded-loading-visual { animation: none; opacity: 1; }
   .brand-edge-light { animation: none; display: none; }
+  .aia-preloader { transition-duration: 150ms; }
+  .aia-preloader-inner, .aia-preloader-fill { animation: none; }
 }
-@media print { .branded-loading, .brand-loading-page { display: none; } }
+@media print { .branded-loading, .brand-loading-page, .aia-preloader { display: none !important; } }
+
+/* Full-screen company-logo preloader overlay */
+.aia-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482500;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--ui-ink, #0b1217);
+  background:
+    radial-gradient(62% 52% at 50% 42%, color-mix(in srgb, var(--sf-brass, #c89b3c) 11%, transparent), transparent 72%),
+    var(--ui-surface, #f7f7f5);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 420ms cubic-bezier(0.2, 0, 0, 1), transform 420ms cubic-bezier(0.2, 0, 0, 1), visibility 420ms;
+}
+html[data-theme="dark"] .aia-preloader {
+  color: var(--ui-ink, #f5f6f3);
+  background:
+    radial-gradient(62% 52% at 50% 42%, color-mix(in srgb, var(--sf-brass, #c89b3c) 14%, transparent), transparent 72%),
+    var(--ui-surface, #0b1217);
+}
+.aia-preloader.is-leaving {
+  opacity: 0;
+  transform: scale(1.015);
+  visibility: hidden;
+  pointer-events: none;
+}
+.aia-preloader-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  max-width: calc(100vw - 48px);
+  animation: aia-preloader-enter 380ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.aia-preloader-mark {
+  display: block;
+  width: clamp(148px, 28vw, 212px);
+  max-width: 100%;
+}
+.aia-preloader-edge {
+  opacity: 0.92;
+  animation-duration: 2.2s;
+}
+.aia-preloader-track {
+  position: relative;
+  width: min(148px, 46vw);
+  height: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ui-border, rgba(11, 18, 23, 0.14));
+}
+.aia-preloader-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 55%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--sf-brass, #c89b3c), transparent);
+  animation: aia-preloader-sweep 1.2s ease-in-out infinite;
+}
+@keyframes aia-preloader-enter {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes aia-preloader-sweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
