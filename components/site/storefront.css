@@ -574,6 +574,8 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   border-top: 1px solid var(--ui-border);
 }
 .storefront-domain-branches summary { justify-content: space-between; list-style: none; cursor: pointer; color: var(--ui-secondary); }
+.storefront-domain-branches summary > span { display: inline-flex; align-items: center; gap: 8px; }
+.storefront-domain-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--ui-tint); color: var(--ui-secondary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .storefront-domain-branches summary::-webkit-details-marker { display: none; }
 .storefront-domain-branches summary svg { width: 13px; height: 13px; rotate: 90deg; }
 .storefront-domain-branches[open] summary svg { rotate: -90deg; }

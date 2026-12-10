@@ -18,7 +18,7 @@ export async function publishedSite():Promise<PublicSnapshot> {
   const infoEntries = { kind: "PAGE" as const, slug: { in: [...infoPageKeys] } };
   const [products,services,categories,otherContent,infoContent,settings]=await Promise.all([
     prisma.product.findMany({where:{status:"PUBLISHED",archivedAt:null,category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true,category:{select:{slug:true}},privatePrice:{select:{unitPrice:true,currency:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
-    prisma.service.findMany({where:{status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{publicData:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:100}),
+    prisma.service.findMany({where:{status:"PUBLISHED",category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:100}),
     prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{select:{locale:true,name:true,description:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.contentEntry.findMany({where:{status:"PUBLISHED",NOT:infoEntries},select:contentSelect,take:100}),
     prisma.contentEntry.findMany({where:{status:"PUBLISHED",...infoEntries},select:contentSelect}),
@@ -26,7 +26,7 @@ export async function publishedSite():Promise<PublicSnapshot> {
   ]);
   const content = [...otherContent, ...infoContent];
   const showPublicPrice=readShowPublicPrice(settings?.numberingPreferences);
-  const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);map.set(c.id,{id:c.slug,name:{en:t('en')?.name||'',bn:t('bn')?.name||''},description:{en:t('en')?.description||'',bn:t('bn')?.description||''},children:[]});}
+  const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);const enName=t('en')?.name?.trim()||c.slug;const enDesc=t('en')?.description?.trim()||'';map.set(c.id,{id:c.slug,name:{en:enName,bn:t('bn')?.name?.trim()||enName},description:{en:enDesc,bn:t('bn')?.description?.trim()||enDesc},children:[]});}
   const byId=new Map(categories.map(c=>[c.id,c]));
   const roots:SolutionCategory[]=[];for(const c of categories){const node=map.get(c.id)!;if(c.parentId&&map.has(c.parentId)&&!byId.get(c.parentId)?.parentId){map.get(c.parentId)!.children?.push(node);}else if(!c.parentId)roots.push(node);}
   const portfolio:PublicSnapshot["portfolio"]=content.filter(c=>c.kind==="PROJECT").flatMap(c=>{const english=c.translations.find(t=>t.locale==="en");const body=contentBodySchema.safeParse(english?.body);const project=projectPublicSchema.safeParse(body.success?body.data.project:null);return project.success&&project.data.contentKind==="completed-project"?[{...project.data,status:"published" as const}]:[];});

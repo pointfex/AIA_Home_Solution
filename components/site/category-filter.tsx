@@ -37,8 +37,8 @@ function CategoryOption({
   counts?: Record<string, number>;
 }) {
   const activeBranch = hasActiveBranch(node, selected);
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? activeBranch;
+  const [toggled, setToggled] = useState<{ selected: string; open: boolean } | null>(null);
+  const open = toggled && toggled.selected === selected ? toggled.open : activeBranch;
   const id = useId(),
     d = dictionaries[locale];
   const count = counts?.[node.id];
@@ -50,11 +50,11 @@ function CategoryOption({
           aria-pressed={selected === node.id}
           onClick={() => {
             onSelect(node.id);
-            if (node.children?.length && selected !== node.id) setToggled(true);
+            if (node.children?.length && selected !== node.id) setToggled({ selected: node.id, open: true });
           }}
         >
           <span>{node.label}</span>
-          {typeof count === "number" && count > 0 && <span className="category-count">{count}</span>}
+          {typeof count === "number" && <span className={`category-count ${count === 0 ? "category-count-empty" : ""}`}>{count}</span>}
         </button>
         {!!node.children?.length && (
           <button
@@ -63,7 +63,7 @@ function CategoryOption({
             aria-expanded={open}
             aria-controls={id}
             aria-label={`${open ? d.collapseCategory : d.expandCategory}: ${node.label}`}
-            onClick={() => setToggled(!open)}
+            onClick={() => setToggled({ selected, open: !open })}
           >
             <Icon name="chevron" />
           </button>

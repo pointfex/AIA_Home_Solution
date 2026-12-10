@@ -116,7 +116,21 @@ export function Catalog({
   const pageStart = visible.length ? (currentPage - 1) * resolvedPageSize : 0;
   const paged = visible.slice(pageStart, pageStart + resolvedPageSize);
   const hasFilters = Boolean(category || availability || collection || brand || cameraType || normalized);
-  const activeCategoryLabel = allCategories.find((item) => item.id === category)?.name[locale];
+  const activeCategoryNode = allCategories.find((item) => item.id === category);
+  const activeParentNode = category
+    ? categories.find((parent) => parent.children?.some((child) => child.id === category))
+    : undefined;
+  const activeCategoryLabel = activeCategoryNode?.name[locale];
+  const activeCategoryDescription =
+    activeCategoryNode?.description[locale]?.trim() ||
+    (isCctv
+      ? "Browse selected Hikvision and Dahua models. Confirm exact lens, availability, and site installation suitability with our team."
+      : "");
+  const activeSubcategories = activeCategoryNode?.children?.length
+    ? activeCategoryNode.children
+    : activeParentNode?.children?.length
+      ? activeParentNode.children
+      : [];
 
   function update(key: string, value: string) {
     if (typeof window !== "undefined" && window.location.pathname !== href(locale, "products")) {
@@ -185,10 +199,56 @@ export function Catalog({
         />
       </aside>
       <div className="catalog-results" ref={resultsTopRef}>
-        {isCctv && <div className="catalog-collection-intro">
-          <h2>CCTV Cameras &amp; Security</h2>
-          <p>Browse selected Hikvision and Dahua models. Confirm exact lens, availability, and site installation suitability with our team.</p>
-        </div>}
+        {activeCategoryNode && (
+          <div className="catalog-collection-intro">
+            <div className="catalog-branch-crumbs">
+              <button type="button" className="catalog-crumb-link" onClick={() => update("category", "")}>
+                {d.all}
+              </button>
+              {activeParentNode && (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <button
+                    type="button"
+                    className="catalog-crumb-link"
+                    onClick={() => update("category", activeParentNode.id)}
+                  >
+                    {activeParentNode.name[locale]}
+                  </button>
+                </>
+              )}
+              <span aria-hidden="true">/</span>
+              <span className="catalog-crumb-current">{activeCategoryNode.name[locale]}</span>
+            </div>
+            <h2>{activeCategoryNode.name[locale]}</h2>
+            {activeCategoryDescription && <p>{activeCategoryDescription}</p>}
+            {activeSubcategories.length > 0 && (
+              <div className="catalog-subcat-strip" role="group" aria-label={locale === "bn" ? "উপ-ক্যাটাগরি" : "Subcategories"}>
+                {activeParentNode && (
+                  <button
+                    type="button"
+                    className="segmented-pill"
+                    aria-pressed={category === activeParentNode.id}
+                    onClick={() => update("category", activeParentNode.id)}
+                  >
+                    All {activeParentNode.name[locale]} ({categoryCounts[activeParentNode.id] ?? 0})
+                  </button>
+                )}
+                {activeSubcategories.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    className="segmented-pill"
+                    aria-pressed={category === sub.id}
+                    onClick={() => update("category", sub.id)}
+                  >
+                    {sub.name[locale]} ({categoryCounts[sub.id] ?? 0})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="catalog-toolbar">
           <search className="catalog-search-form" onSubmit={(e) => e.preventDefault()}>

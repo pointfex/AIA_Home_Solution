@@ -1,3 +1,4 @@
+import type { Locale } from "./i18n";
 import type { SolutionCategory } from "./public-content";
 
 type Subcategory = {
@@ -105,44 +106,50 @@ function filteredProducts(id: string) {
   return `/en/products?${new URLSearchParams({ category: id })}`;
 }
 
-export function publishedCatalogDomains(categories: SolutionCategory[]) {
-  const roots = new Map(categories.map((category) => [category.id, category]));
+export function publishedCatalogDomains(categories: SolutionCategory[], locale: Locale = "en") {
   const taxonomyById = new Map<string, ProductDomain>(catalogTaxonomy.map((domain) => [domain.id, domain]));
-  const orderedIds: string[] = [
-    ...catalogTaxonomy.map((domain) => domain.id as string).filter((id) => roots.has(id)),
-    ...categories.map((category) => category.id).filter((id) => !taxonomyById.has(id) && id !== "spaces"),
-  ];
 
-  return orderedIds.map((id) => {
-    const root = roots.get(id)!;
-    const canonical = taxonomyById.get(id);
-    const liveChildren = new Map((root.children ?? []).map((child) => [child.id, child]));
-    const canonicalChildIds = new Set<string>(canonical?.children.map((child) => child.id) ?? []);
+  return categories
+    .filter((category) => category.id !== "spaces")
+    .map((root) => {
+      const canonical = taxonomyById.get(root.id);
+      const canonicalChildren = new Map<string, Subcategory>(
+        (canonical?.children ?? []).map((child) => [child.id, child]),
+      );
 
-    const children = [
-      ...(canonical?.children ?? [])
-        .filter((child) => liveChildren.has(child.id))
-        .map((child) => ({
+      const children = (root.children ?? []).map((child) => {
+        const fallbackChild = canonicalChildren.get(child.id);
+        const childName =
+          child.name[locale]?.trim() ||
+          child.name.en.trim() ||
+          (locale === "bn" ? fallbackChild?.name : undefined) ||
+          fallbackChild?.name ||
+          child.id;
+        const childDesc =
+          child.description[locale]?.trim() ||
+          child.description.en.trim() ||
+          fallbackChild?.description ||
+          undefined;
+        return {
           id: child.id,
-          name: liveChildren.get(child.id)?.name.en.trim() || child.name,
-          description: liveChildren.get(child.id)?.description.en.trim() || child.description,
+          name: childName,
+          description: childDesc,
           href: filteredProducts(child.id),
-        })),
-      ...(root.children ?? [])
-        .filter((child) => !canonicalChildIds.has(child.id))
-        .map((child) => ({
-          id: child.id,
-          name: child.name.en.trim() || child.id,
-          description: child.description.en.trim() || undefined,
-          href: filteredProducts(child.id),
-        })),
-    ];
+        };
+      });
 
-    return {
-      id,
-      name: root.name.en.trim() || canonical?.name || id,
-      href: filteredProducts(id),
-      children,
-    };
-  });
+      const rootName =
+        root.name[locale]?.trim() ||
+        root.name.en.trim() ||
+        (locale === "bn" ? canonical?.nameBn : canonical?.name) ||
+        canonical?.name ||
+        root.id;
+
+      return {
+        id: root.id,
+        name: rootName,
+        href: filteredProducts(root.id),
+        children,
+      };
+    });
 }

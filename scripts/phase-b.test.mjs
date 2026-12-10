@@ -328,3 +328,31 @@ test('publishedCatalogDomains renders canonical and admin-created 2-layer catego
   assert.equal(domains[1].children[0].name, 'Hybrid Inverters');
   assert.equal(domains[1].children[0].href, '/en/products?category=solar-inverters');
 });
+
+test('publishedCatalogDomains preserves admin sort order and resolves localized names with English fallback', () => {
+  const domains = publishedCatalogDomains(
+    [
+      {
+        id: 'security',
+        name: { en: 'Security Systems', bn: 'নিরাপত্তা ব্যবস্থা' },
+        description: { en: '', bn: '' },
+        children: [
+          { id: 'bullet-outdoor-cameras', name: { en: 'Outdoor Bullet', bn: '' }, description: { en: 'Weatherproof', bn: '' } },
+          { id: 'dome-turret-ip-cameras', name: { en: 'Dome IP', bn: 'ডোম আইপি' }, description: { en: '', bn: '' } },
+        ],
+      },
+      {
+        id: 'lighting',
+        name: { en: 'Lighting', bn: 'আলোকসজ্জা' },
+        description: { en: '', bn: '' },
+        children: [],
+      },
+    ],
+    'bn',
+  );
+  assert.deepEqual(domains.map((d) => d.id), ['security', 'lighting']);
+  assert.equal(domains[0].name, 'নিরাপত্তা ব্যবস্থা');
+  assert.deepEqual(domains[0].children.map((c) => c.id), ['bullet-outdoor-cameras', 'dome-turret-ip-cameras']);
+  assert.equal(domains[0].children[0].name, 'Outdoor Bullet');
+  assert.equal(domains[0].children[1].name, 'ডোম আইপি');
+});

@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { z } from "zod";
 import type { productInput, categoryInput, productPublicSchema } from "@/lib/business/validation";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { resolvePublicPriceVisibility } from "@/lib/business/policy";
 import { formatAdminError, validateSlugField } from "@/lib/admin/format-error";
+import { Icon } from "../ui/icon";
 import { Button, Field, useDialogFocus } from "./ui";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
@@ -23,6 +24,7 @@ export type CategoryRow = {
   sortOrder: number;
   revision: number;
   translations: { locale: string; name: string; description: string }[];
+  _count?: { products: number; services: number; children: number };
 };
 
 type ProductRow = {
@@ -31,6 +33,7 @@ type ProductRow = {
   sku: string;
   unit: string;
   categoryId: string;
+  category?: { status?: string; parent?: { id: string; status: string } | null };
   status: string;
   revision: number;
   sortOrder: number;
@@ -371,6 +374,17 @@ export function LiveCatalog({
                 const visibilityMode = row.draft?.priceVisibility || "inherit";
                 const publicShown = resolvePublicPriceVisibility(showPublicPrice, visibilityMode);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
+                const categoryHidden =
+                  row.category?.status !== "PUBLISHED" ||
+                  (row.category?.parent ? row.category.parent.status !== "PUBLISHED" : false);
+                const qtyNum = Number(row.inventory?.quantity || 0);
+                const reorderNum = Number(row.inventory?.reorderPoint || 0);
+                const stockLabel =
+                  qtyNum <= 0
+                    ? "0 on hand"
+                    : qtyNum <= reorderNum
+                      ? `${row.inventory?.quantity} · Low`
+                      : `${row.inventory?.quantity} ${row.unit}`;
                 const cols = row.draft?.collections || [];
                 return (
                   <tr key={row.id}>
@@ -384,10 +398,19 @@ export function LiveCatalog({
                         {cols.length ? ` · [${cols.join(", ")}]` : ""}
                       </small>
                     </td>
-                    <td data-label="Availability">{availability}</td>
+                    <td data-label="Availability">
+                      <span className={`a-status-label ${availability === "Pre Order" ? "status-warn" : "status-good"}`}>
+                        {availability}
+                      </span>
+                    </td>
                     <td data-label="Publication">
-                      {STATUS_LABELS[row.status] || row.status}
-                      {row.status === "PUBLISHED" && row.draft?.contentKind === "verified-product" && (
+                      <span className={`a-status-label ${row.status === "PUBLISHED" ? "status-good" : "status-muted"}`}>
+                        {STATUS_LABELS[row.status] || row.status}
+                      </span>
+                      {row.status === "PUBLISHED" && categoryHidden && (
+                        <small className="a-cat-warning-text">Hidden on site (category is Draft)</small>
+                      )}
+                      {row.status === "PUBLISHED" && !categoryHidden && row.draft?.contentKind === "verified-product" && (
                         <>
                           {" · "}
                           <a href={`/en/products?product=${encodeURIComponent(row.slug)}`} target="_blank" rel="noopener noreferrer">
@@ -396,7 +419,15 @@ export function LiveCatalog({
                         </>
                       )}
                     </td>
-                    <td data-label="Stock">{hasAccess(actor, "inventory.view") ? row.inventory?.quantity || "0" : "Restricted"}</td>
+                    <td data-label="Stock">
+                      {hasAccess(actor, "inventory.view") ? (
+                        <span className={`a-status-label ${qtyNum <= 0 ? "status-muted" : qtyNum <= reorderNum ? "status-warn" : "status-good"}`}>
+                          {stockLabel}
+                        </span>
+                      ) : (
+                        "Restricted"
+                      )}
+                    </td>
                     {hasAccess(actor, "pricing.view") && (
                       <td data-label="Private / Public BDT" className="a-money">
                         <span>{row.privatePrice?.unitPrice || "Unset"}</span>
@@ -860,58 +891,117 @@ export function LiveCatalog({
   );
 }
 
+function categoryTranslation(row: CategoryRow | undefined, key: "name" | "description", locale: string) {
+  return row?.translations.find((t) => t.locale === locale)?.[key]?.trim() || "";
+}
+
 export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify: (s: string) => void }) {
   const records = useRemote<CategoryRow[]>("categories");
   const [editing, setEditing] = useState<z.infer<typeof categoryInput> | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "PUBLISHED" | "DRAFT" | "ATTENTION" | "ARCHIVED">("");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const confirmAction = useConfirm();
-  const formPanel = useRef<HTMLElement>(null);
-  const formKey = editing ? (editing.id ?? "new") : null;
-  // The form renders below the long category table: bring it into view and focus the name.
-  useEffect(() => {
-    if (!formKey) return;
-    formPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    formPanel.current?.querySelector<HTMLInputElement>('input[name="category-name-en"]')?.focus({ preventScroll: true });
-  }, [formKey]);
+  const dialog = useDialogFocus(!!editing);
 
-  const ordered = orderedTwoLayerCategories(records.data);
-  const hasChildren = Boolean(
-    editing?.id && records.data?.some((c) => c.parentId === editing.id && c.status !== "ARCHIVED"),
-  );
-  const eligibleParents = (records.data || []).filter(
-    (c) => !c.parentId && c.id !== editing?.id && c.status !== "ARCHIVED",
-  );
+  const rawAll = records.data || [];
+  const archivedList = rawAll.filter((c) => c.status === "ARCHIVED");
+  const all = statusFilter === "ARCHIVED" ? archivedList : rawAll.filter((c) => c.status !== "ARCHIVED");
+  const byOrder = (a: CategoryRow, b: CategoryRow) => a.sortOrder - b.sortOrder || a.slug.localeCompare(b.slug);
+  const parents = all.filter((c) => !c.parentId).sort(byOrder);
+  const parentMap = new Map(parents.map((p) => [p.id, p]));
+  const childrenByParent = new Map<string, CategoryRow[]>();
+  const orphans: CategoryRow[] = [];
 
-  function open(row?: CategoryRow) {
-    const text = (key: "name" | "description", lang: string) =>
-      row?.translations.find((t) => t.locale === lang)?.[key] || "";
+  for (const row of all) {
+    if (!row.parentId) continue;
+    if (parentMap.has(row.parentId)) {
+      const list = childrenByParent.get(row.parentId) || [];
+      list.push(row);
+      childrenByParent.set(row.parentId, list);
+    } else {
+      orphans.push(row);
+    }
+  }
+  for (const list of childrenByParent.values()) list.sort(byOrder);
+  orphans.sort(byOrder);
+
+  const activeRows = rawAll.filter((c) => c.status !== "ARCHIVED");
+  const totalParents = activeRows.filter((c) => !c.parentId).length;
+  const totalChildren = activeRows.filter((c) => Boolean(c.parentId)).length;
+  const publishedCount = activeRows.filter((c) => c.status === "PUBLISHED").length;
+  const hiddenPublishedChildren = activeRows.filter(
+    (c) => c.parentId && c.status === "PUBLISHED" && parentMap.get(c.parentId)?.status !== "PUBLISHED",
+  ).length;
+
+  const normalizedQuery = search.trim().toLowerCase();
+  const matchesQuery = (row: CategoryRow) => {
+    if (!normalizedQuery) return true;
+    const en = categoryTranslation(row, "name", "en").toLowerCase();
+    const bn = categoryTranslation(row, "name", "bn").toLowerCase();
+    const desc = categoryTranslation(row, "description", "en").toLowerCase();
+    return en.includes(normalizedQuery) || bn.includes(normalizedQuery) || desc.includes(normalizedQuery) || row.slug.toLowerCase().includes(normalizedQuery);
+  };
+  const matchesStatus = (row: CategoryRow, parent?: CategoryRow) => {
+    if (!statusFilter) return true;
+    if (statusFilter === "ATTENTION") {
+      return Boolean(parent && row.status === "PUBLISHED" && parent.status !== "PUBLISHED");
+    }
+    return row.status === statusFilter;
+  };
+
+  const visibleParents = parents.flatMap((parent) => {
+    const kids = childrenByParent.get(parent.id) || [];
+    const matchingKids = kids.filter((child) => matchesQuery(child) && matchesStatus(child, parent));
+    const parentMatches = matchesQuery(parent) && matchesStatus(parent);
+    if (!parentMatches && matchingKids.length === 0) return [];
+    const shownKids = normalizedQuery || statusFilter === "ATTENTION" ? matchingKids : kids.filter((child) => matchesStatus(child, parent));
+    return [{ parent, kids: normalizedQuery || statusFilter ? shownKids : kids, allKids: kids }];
+  });
+
+  const hasChildren = Boolean(editing?.id && rawAll.some((c) => c.parentId === editing.id && c.status !== "ARCHIVED"));
+  const eligibleParents = activeRows.filter((c) => !c.parentId && c.id !== editing?.id);
+
+  function open(row?: CategoryRow, presetParentId?: string | null) {
+    const nextSortOrder =
+      presetParentId && !row
+        ? (childrenByParent.get(presetParentId)?.length || 0)
+        : !row
+          ? parents.length
+          : row.sortOrder || 0;
     setError("");
     setEditing({
       ...(row ? { id: row.id } : {}),
       slug: row?.slug || "",
-      name: { en: text("name", "en"), bn: text("name", "bn") },
-      description: { en: text("description", "en"), bn: text("description", "bn") },
-      parentId: row?.parentId || null,
+      name: { en: categoryTranslation(row, "name", "en"), bn: categoryTranslation(row, "name", "bn") },
+      description: { en: categoryTranslation(row, "description", "en"), bn: categoryTranslation(row, "description", "bn") },
+      parentId: row ? row.parentId || null : presetParentId || null,
       revision: row?.revision || 0,
-      publish: row?.status === "PUBLISHED",
-      sortOrder: row?.sortOrder || 0,
+      publish: row ? row.status === "PUBLISHED" : true,
+      sortOrder: nextSortOrder,
     });
   }
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
+  async function save(event?: FormEvent, overridePublish?: boolean) {
+    event?.preventDefault();
     if (!editing || busy) return;
-    if (!editing.name.en.trim()) return setError("Category Name is required.");
-    const slugError = validateSlugField(editing.slug, "smart-lighting");
+    if (!editing.name.en.trim()) return setError("Category Name (English) is required.");
+    const slugError = validateSlugField(editing.slug, editing.parentId ? "smart-downlights" : "smart-lighting");
     if (slugError) return setError(slugError);
+    const payload = overridePublish === undefined ? editing : { ...editing, publish: overridePublish };
     setBusy(true);
     setError("");
     try {
-      await api("categories", editing?.id ? "PUT" : "POST", editing);
+      await api("categories", payload.id ? "PUT" : "POST", payload);
       setEditing(null);
       records.reload();
-      notify("Category saved successfully. Published categories now appear in the public catalog.");
+      notify(
+        payload.publish
+          ? "Category saved and published. Live storefront menus and filters are now updated."
+          : "Category saved as Draft (hidden from public storefront).",
+      );
     } catch (e) {
       setError(formatAdminError(e));
     } finally {
@@ -919,249 +1009,491 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
     }
   }
 
-  async function toggleCategoryPublish(row: CategoryRow) {
+  function requestTogglePublish(row: CategoryRow) {
     if (busy || row.status === "ARCHIVED" || !hasAccess(actor, "categories.publish")) return;
-    const text = (key: "name" | "description", lang: string) =>
-      row.translations.find((t) => t.locale === lang)?.[key] || "";
     const nextPublish = row.status !== "PUBLISHED";
-    setBusy(true);
-    try {
-      await api("categories", "PUT", {
-        id: row.id,
-        slug: row.slug,
-        name: { en: text("name", "en") || row.slug, bn: text("name", "bn") },
-        description: { en: text("description", "en"), bn: text("description", "bn") },
-        parentId: row.parentId,
-        revision: row.revision,
-        publish: nextPublish,
-        sortOrder: row.sortOrder,
+    const childList = childrenByParent.get(row.id) || [];
+    const pubChildren = childList.filter((c) => c.status === "PUBLISHED").length;
+    const prodCount = row._count?.products || 0;
+    const execute = async () => {
+      setBusy(true);
+      try {
+        await api("categories", "PUT", {
+          id: row.id,
+          slug: row.slug,
+          name: { en: categoryTranslation(row, "name", "en") || row.slug, bn: categoryTranslation(row, "name", "bn") },
+          description: { en: categoryTranslation(row, "description", "en"), bn: categoryTranslation(row, "description", "bn") },
+          parentId: row.parentId,
+          revision: row.revision,
+          publish: nextPublish,
+          sortOrder: row.sortOrder,
+        });
+        records.reload();
+        notify(
+          nextPublish
+            ? "Category published to the live website."
+            : "Category unpublished and hidden from the public website.",
+        );
+      } catch (e) {
+        notify(formatAdminError(e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    if (!nextPublish && (pubChildren > 0 || prodCount > 0)) {
+      confirmAction({
+        title: "Unpublish category?",
+        message: `Unpublishing "${categoryName(row)}" will hide it${pubChildren ? `, ${pubChildren} published sub-category(ies),` : ""}${prodCount ? ` and ${prodCount} product(s)` : ""} from the public storefront until published again.`,
+        confirmLabel: "Unpublish",
+        variant: "danger",
+        onConfirm: execute,
       });
-      records.reload();
-      notify(nextPublish ? "Category published." : "Category unpublished (hidden from public site).");
-    } catch (e) {
-      notify(formatAdminError(e));
-    } finally {
-      setBusy(false);
+      return;
     }
+    void execute();
+  }
+
+  function requestArchive(row: CategoryRow) {
+    const childCount = row._count?.children || 0;
+    const productCount = row._count?.products || 0;
+    const serviceCount = row._count?.services || 0;
+    if (childCount || productCount || serviceCount) {
+      notify(
+        `Cannot archive "${categoryName(row)}" while it has ${[
+          childCount ? `${childCount} sub-category(ies)` : "",
+          productCount ? `${productCount} product(s)` : "",
+          serviceCount ? `${serviceCount} service(s)` : "",
+        ]
+          .filter(Boolean)
+          .join(", ")}. Move or archive them first.`,
+      );
+      return;
+    }
+    confirmAction({
+      title: "Archive category?",
+      message: `Are you sure you want to archive "${categoryName(row)}"? It will be removed from active categories.`,
+      confirmLabel: "Archive",
+      variant: "danger",
+      onConfirm: async () => {
+        setBusy(true);
+        try {
+          await api(`categories/${row.id}/archive`, "POST", { revision: row.revision });
+          records.reload();
+          notify("Category archived.");
+        } catch (e) {
+          notify(formatAdminError(e));
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  }
+
+  function renderSubRow(row: CategoryRow, parent?: CategoryRow) {
+    const bnName = categoryTranslation(row, "name", "bn");
+    const descEn = categoryTranslation(row, "description", "en");
+    const prodCount = row._count?.products || 0;
+    const svcCount = row._count?.services || 0;
+    const hiddenByParent = Boolean(parent && row.status === "PUBLISHED" && parent.status !== "PUBLISHED");
+    const isEmpty = prodCount === 0 && svcCount === 0;
+    return (
+      <li key={row.id} className="a-cat-child">
+        <div className="a-cat-child-main">
+          <div className="a-cat-badges">
+            <span className="a-cat-tier a-cat-tier-l2">L2 Sub</span>
+            <span className="a-cat-order">#{row.sortOrder}</span>
+            <span
+              className={`a-status-label ${
+                hiddenByParent ? "status-warn" : row.status === "PUBLISHED" ? "status-good" : "status-muted"
+              }`}
+            >
+              {hiddenByParent ? "Hidden · Parent Draft" : STATUS_LABELS[row.status] || row.status}
+            </span>
+          </div>
+          <div className="a-cat-titles">
+            <strong>{categoryName(row)}</strong>
+            {bnName && bnName !== categoryName(row) && <span className="a-cat-bn">{bnName}</span>}
+          </div>
+          <p className="a-cat-meta">
+            <code>/{row.slug}</code>
+            <span>{prodCount} {prodCount === 1 ? "product" : "products"}</span>
+            {svcCount > 0 && <span>{svcCount} {svcCount === 1 ? "service" : "services"}</span>}
+          </p>
+          {descEn && <p className="a-cat-desc">{descEn}</p>}
+        </div>
+        <div className="a-cat-actions">
+          <Button
+            secondary
+            disabled={row.status === "ARCHIVED" || !hasAccess(actor, "categories.update") || busy}
+            onClick={() => open(row)}
+          >
+            Edit
+          </Button>
+          {row.status !== "ARCHIVED" && hasAccess(actor, "categories.publish") && (
+            <Button secondary disabled={busy} onClick={() => requestTogglePublish(row)}>
+              {row.status === "PUBLISHED" ? "Unpublish" : "Publish"}
+            </Button>
+          )}
+          {row.status !== "ARCHIVED" && hasAccess(actor, "categories.archive") && (
+            <button
+              type="button"
+              className={`a-button a-button-secondary ${isEmpty ? "a-button-danger-outline" : ""}`.trim()}
+              disabled={busy}
+              onClick={() => requestArchive(row)}
+            >
+              Archive
+            </button>
+          )}
+        </div>
+      </li>
+    );
   }
 
   return (
     <>
-      <div className="a-section-tools">
-        <span>2-Layer Categories (Parent → Sub-Category only)</span>
-        <Button disabled={!hasAccess(actor, "categories.create")} onClick={() => open()}>
-          Add category
-        </Button>
-      </div>
-      {records.error && <p className="a-validation">{records.error}</p>}
-      <section className="a-panel">
-        <div className="a-table-wrap" tabIndex={0} role="region" aria-label="Categories register">
-          <table className="a-table a-table-responsive">
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th>Layer / Parent</th>
-                <th>Order</th>
-                <th>State</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ordered.map(({ row, layer, parentName }) => (
-                <tr key={row.id}>
-                  <td data-label="Category">
-                    <strong>
-                      {layer === 2 ? "↳ " : ""}
-                      {categoryName(row)}
-                    </strong>
-                    <small>{row.slug}</small>
-                  </td>
-                  <td data-label="Layer / Parent">
-                    {layer === 1 ? "Layer 1 (Parent)" : `Layer 2 · ${parentName || "Sub-Category"}`}
-                  </td>
-                  <td data-label="Order">{row.sortOrder}</td>
-                  <td data-label="State">{STATUS_LABELS[row.status] || row.status}</td>
-                  <td data-label="Action">
-                    <div className="a-register-actions">
-                      <Button
-                        secondary
-                        disabled={row.status === "ARCHIVED" || !hasAccess(actor, "categories.update") || busy}
-                        onClick={() => open(row)}
-                      >
-                        Edit
-                      </Button>
-                      {row.status !== "ARCHIVED" && hasAccess(actor, "categories.publish") && (
-                        <Button
-                          secondary
-                          disabled={busy}
-                          onClick={() => void toggleCategoryPublish(row)}
-                        >
-                          {row.status === "PUBLISHED" ? "Unpublish" : "Publish"}
-                        </Button>
-                      )}
-                      {row.status !== "ARCHIVED" && hasAccess(actor, "categories.archive") && (
-                        <Button
-                          secondary
-                          disabled={busy}
-                          onClick={() =>
-                            confirmAction({
-                              title: "Archive category?",
-                              message: `Are you sure you want to archive "${categoryName(row)}"? Only empty categories can be archived.`,
-                              confirmLabel: "Archive",
-                              variant: "danger",
-                              onConfirm: async () => {
-                                setBusy(true);
-                                try {
-                                  await api(`categories/${row.id}/archive`, "POST", { revision: row.revision });
-                                  records.reload();
-                                  notify("Category archived.");
-                                } catch (e) {
-                                  notify(formatAdminError(e));
-                                } finally {
-                                  setBusy(false);
-                                }
-                              },
-                            })
-                          }
-                        >
-                          Archive
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="a-cat-summary" aria-label="Category hierarchy overview">
+        <div className="a-cat-stat">
+          <span>Parent categories (L1)</span>
+          <strong>{totalParents}</strong>
         </div>
-        {!records.loading && !records.data?.length && (
-          <p className="a-table-empty">No categories have been created.</p>
+        <div className="a-cat-stat">
+          <span>Sub-categories (L2)</span>
+          <strong>{totalChildren}</strong>
+        </div>
+        <div className="a-cat-stat">
+          <span>Published / Active</span>
+          <strong>{publishedCount} / {activeRows.length}</strong>
+        </div>
+        {hiddenPublishedChildren > 0 && (
+          <button
+            type="button"
+            className="a-cat-stat a-cat-stat-warn"
+            onClick={() => setStatusFilter((cur) => (cur === "ATTENTION" ? "" : "ATTENTION"))}
+          >
+            <span>Hidden (Parent Draft)</span>
+            <strong>{hiddenPublishedChildren}</strong>
+          </button>
+        )}
+      </div>
+
+      <section className="a-panel">
+        <div className="a-cat-toolbar">
+          <label className="a-search-field">
+            <Icon name="search" />
+            <input
+              name="categorySearch"
+              type="search"
+              placeholder="Search category or slug…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <select
+            name="categoryStatusFilter"
+            aria-label="Filter categories by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "" | "PUBLISHED" | "DRAFT" | "ATTENTION" | "ARCHIVED")}
+          >
+            <option value="">Active states</option>
+            <option value="PUBLISHED">Published</option>
+            <option value="DRAFT">Draft / hidden</option>
+            {hiddenPublishedChildren > 0 && <option value="ATTENTION">Hidden sub-categories ({hiddenPublishedChildren})</option>}
+            {archivedList.length > 0 && <option value="ARCHIVED">Archived ({archivedList.length})</option>}
+          </select>
+          <div className="a-cat-toolbar-actions">
+            <Button
+              secondary
+              disabled={parents.length === 0}
+              onClick={() => {
+                const anyExpanded = parents.some((p) => !collapsed[p.id]);
+                setCollapsed(Object.fromEntries(parents.map((p) => [p.id, anyExpanded])));
+              }}
+            >
+              {parents.some((p) => !collapsed[p.id]) ? "Collapse all" : "Expand all"}
+            </Button>
+            <Button disabled={!hasAccess(actor, "categories.create") || busy} onClick={() => open(undefined, null)}>
+              + Add parent category
+            </Button>
+          </div>
+        </div>
+
+        {records.error && <p role="alert" className="a-validation a-cat-feedback">{records.error}</p>}
+        {records.loading && !all.length && <p className="a-inline-note a-cat-feedback" role="status">Loading categories…</p>}
+
+        <div className="a-cat-tree">
+          {visibleParents.map(({ parent, kids, allKids }) => {
+            const isExpanded = Boolean(normalizedQuery || statusFilter) || !collapsed[parent.id];
+            const bnName = categoryTranslation(parent, "name", "bn");
+            const descEn = categoryTranslation(parent, "description", "en");
+            const directProducts = parent._count?.products || 0;
+            const branchProducts = directProducts + allKids.reduce((sum, c) => sum + (c._count?.products || 0), 0);
+            const branchServices = (parent._count?.services || 0) + allKids.reduce((sum, c) => sum + (c._count?.services || 0), 0);
+            const isEmpty = allKids.length === 0 && directProducts === 0 && (parent._count?.services || 0) === 0;
+            return (
+              <article key={parent.id} className={`a-cat-group ${parent.status === "DRAFT" ? "a-cat-group-draft" : ""}`}>
+                <header className="a-cat-parent-row">
+                  <button
+                    type="button"
+                    className="a-cat-collapse-btn"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "Collapse" : "Expand"} ${categoryName(parent)} sub-categories`}
+                    onClick={() => setCollapsed((prev) => ({ ...prev, [parent.id]: !prev[parent.id] }))}
+                  >
+                    <Icon name="chevron" />
+                  </button>
+                  <div className="a-cat-parent-main">
+                    <div className="a-cat-badges">
+                      <span className="a-cat-tier a-cat-tier-l1">L1 Parent</span>
+                      <span className="a-cat-order">#{parent.sortOrder}</span>
+                      <span className={`a-status-label ${parent.status === "PUBLISHED" ? "status-good" : "status-muted"}`}>
+                        {STATUS_LABELS[parent.status] || parent.status}
+                      </span>
+                      <span className="a-cat-chip">{allKids.length} {allKids.length === 1 ? "sub-category" : "sub-categories"}</span>
+                      <span className="a-cat-chip">{branchProducts} {branchProducts === 1 ? "product" : "products"}</span>
+                      {branchServices > 0 && <span className="a-cat-chip">{branchServices} {branchServices === 1 ? "service" : "services"}</span>}
+                    </div>
+                    <div className="a-cat-titles">
+                      <h3>{categoryName(parent)}</h3>
+                      {bnName && bnName !== categoryName(parent) && <span className="a-cat-bn">{bnName}</span>}
+                    </div>
+                    <p className="a-cat-meta">
+                      <code>/{parent.slug}</code>
+                      {parent.status === "PUBLISHED" && (
+                        <a href={`/en/products?category=${encodeURIComponent(parent.slug)}`} target="_blank" rel="noopener noreferrer">
+                          View on site ↗
+                        </a>
+                      )}
+                    </p>
+                    {descEn && <p className="a-cat-desc">{descEn}</p>}
+                  </div>
+                  <div className="a-cat-actions">
+                    <Button
+                      secondary
+                      disabled={!hasAccess(actor, "categories.create") || parent.status === "ARCHIVED" || busy}
+                      onClick={() => open(undefined, parent.id)}
+                    >
+                      + Add sub
+                    </Button>
+                    <Button
+                      secondary
+                      disabled={parent.status === "ARCHIVED" || !hasAccess(actor, "categories.update") || busy}
+                      onClick={() => open(parent)}
+                    >
+                      Edit
+                    </Button>
+                    {parent.status !== "ARCHIVED" && hasAccess(actor, "categories.publish") && (
+                      <Button secondary disabled={busy} onClick={() => requestTogglePublish(parent)}>
+                        {parent.status === "PUBLISHED" ? "Unpublish" : "Publish"}
+                      </Button>
+                    )}
+                    {parent.status !== "ARCHIVED" && hasAccess(actor, "categories.archive") && (
+                      <button
+                        type="button"
+                        className={`a-button a-button-secondary ${isEmpty ? "a-button-danger-outline" : ""}`.trim()}
+                        disabled={busy}
+                        onClick={() => requestArchive(parent)}
+                      >
+                        Archive
+                      </button>
+                    )}
+                  </div>
+                </header>
+
+                {isExpanded && (
+                  <div className="a-cat-children-wrap">
+                    {kids.length > 0 ? (
+                      <ul className="a-cat-children">{kids.map((child) => renderSubRow(child, parent))}</ul>
+                    ) : (
+                      <div className="a-cat-children-empty">
+                        <span>No sub-categories under {categoryName(parent)} yet.</span>
+                        {hasAccess(actor, "categories.create") && (
+                          <button type="button" className="a-text-button" onClick={() => open(undefined, parent.id)}>
+                            + Add first sub-category
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+
+          {orphans.length > 0 && (statusFilter === "" || statusFilter === "ARCHIVED") && (
+            <article className="a-cat-group">
+              <header className="a-cat-parent-row">
+                <div className="a-cat-parent-main">
+                  <div className="a-cat-badges">
+                    <span className="a-cat-tier a-cat-tier-l2">{statusFilter === "ARCHIVED" ? "Archived Sub-categories" : "Orphaned Sub-categories"}</span>
+                  </div>
+                  <h3>{statusFilter === "ARCHIVED" ? "Archived Layer 2 Sub-categories" : "Archived / Missing Parent"}</h3>
+                </div>
+              </header>
+              <div className="a-cat-children-wrap">
+                <ul className="a-cat-children">{orphans.filter((row) => matchesQuery(row)).map((row) => renderSubRow(row))}</ul>
+              </div>
+            </article>
+          )}
+        </div>
+
+        {!records.loading && visibleParents.length === 0 && (
+          <p className="a-table-empty">
+            {search || statusFilter ? "No categories match the current search or filter." : "No categories have been created."}
+          </p>
         )}
       </section>
+
       {editing && (
-        <section className="a-panel a-gap-top" ref={formPanel}>
-          <header className="a-panel-header">
-            <h2>{editing.id ? "Edit 2-layer category" : "Add 2-layer category"}</h2>
-          </header>
-          <form noValidate onSubmit={save}>
-            <div className="a-form-grid">
-              <div className="a-wide">
-                <Field label="Category Name *">
-                  <input
-                    name="category-name-en"
-                    required
-                    value={editing.name.en}
-                    onChange={(e) => {
-                      const follows = !editing.id && (editing.slug === "" || editing.slug === slugify(editing.name.en));
-                      setEditing({
-                        ...editing,
-                        name: { ...editing.name, en: e.target.value },
-                        ...(follows ? { slug: slugify(e.target.value) } : {}),
-                      });
-                    }}
-                  />
-                </Field>
-                <Field label="Description">
-                  <textarea
-                    name="category-description-en"
-                    value={editing.description.en}
-                    onChange={(e) =>
-                      setEditing({ ...editing, description: { ...editing.description, en: e.target.value } })
-                    }
-                  />
-                </Field>
-              </div>
-              <Field label="Web Page Link * · lowercase letters, numbers, hyphens">
-                <input
-                  name="categorySlug"
-                  required
-                  value={editing.slug}
-                  onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
-                />
-              </Field>
-              <Field label="Parent category (Layer 1 only)">
-                <select
-                  name="categoryParentId"
-                  disabled={hasChildren}
-                  value={editing.parentId || ""}
-                  onChange={(e) => setEditing({ ...editing, parentId: e.target.value || null })}
-                >
-                  <option value="">Top level (Layer 1 Parent)</option>
-                  {eligibleParents.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {categoryName(c)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Publication">
-                <select
-                  name="categoryPublish"
-                  disabled={!hasAccess(actor, "categories.publish")}
-                  value={String(editing.publish)}
-                  onChange={(e) => setEditing({ ...editing, publish: e.target.value === "true" })}
-                >
-                  <option value="false">Draft / hidden</option>
-                  <option value="true">Published</option>
-                </select>
-              </Field>
-              <Field label="Display order">
-                <input
-                  name="categorySortOrder"
-                  type="number"
-                  min="0"
-                  value={editing.sortOrder}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    setEditing({ ...editing, sortOrder: Number.isFinite(val) ? Math.max(0, Math.trunc(val)) : 0 });
-                  }}
-                />
-              </Field>
-              <details className="a-wide">
-                <summary>Bengali translations (bn) — optional</summary>
-                <div className="a-form-grid">
-                  <Field label="Category Name (bn)">
+        <div className="a-modal-backdrop">
+          <section
+            {...dialog}
+            onKeyDown={(e) => {
+              dialog.onKeyDown(e);
+              if (e.key === "Escape" && !busy) setEditing(null);
+            }}
+            className="a-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="live-category-modal-title"
+          >
+            <header>
+              <h2 id="live-category-modal-title">
+                {editing.id
+                  ? editing.parentId
+                    ? "Edit sub-category (Layer 2)"
+                    : "Edit parent category (Layer 1)"
+                  : editing.parentId
+                    ? "Add sub-category (Layer 2)"
+                    : "Add parent category (Layer 1)"}
+              </h2>
+              <Button secondary disabled={busy} onClick={() => setEditing(null)}>
+                Close
+              </Button>
+            </header>
+            <form noValidate onSubmit={(e) => void save(e)}>
+              <div className="a-form-grid">
+                <div className="a-wide">
+                  <Field label="Category Name (English) *">
                     <input
-                      name="category-name-bn"
-                      value={editing.name.bn}
-                      onChange={(e) =>
-                        setEditing({ ...editing, name: { ...editing.name, bn: e.target.value } })
-                      }
+                      name="category-name-en"
+                      required
+                      value={editing.name.en}
+                      onChange={(e) => {
+                        const follows = !editing.id && (editing.slug === "" || editing.slug === slugify(editing.name.en));
+                        setEditing({
+                          ...editing,
+                          name: { ...editing.name, en: e.target.value },
+                          ...(follows ? { slug: slugify(e.target.value) } : {}),
+                        });
+                      }}
                     />
                   </Field>
-                  <Field label="Description (bn)">
+                  <Field label="Description (English)">
                     <textarea
-                      name="category-description-bn"
+                      name="category-description-en"
                       rows={2}
-                      value={editing.description.bn}
+                      value={editing.description.en}
                       onChange={(e) =>
-                        setEditing({ ...editing, description: { ...editing.description, bn: e.target.value } })
+                        setEditing({ ...editing, description: { ...editing.description, en: e.target.value } })
                       }
                     />
                   </Field>
                 </div>
-              </details>
-            </div>
-            {hasChildren && (
-              <p className="a-support">
-                This Layer 1 category has sub-categories, so it must stay at top level (maximum 2 layers enforced).
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="a-validation">
-                {error}
-              </p>
-            )}
-            <footer className="a-panel-bottom">
-              <button className="a-button" type="submit" disabled={busy}>
-                Save category
-              </button>
-              <Button secondary onClick={() => setEditing(null)}>
-                Cancel
-              </Button>
-            </footer>
-          </form>
-        </section>
+                <Field label="Web Page Link * · lowercase letters, numbers, hyphens">
+                  <input
+                    name="categorySlug"
+                    required
+                    value={editing.slug}
+                    onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
+                  />
+                </Field>
+                <Field label="Hierarchy / Parent category">
+                  <select
+                    name="categoryParentId"
+                    disabled={hasChildren}
+                    value={editing.parentId || ""}
+                    onChange={(e) => setEditing({ ...editing, parentId: e.target.value || null })}
+                  >
+                    <option value="">Layer 1 — Top-Level Parent</option>
+                    {eligibleParents.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Sub-category of: {categoryName(c)} {c.status === "DRAFT" ? "(Draft)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Publication state">
+                  <select
+                    name="categoryPublish"
+                    disabled={!hasAccess(actor, "categories.publish")}
+                    value={String(editing.publish)}
+                    onChange={(e) => setEditing({ ...editing, publish: e.target.value === "true" })}
+                  >
+                    <option value="false">Draft / hidden</option>
+                    <option value="true">Published (live on website)</option>
+                  </select>
+                </Field>
+                <Field label="Display order">
+                  <input
+                    name="categorySortOrder"
+                    type="number"
+                    min="0"
+                    value={editing.sortOrder}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setEditing({ ...editing, sortOrder: Number.isFinite(val) ? Math.max(0, Math.trunc(val)) : 0 });
+                    }}
+                  />
+                </Field>
+                <details className="a-wide">
+                  <summary>Bengali translations (bn) — optional (defaults to English on site if blank)</summary>
+                  <div className="a-form-grid">
+                    <Field label="Category Name (bn)">
+                      <input
+                        name="category-name-bn"
+                        value={editing.name.bn}
+                        onChange={(e) => setEditing({ ...editing, name: { ...editing.name, bn: e.target.value } })}
+                      />
+                    </Field>
+                    <Field label="Description (bn)">
+                      <textarea
+                        name="category-description-bn"
+                        rows={2}
+                        value={editing.description.bn}
+                        onChange={(e) =>
+                          setEditing({ ...editing, description: { ...editing.description, bn: e.target.value } })
+                        }
+                      />
+                    </Field>
+                  </div>
+                </details>
+              </div>
+              {hasChildren && (
+                <p className="a-support">
+                  This Layer 1 category has active sub-categories, so it must remain a Top-Level Parent (maximum 2 layers enforced).
+                </p>
+              )}
+              {error && (
+                <p role="alert" className="a-validation">
+                  {error}
+                </p>
+              )}
+              <footer className="a-panel-bottom">
+                <button className="a-button" type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Save category"}
+                </button>
+                {hasAccess(actor, "categories.publish") && !editing.publish && (
+                  <Button secondary disabled={busy} onClick={() => void save(undefined, true)}>
+                    Save &amp; publish
+                  </Button>
+                )}
+                <Button secondary disabled={busy} onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </footer>
+            </form>
+          </section>
+        </div>
       )}
     </>
   );
