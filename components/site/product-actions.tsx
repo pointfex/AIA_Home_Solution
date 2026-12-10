@@ -43,6 +43,7 @@ export function ProductActions({
   const product = productConcepts.find((p) => p.slug === id);
   const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1);
+  const [added, setAdded] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qtyId = useId();
@@ -56,19 +57,24 @@ export function ProductActions({
 
   const updateQuantity = (next: number) => {
     setQuantity(Math.max(1, Math.min(99, Math.trunc(next) || 1)));
+    setAdded(false);
     setJustAdded(false);
   };
 
   const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
-    flyToCart(event.currentTarget);
+    const inDialog = Boolean(event.currentTarget.closest("dialog[open]"));
     addToCart(id, quantity);
-    announceCartAdded({
-      name: product?.name[locale] || id,
-      image: product?.images[0]?.src ?? null,
-      quantity,
-      locale,
-      storageNote: !storageAvailable,
-    });
+    setAdded(true);
+    if (!inDialog) {
+      flyToCart(event.currentTarget);
+      announceCartAdded({
+        name: product?.name[locale] || id,
+        image: product?.images[0]?.src ?? null,
+        quantity,
+        locale,
+        storageNote: !storageAvailable,
+      });
+    }
     setJustAdded(false);
     requestAnimationFrame(() => setJustAdded(true));
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -125,10 +131,10 @@ export function ProductActions({
               <span className="cart-add-check" aria-hidden="true">
                 <Icon name="check" />
               </span>
-              <span>{locale === "bn" ? "কার্টে যুক্ত হয়েছে" : "Added to Cart"}</span>
+              <span className="cart-add-label">{locale === "bn" ? "কার্টে যুক্ত হয়েছে" : "Added to Cart"}</span>
             </>
           ) : (
-            <span>{c.add}</span>
+            <span className="cart-add-label">{c.add}</span>
           )}
         </button>
         <Link
@@ -161,6 +167,17 @@ export function ProductActions({
           </div>
         </div>
       </div>
+      {detail && added && (
+        <div role="status" className="action-feedback" data-visible="true">
+          <span>
+            {c.added}
+            {!storageAvailable ? ` ${c.storageNote}` : ""}
+          </span>
+          <Link className="action-feedback-link" href={href(locale, "cart")}>
+            {locale === "bn" ? "কার্ট দেখুন" : "View cart"} →
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

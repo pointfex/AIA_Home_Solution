@@ -1,33 +1,77 @@
 "use client";
-import {useDeferredValue,useRef,useState} from 'react';
+import {useDeferredValue,useState} from 'react';
+import {Icon} from '@/components/ui/icon';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatAdminError} from '@/lib/admin/format-error';
-import {emptyQuotation,type QuotationDraft} from '@/lib/business/documents';
+import {calculateQuote,money} from '@/lib/business/finance';
+import {emptyQuotation,renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
 import {emptyMemo,type SalesDraft} from '@/lib/business/sales';
 import type {CompanySnapshot} from '@/lib/business/company-settings';
-import {QuotationEditor} from './quotation-editor';
+import {QuotationEditor,type QuotationCatalogItem} from './quotation-editor';
 import {MemoStudio} from './memo-studio';
 import {useConfirm} from './confirm-dialog';
 import {api,useRemote} from './live-api';
 import type {RequestRow} from './live-requests';
-import {Button,DocumentPreview,Field} from './ui';
-type Version={id:string;revision:number;status:string;body?:string;termsSnapshot?:{draft:QuotationDraft};commercial?:{saleId:string}};
+import {Button,DocumentPreview,Field,useDialogFocus} from './ui';
+type Version={id:string;revision:number;status:string;total?:string|number;documentDate?:string;validUntil?:string|null;body?:string;termsSnapshot?:{draft:QuotationDraft};commercial?:{saleId:string}};
 type Contact={name:string;phone?:string|null};
-type RecordRow={id:string;requestId?:string;customerId?:string;number?:string;reference?:string;kind?:string;versions:Version[];customer?:Contact|null;request?:{reference:string;guest?:Contact|null}|null};
-const contactOf=(row:RecordRow)=>row.customer||row.request?.guest||null;
+type RecordRow={id:string;requestId?:string;customerId?:string;number?:string;reference?:string;kind?:string;createdAt?:string;versions:Version[];customer?:Contact|null;request?:{reference:string;guest?:Contact|null}|null};
+type ProductCatalogRow={id:string;sku:string;slug:string;unit:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};brand?:string;availabilityStatus?:string;images?:{src:string;alt?:{en?:string;bn?:string}}[]};translations?:{locale:string;name:string;description?:string}[];category?:{slug:string;translations?:{locale:string;name:string}[]};privatePrice?:{unitPrice:string}|null};
+type ServiceCatalogRow={id:string;slug:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};image?:{src:string;alt?:{en?:string;bn?:string}}};translations?:{locale:string;name:string;description?:string}[]};
+type CustomerOption={id:string;name:string;email?:string|null;phone?:string|null;organization?:{name:string}|null};
+const shortDate=(value?:string|null)=>{
+ if(!value)return '—';
+ const iso=value.slice(0,10);
+ const ts=Date.parse(iso+'T00:00:00Z');
+ if(!Number.isFinite(ts))return iso;
+ return new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(ts));
+};
+function parseVersionDraft(v?:Version):SalesDraft|QuotationDraft|null{
+ if(v?.termsSnapshot?.draft)return v.termsSnapshot.draft;
+ if(!v?.body)return null;
+ try{return (JSON.parse(v.body) as {draft?:SalesDraft}).draft||null;}catch{return null;}
+}
+const contactOf=(row:RecordRow):Contact|null=>{
+ const draft=parseVersionDraft(row.versions[0]);
+ const name=row.customer?.name||row.request?.guest?.name||draft?.client||'';
+ const phone=row.customer?.phone||row.request?.guest?.phone||draft?.phone||draft?.email||null;
+ return name?{name,phone}:null;
+};
+const rowTotalAmount=(row:RecordRow):string|null=>{
+ const v=row.versions[0];
+ if(v?.total!==undefined&&v.total!==null)return money(String(v.total));
+ const draft=parseVersionDraft(v);
+ if(!draft)return null;
+ try{return money(calculateQuote(draft).total);}catch{return null;}
+};
 const emptyData={sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]};
 const today=()=>new Date().toISOString().slice(0,10);
 function quoteFields(draft:QuotationDraft){return Object.fromEntries(Object.keys(emptyQuotation()).map(key=>[key,draft[key as keyof QuotationDraft]]));}
+function catalogLabel(row:{draft?:{name?:{en?:string;bn?:string}};translations?:{locale:string;name:string}[];slug:string},locale:'en'|'bn'){
+ return row.draft?.name?.[locale]?.trim()||row.draft?.name?.en?.trim()||row.translations?.find(t=>t.locale===locale)?.name?.trim()||row.translations?.find(t=>t.locale==='en')?.name?.trim()||row.slug;
+}
 export function LiveCommercial({actor,section,notify,locale}:{actor:AccessProfile;section:string;notify:(s:string)=>void;locale:'en'|'bn'}){
  const confirmAction=useConfirm();
  const quotation=['quotations','quotation-register'].includes(section),resource=quotation?'quotations':'documents';
- const [search,setSearch]=useState(''),searchTerm=useDeferredValue(search.trim()),records=useRemote<RecordRow[]>(quotation&&searchTerm?`${resource}?q=${encodeURIComponent(searchTerm)}`:resource),context=useRemote<CompanySnapshot>(`${resource}/context`);
- const sources=useRemote<RecordRow[]>(!quotation&&hasAccess(actor,'quotations.view')?'quotations':null);
+ const singularTitle=quotation?'Quotation':section==='invoices'?'Invoice':'Sales Memo';
+ const pluralTitle=quotation?'Quotations':section==='invoices'?'Invoices':'Sales Memos';
+ const [view,setView]=useState<'prepare'|'documentation'>(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('tab')==='documentation'?'documentation':'prepare');
+ const [page,setPage]=useState(1),[search,setSearch]=useState(''),searchTerm=useDeferredValue(search.trim());
+ const [quoteLookup,setQuoteLookup]=useState(''),quoteLookupTerm=useDeferredValue(quoteLookup.trim());
+ const [appliedSourceLabel,setAppliedSourceLabel]=useState('');
+ const [savedModal,setSavedModal]=useState<{id:string;number:string;revision?:number;client:string;total:string}|null>(null);
+ const savedDialog=useDialogFocus(!!savedModal);
+ const listQuery=searchTerm?`${resource}?page=${page}&q=${encodeURIComponent(searchTerm)}`:`${resource}?page=${page}`;
+ const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot>(`${resource}/context`);
+ const sourcesQuery=!quotation&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
+ const sources=useRemote<RecordRow[]>(sourcesQuery);
+ const productsRemote=useRemote<{rows:ProductCatalogRow[]}>(hasAccess(actor,'products.view')?'products?page=1':null);
+ const servicesRemote=useRemote<ServiceCatalogRow[]>(hasAccess(actor,'services.view')?'services?page=1':null);
  const [draftDate]=useState(today);
  const defaults=useRemote<{taxPercent:string;validDays:number;terms:{en:string;bn:string};paymentTerms:{en:string;bn:string};deliveryTerms:{en:string;bn:string}}>(resource+'/defaults');
- function newQuote():QuotationDraft{const settings=defaults.data;return {...emptyQuotation(),date:draftDate,taxPercent:settings?.taxPercent||'0',validUntil:settings?.validDays?new Date(Date.parse(draftDate+'T00:00:00Z')+settings.validDays*86400000).toISOString().slice(0,10):'',terms:settings?.terms[locale]||'',paymentTerms:settings?.paymentTerms[locale]||'',deliveryTerms:settings?.deliveryTerms[locale]||''};}
+ function newQuote():QuotationDraft{const settings=defaults.data;return {...emptyQuotation(),date:draftDate,taxPercent:settings?.taxPercent||'0',validUntil:settings?.validDays?new Date(Date.parse(draftDate+'T00:00:00Z')+settings.validDays*86400000).toISOString().slice(0,10):'',terms:settings?.terms[locale]||settings?.terms.en||'',paymentTerms:settings?.paymentTerms[locale]||settings?.paymentTerms.en||'',deliveryTerms:settings?.deliveryTerms[locale]||settings?.deliveryTerms.en||''};}
  const [initialRequestId]=useState(()=>typeof window!=='undefined'?new URLSearchParams(window.location.search).get('request')||'':'');
- const requests=useRemote<RequestRow[]>((quotation||!!initialRequestId)&&hasAccess(actor,'requests.view')?'requests':null),customers=useRemote<{id:string;name:string}[]>(quotation&&hasAccess(actor,'customers.view')?'customers':null);
+ const requests=useRemote<RequestRow[]>((quotation||!!initialRequestId)&&hasAccess(actor,'requests.view')?'requests':null),customers=useRemote<CustomerOption[]>(hasAccess(actor,'customers.view')?'customers':null);
  const [requestId,setRequestId]=useState(''),[customerId,setCustomerId]=useState('');
  const [selected,setSelected]=useState<RecordRow|null>(null),[savedDraft,setDraft]=useState<QuotationDraft|null>(null),[savedMemo,setMemo]=useState<SalesDraft|null>(null);
  const [dismissedPreload,setDismissedPreload]=useState(false);
@@ -37,26 +81,386 @@ export function LiveCommercial({actor,section,notify,locale}:{actor:AccessProfil
  const activeRequestId=requestId||preloadedQuotation?.requestId||(quotation&&preloadedSource?preloadedSource.id:'');
  const activeCustomerId=customerId||preloadedQuotation?.customerId||(quotation&&preloadedSource?preloadedSource.customerId||'':'');
  const baseQuote=newQuote();
- const prefilledFromSource:QuotationDraft|null=preloadedSource?{...baseQuote,client:preloadedSource.guest?.name||baseQuote.client,email:preloadedSource.guest?.email||'',address:preloadedSource.contactSnapshot.address||'',notes:preloadedSource.requirements,items:preloadedSource.items.length?preloadedSource.items.map(item=>({id:item.id,code:'',description:item.descriptionSnapshot.name?.en||'Requested item',quantity:item.quantity,unit:'pcs',unitPrice:'0'})):baseQuote.items}:null;
+ const prefilledFromSource:QuotationDraft|null=preloadedSource?{...baseQuote,client:preloadedSource.guest?.name||baseQuote.client,phone:preloadedSource.guest?.phone||'',email:preloadedSource.guest?.email||'',address:preloadedSource.contactSnapshot.address||'',notes:preloadedSource.requirements,items:preloadedSource.items.length?preloadedSource.items.map(item=>({id:item.id,code:'',description:item.descriptionSnapshot.name?.en||'Requested item',quantity:item.quantity,unit:'pcs',unitPrice:'0'})):[{id:crypto.randomUUID(),code:'',description:preloadedSource.requirements.trim().slice(0,200)||'Requested item',quantity:'1',unit:'pcs',unitPrice:'0'}]}:null;
  const draft=savedDraft||(preloadedQuotation?.versions[0]?.termsSnapshot?.draft?structuredClone(preloadedQuotation.versions[0].termsSnapshot.draft):prefilledFromSource||baseQuote);
  const memo=savedMemo||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...(prefilledFromSource||baseQuote),demo:false};
- const [busy,setBusy]=useState(false),[html,setHtml]=useState(''),[source,setSource]=useState(''),[archiveUrl,setArchiveUrl]=useState(''),[dispatchRef,setDispatchRef]=useState('');
- const saleKey=useRef<string|null>(null);
+ const [busy,setBusy]=useState(false),[html,setHtml]=useState(''),[archiveUrl,setArchiveUrl]=useState(''),[dispatchRef,setDispatchRef]=useState('');
  const version=activeSelected?.versions[0],canSave=hasAccess(actor,`${resource}.${activeSelected?'update':'create'}`)&&!version?.commercial&&activeSelected?.kind!=='RECEIPT';
- function reset(q?:QuotationDraft|SalesDraft){setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setHtml('');setArchiveUrl('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
- function open(row:RecordRow){const v=row.versions[0];saleKey.current=null;setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setHtml('');setArchiveUrl('');if(quotation)setDraft(structuredClone(v.termsSnapshot!.draft));else setMemo(JSON.parse(v.body!).draft);}
- async function work(action:()=>Promise<unknown>){if(busy)return;setBusy(true);try{await action();records.reload();notify('Changes saved successfully.');}catch(e){notify(formatAdminError(e));}finally{setBusy(false);}}
- async function refresh(id:string){const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(id)}`);if(rows[0])open(rows[0]);}
- async function save(){await work(async()=>{const result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,sourceQuotationVersionId:memo.sourceQuotation,draft:quoteFields(memo),issuer:memo.issuer});await refresh(result.id);});}
- function transition(action:string){void work(async()=>{await api(`${resource}/${version!.id}/${action}`,'POST',{confirm:true});await refresh(activeSelected!.id);});}
- const eligible=sources.data?.filter(row=>['APPROVED','ISSUED','SENT','VIEWED','ACCEPTED'].includes(row.versions[0]?.status));
- return <>{(records.error||context.error)&&<p role="alert">{records.error||context.error}</p>}<section className="a-panel"><header className="a-panel-header"><div><p className="a-overline">QUOTATIONS &amp; DOCUMENTS</p><h2>{quotation?'Quotations':'Sales Memos, Invoices & Receipts'}</h2></div><Button secondary onClick={()=>reset()}>New draft</Button></header>{quotation&&<div className="a-panel-pad"><Field label="Search by phone, name or quotation number"><input name="quotationSearch" type="search" inputMode="search" placeholder="e.g. 01711 000000" value={search} onChange={e=>setSearch(e.target.value)}/></Field></div>}<div className="a-table-wrap" tabIndex={0} role="region" aria-label={quotation?'Quotations list':'Documents list'}><table className="a-table a-table-responsive"><thead><tr><th>Reference / Type</th>{quotation&&<th>Customer / phone</th>}<th>Revision</th><th>Status</th><th>Action</th></tr></thead><tbody>{records.data?.map(row=><tr key={row.id}><td data-label="Reference / Type">{row.number||row.reference||'Draft'} {row.kind}</td>{quotation&&<td data-label="Customer / phone">{contactOf(row)?<>{contactOf(row)!.name}<br/>{contactOf(row)!.phone||'—'}</>:'—'}</td>}<td data-label="Revision">{row.versions[0]?.revision}</td><td data-label="Status">{row.versions[0]?.status}</td><td data-label="Action"><Button secondary onClick={()=>open(row)}>Open</Button></td></tr>)}</tbody></table></div>{!records.loading&&!records.data?.length&&<p className="a-table-empty">No documents yet. Create a new draft to begin.</p>}</section>
- {quotation&&!activeSelected&&<section className="a-panel a-panel-pad"><h2>Link an existing customer request</h2><div className="a-form-grid">{requests.data&&<Field label="Source request"><select name="sourceRequestId" value={activeRequestId} onChange={e=>{setDismissedPreload(true);setRequestId(e.target.value);const row=requests.data?.find(r=>r.id===e.target.value);if(row){setCustomerId(row.customerId||'');setDraft({...draft,client:row.guest?.name||draft.client,email:row.guest?.email||'',address:row.contactSnapshot.address||'',notes:row.requirements,items:row.items.map(item=>({id:crypto.randomUUID(),code:'',description:item.descriptionSnapshot.name?.en||'Requested item',quantity:item.quantity,unit:'pcs',unitPrice:'0'}))});}}}><option value="">No source request</option>{requests.data.map(r=><option key={r.id} value={r.id}>{r.reference} · {r.guest?.name}</option>)}</select></Field>}{customers.data&&<Field label="Customer"><select name="linkedCustomerId" value={activeCustomerId} onChange={e=>{setDismissedPreload(true);setCustomerId(e.target.value);const customer=customers.data?.find(c=>c.id===e.target.value);if(customer)setDraft({...draft,client:customer.name});}}><option value="">Guest / no linked customer</option>{customers.data.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}</div><p className="a-support">Review item prices before approval. A customer link does not grant portal access.</p></section>}
- {!quotation&&eligible&&eligible.length>0&&<section className="a-conversion-bar"><strong>Start from an approved quotation</strong><select name="approvedQuotationSource" aria-label="Approved quotation" value={source} onChange={e=>setSource(e.target.value)}><option value="">Select quotation</option>{eligible.map(row=><option key={row.id} value={row.id}>{row.number||row.id}</option>)}</select><Button secondary disabled={!source||!hasAccess(actor,'documents.create')} onClick={()=>{const row=eligible.find(r=>r.id===source)!;reset({...structuredClone(row.versions[0].termsSnapshot!.draft),kind:'MEMO',sourceQuotation:row.versions[0].id,payments:[],issuer:'',demo:false});}}>Create memo draft</Button></section>}
- {quotation&&version&&['ISSUED','SENT','VIEWED','ACCEPTED'].includes(version.status)&&hasAccess(actor,'quotations.manage')&&<section className="a-panel a-panel-pad"><h2>Customer portal access</h2><p>Grant only to the verified customer account matching this issued quotation recipient email.</p><div className="a-register-actions"><Button disabled={busy} onClick={()=>confirmAction({title:'Grant customer portal access?',message:'Are you sure you want to grant portal access for this issued quotation?',confirmLabel:'Grant Access',onConfirm:()=>work(()=>api('quotations/'+version.id+'/portal-grant','POST',{confirm:true}))})}>Grant portal access</Button><Button secondary disabled={busy} onClick={()=>confirmAction({title:'Revoke customer portal access?',message:'Are you sure you want to revoke portal access for this quotation?',confirmLabel:'Revoke Access',variant:'danger',onConfirm:()=>work(()=>api('quotations/'+version.id+'/portal-revoke','POST',{confirm:true}))})}>Revoke portal access</Button></div></section>}
- {quotation&&version?.status==='ISSUED'&&hasAccess(actor,'quotations.issue')&&hasAccess(actor,'quotations.update')&&<section className="a-panel a-panel-pad"><h2>Record delivery</h2><p>After sending the issued quotation to the customer, record the delivery reference here.</p><Field label="Delivery reference"><input name="deliveryReference" maxLength={500} placeholder="e.g. Sent via WhatsApp or email on 12 Dec" value={dispatchRef} onChange={e=>setDispatchRef(e.target.value)}/></Field><div className="a-register-actions"><Button disabled={busy||dispatchRef.trim().length<3} onClick={()=>void work(async()=>{await api('quotations/'+version.id+'/mark-sent','POST',{confirm:true,deliveryReference:dispatchRef});setDispatchRef('');await refresh(activeSelected!.id);})}>Mark as sent</Button></div></section>}
- {version&&<section className="a-panel a-panel-pad"><p>Revision {version.revision} · {version.status}. Save your latest edits before submitting or approving.</p><div className="a-register-actions"><Button secondary disabled={busy||version.status!=='DRAFT'||!hasAccess(actor,`${resource}.update`)} onClick={()=>confirmAction({title:'Submit for approval?',message:'Are you sure you want to submit this saved revision for approval?',confirmLabel:'Submit',onConfirm:()=>transition('submit')})}>Submit for approval</Button><Button secondary disabled={busy||version.status!=='PENDING_APPROVAL'||!hasAccess(actor,`${resource}.approve`)} onClick={()=>confirmAction({title:'Approve document?',message:'Are you sure you want to approve this saved revision?',confirmLabel:'Approve',onConfirm:()=>transition('approve')})}>Approve</Button>{!quotation&&['MEMO','INVOICE'].includes(activeSelected!.kind!)&&<Button disabled={busy||version.status!=='APPROVED'||!!version.commercial||!hasAccess(actor,'sales.approve')} onClick={()=>confirmAction({title:'Finalize and record sale?',message:'Are you sure you want to record this approved sale? This creates a permanent sales record.',confirmLabel:'Record Sale',onConfirm:()=>work(async()=>{saleKey.current??=crypto.randomUUID();await api('sales/sale/commit','POST',{versionId:version.id,idempotencyKey:saleKey.current,confirm:true});saleKey.current=null;await refresh(activeSelected!.id);})})}>Record approved sale</Button>}<Button disabled={busy||version.status!=='APPROVED'||!hasAccess(actor,`${resource}.issue`)||(!quotation&&!version.commercial)} onClick={()=>confirmAction({title:quotation?'Issue official quotation?':'Issue official document?',message:'Are you sure you want to issue this finalized document? Once issued, its contents are locked.',confirmLabel:'Issue Document',onConfirm:()=>transition('issue')})}>Issue</Button><Button secondary disabled={busy||!['ISSUED','SENT','VIEWED','ACCEPTED'].includes(version.status)||!hasAccess(actor,`${resource}.export`)} onClick={()=>void work(async()=>{const result=await api<{html:string}>(`${resource}/${version.id}/preview?lang=${locale}`);setHtml(result.html);})}>Preview PDF / Print</Button><Button secondary disabled={busy||!['ISSUED','SENT','VIEWED','ACCEPTED'].includes(version.status)||!hasAccess(actor,resource+'.export')} onClick={()=>void work(async()=>{const response=await fetch('/api/admin/archive/'+resource+'/'+version.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,locale})});const result=await response.json().catch(()=>({})) as {error?:string;url?:string};if(!response.ok)throw Error(formatAdminError({status:response.status,error:result.error}));setArchiveUrl(result.url||'');})}>Archive PDF</Button></div>{archiveUrl&&<p><a href={archiveUrl} target="_blank" rel="noopener noreferrer">Download archived PDF</a></p>}<p className="a-support">Recording a sale creates a permanent accounting record. Inventory and payment updates are tracked separately.</p></section>}
- {html&&<DocumentPreview html={html} label="Persisted issued document" presentation="issued"/>}
- {context.data&&activeSelected?.kind!=='RECEIPT'&&!version?.commercial&&(quotation?<QuotationEditor quote={draft} setQuote={setDraft} company={context.data} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset}}/>:<MemoStudio draft={memo} setDraft={setMemo} company={context.data} locale={locale} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,save:()=>void save(),onNew:reset}}/>)}
+ const canDelete=hasAccess(actor,`${resource}.archive`);
+ const editorVisible=Boolean(context.data&&activeSelected?.kind!=='RECEIPT'&&!version?.commercial);
+ const catalogItems:QuotationCatalogItem[]=[
+  ...(productsRemote.data?.rows||[]).filter(p=>p.status!=='ARCHIVED').map(p=>({
+   id:p.id,
+   code:p.sku||p.slug,
+   name:catalogLabel(p,locale),
+   unit:p.unit||'pcs',
+   unitPrice:p.privatePrice?.unitPrice,
+   kind:'product' as const,
+   image:p.draft?.images?.[0]?.src||'',
+   description:p.draft?.description?.[locale]?.trim()||p.draft?.description?.en?.trim()||p.translations?.find(t=>t.locale===locale)?.description?.trim()||p.translations?.find(t=>t.locale==='en')?.description?.trim()||'',
+   category:p.category?.translations?.find(t=>t.locale===locale)?.name?.trim()||p.category?.translations?.find(t=>t.locale==='en')?.name?.trim()||p.category?.slug||'',
+   brand:p.draft?.brand||'',
+   availabilityStatus:p.draft?.availabilityStatus||'',
+  })),
+  ...(servicesRemote.data||[]).filter(s=>s.status!=='ARCHIVED').map(s=>({
+   id:s.id,
+   code:s.slug,
+   name:catalogLabel(s,locale),
+   unit:'service',
+   kind:'service' as const,
+   image:s.draft?.image?.src||'',
+   description:s.draft?.description?.[locale]?.trim()||s.draft?.description?.en?.trim()||s.translations?.find(t=>t.locale===locale)?.description?.trim()||s.translations?.find(t=>t.locale==='en')?.description?.trim()||'',
+  })),
+ ];
+ const visibleRecords=records.data||[];
+ const isIssuedStatus=Boolean(version&&['ISSUED','SENT','VIEWED','ACCEPTED'].includes(version.status));
+ function renderDraftPdf(row:RecordRow){
+  const v=row.versions[0];
+  if(!context.data)return '';
+  try{
+   if(quotation&&v?.termsSnapshot?.draft)return renderQuotation(v.termsSnapshot.draft,context.data,locale,'');
+   const docDraft=parseVersionDraft(v) as SalesDraft|null;
+   if(!quotation&&docDraft)return renderSalesDocument({...docDraft,payments:docDraft.payments||[]},context.data,locale,'');
+  }catch{return '';}
+  return '';
+ }
+ async function loadDocumentationPdf(row:RecordRow){
+  const v=row.versions[0];
+  if(!v)return;
+  if(['ISSUED','SENT','VIEWED','ACCEPTED'].includes(v.status)&&hasAccess(actor,`${resource}.export`)){
+   try{const result=await api<{html:string}>(`${resource}/${v.id}/preview?lang=${locale}`);setHtml(result.html);}
+   catch(e){setHtml(renderDraftPdf(row));notify(formatAdminError(e));}
+   return;
+  }
+  setHtml(renderDraftPdf(row));
+ }
+ function reset(q?:QuotationDraft|SalesDraft){setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function open(row:RecordRow){const v=row.versions[0];setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ async function openDocumentation(row:RecordRow){open(row);await loadDocumentationPdf(row);}
+ function closeDocumentation(){reset();}
+ async function work(action:()=>Promise<unknown>,successMsg='Changes saved successfully.'){if(busy)return;setBusy(true);try{await action();records.reload();notify(successMsg);}catch(e){notify(formatAdminError(e));}finally{setBusy(false);}}
+ async function refresh(id:string,withPdf=false){const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(id)}`);if(rows[0]){open(rows[0]);if(withPdf)await loadDocumentationPdf(rows[0]);}}
+ async function save(){
+  const activeDoc=quotation?draft:memo;
+  if(!activeDoc.client.trim()){notify('Please enter a Client / organization name before saving.');return;}
+  if(!activeDoc.items.length){notify('Add at least one line item (from Catalog or Add custom line) before saving.');return;}
+  if(activeDoc.items.some(i=>!i.description.trim())){notify('Every line item needs a description before saving.');return;}
+  if(quotation&&activeDoc.validUntil&&activeDoc.date&&activeDoc.validUntil<activeDoc.date){notify('Valid until date cannot be earlier than the document date.');return;}
+  let savedTotal='';
+  try{savedTotal=money(calculateQuote(activeDoc).total);}catch(e){notify((e as Error).message||'Check line item quantities, prices, discount, tax, and charges.');return;}
+  await work(async()=>{
+   const savedClientName=activeDoc.client.trim();
+   const result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,sourceQuotationVersionId:memo.sourceQuotation,draft:quoteFields(memo),issuer:memo.issuer});
+   if(view==='prepare'){
+    const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(result.id)}`);
+    const row=rows[0];
+    reset();
+    setSavedModal({id:result.id,number:row?.number||row?.reference||`Saved ${singularTitle}`,revision:row?.versions[0]?.revision,client:savedClientName,total:savedTotal});
+   }else{
+    await refresh(result.id,true);
+   }
+  },`${singularTitle} saved.`);
+ }
+ function removeRecord(row:RecordRow){
+  const label=contactOf(row)?.name||row.number||row.reference||singularTitle;
+  confirmAction({
+   title:`Delete ${singularTitle.toLowerCase()}?`,
+   message:`Are you sure you want to delete "${label}"? It will be removed from ${pluralTitle} & Documentation.`,
+   confirmLabel:'Delete',
+   variant:'danger',
+   onConfirm:()=>work(async()=>{
+    await api(`${resource}/${row.id}/archive`,'POST',{confirm:true});
+    if(activeSelected?.id===row.id)reset();
+    if(!quotation&&hasAccess(actor,'quotations.view'))sources.reload();
+   },`${singularTitle} deleted.`),
+  });
+ }
+ const docPdfHtml=html||(activeSelected?renderDraftPdf(activeSelected):'');
+
+ const lifecycleSection=version&&(
+  <section className="a-panel a-lifecycle-panel">
+   <header className="a-panel-header">
+    <div>
+     <p className="a-overline">{quotation?'QUOTATION ACTIONS':'DOCUMENT ACTIONS'}</p>
+     <h2>{activeSelected?.number||activeSelected?.reference||contactOf(activeSelected!)?.name||`Saved ${singularTitle}`}</h2>
+    </div>
+    <Button secondary onClick={closeDocumentation}>Close PDF</Button>
+   </header>
+   <div className="a-panel-body" style={{paddingTop:'18px'}}>
+    <div className="a-register-actions">
+     {editorVisible&&<Button secondary onClick={()=>setView('prepare')}><Icon name="edit"/> Edit in Prepare {singularTitle}</Button>}
+     {isIssuedStatus&&hasAccess(actor,resource+'.export')&&<Button secondary disabled={busy} onClick={()=>void work(async()=>{const response=await fetch('/api/admin/archive/'+resource+'/'+version.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,locale})});const result=await response.json().catch(()=>({})) as {error?:string;url?:string};if(!response.ok)throw Error(formatAdminError({status:response.status,error:result.error}));setArchiveUrl(result.url||'');},'PDF archived successfully.')}>Archive PDF</Button>}
+     <Button secondary onClick={closeDocumentation}>Close PDF</Button>
+     {canDelete&&!version.commercial&&activeSelected&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(activeSelected)}><Icon name="close"/> Delete</button>}
+    </div>
+    {archiveUrl&&<p><a href={archiveUrl} target="_blank" rel="noopener noreferrer">Download archived PDF</a></p>}
+   </div>
+   {quotation&&((version.status==='ISSUED'&&hasAccess(actor,'quotations.issue')&&hasAccess(actor,'quotations.update'))||(isIssuedStatus&&hasAccess(actor,'quotations.manage')))&&<div className="a-lifecycle-ops">
+    {version.status==='ISSUED'&&hasAccess(actor,'quotations.issue')&&hasAccess(actor,'quotations.update')&&<div className="a-lifecycle-op-card">
+     <h3>Record delivery</h3>
+     <p>Record the WhatsApp, email, or courier dispatch reference after sending to the client.</p>
+     <Field label="Delivery reference"><input name="deliveryReference" maxLength={500} placeholder="e.g. Sent via WhatsApp or email on 12 Dec" value={dispatchRef} onChange={e=>setDispatchRef(e.target.value)}/></Field>
+     <div className="a-register-actions"><Button disabled={busy||dispatchRef.trim().length<3} onClick={()=>void work(async()=>{await api('quotations/'+version.id+'/mark-sent','POST',{confirm:true,deliveryReference:dispatchRef});setDispatchRef('');await refresh(activeSelected!.id,true);},'Delivery reference recorded.')}>Mark as sent</Button></div>
+    </div>}
+    {isIssuedStatus&&hasAccess(actor,'quotations.manage')&&<div className="a-lifecycle-op-card">
+     <h3>Customer portal access</h3>
+     <p>Grant only to the verified customer account matching this issued quotation recipient email.</p>
+     <div className="a-register-actions">
+      <Button disabled={busy} onClick={()=>confirmAction({title:'Grant customer portal access?',message:'Are you sure you want to grant portal access for this issued quotation?',confirmLabel:'Grant Access',onConfirm:()=>work(()=>api('quotations/'+version.id+'/portal-grant','POST',{confirm:true}),'Customer portal access granted.')})}>Grant portal access</Button>
+      <Button secondary disabled={busy} onClick={()=>confirmAction({title:'Revoke customer portal access?',message:'Are you sure you want to revoke portal access for this quotation?',confirmLabel:'Revoke Access',variant:'danger',onConfirm:()=>work(()=>api('quotations/'+version.id+'/portal-revoke','POST',{confirm:true}),'Customer portal access revoked.')})}>Revoke portal access</Button>
+     </div>
+    </div>}
+   </div>}
+  </section>
+ );
+
+ const quotationMatches=sources.data||[];
+ const hasAnyLinkOption=quotation?Boolean((requests.data?.length||0)>0||(customers.data?.length||0)>0):Boolean(quotationMatches.length>0||quoteLookupTerm.length>0||(customers.data?.length||0)>0);
+ const linkedRequest=requests.data?.find(r=>r.id===activeRequestId);
+ const linkedCustomer=customers.data?.find(c=>c.id===activeCustomerId);
+ const sideLinkingPanel=(!activeSelected&&hasAnyLinkOption)?(
+  <section className="a-side-linker" aria-label={quotation?'Optional customer or request linking':'Optional quotation or client linking'}>
+   <div className="a-side-linker-head">
+    <div>
+     <p className="a-overline">OPTIONAL LINKING</p>
+     <h3>{quotation?'Link request or client':'Add from quotation or client'}</h3>
+    </div>
+    <span className={`a-status-label ${activeRequestId||activeCustomerId||memo.sourceQuotation||appliedSourceLabel?'status-brass':'status-muted'}`}>
+     {activeRequestId||activeCustomerId||memo.sourceQuotation||appliedSourceLabel?'Linked':'Optional'}
+    </span>
+   </div>
+   <div className={quotation?'a-side-linker-fields':'a-side-linker-stack'}>
+    {quotation&&requests.data&&requests.data.length>0&&<Field label="Source request">
+     <select name="sourceRequestId" value={activeRequestId} onChange={e=>{
+      setDismissedPreload(true);
+      const nextId=e.target.value;
+      setRequestId(nextId);
+      if(!nextId){setCustomerId('');setDraft(newQuote());notify('Source request unlinked.');return;}
+      const row=requests.data?.find(r=>r.id===nextId);
+      if(row){
+       setCustomerId(row.customerId||'');
+       setDraft({
+        ...draft,
+        client:row.guest?.name||draft.client,
+        phone:row.guest?.phone||'',
+        email:row.guest?.email||'',
+        address:row.contactSnapshot.address||'',
+        notes:row.requirements,
+        items:row.items.length?row.items.map(item=>({id:crypto.randomUUID(),code:'',description:item.descriptionSnapshot.name?.en||'Requested item',quantity:item.quantity,unit:'pcs',unitPrice:'0'})):[{id:crypto.randomUUID(),code:'',description:row.requirements.trim().slice(0,200)||'Requested item',quantity:'1',unit:'pcs',unitPrice:'0'}],
+       });
+       notify(`Linked request ${row.reference} and pre-filled client details.`);
+      }
+     }}>
+      <option value="">No source request</option>
+      {requests.data.map(r=><option key={r.id} value={r.id}>{r.reference} · {r.guest?.name||'Guest'}</option>)}
+     </select>
+    </Field>}
+    {!quotation&&hasAccess(actor,'quotations.view')&&(
+     <div className="a-quote-lookup">
+      <label className="a-search-field a-search-field-full">
+       <Icon name="search"/>
+       <input
+        name="sourceQuotationSearch"
+        aria-label="Search quotation by phone number or client"
+        type="search"
+        inputMode="search"
+        placeholder="Search quotation by phone number or client…"
+        value={quoteLookup}
+        onChange={e=>setQuoteLookup(e.target.value)}
+       />
+      </label>
+      <div className="a-side-quote-results" role="region" aria-label="Matching quotations">
+       {sources.loading?(
+        <p className="a-support">Searching quotations…</p>
+       ):quotationMatches.length===0?(
+        <p className="a-support">No matching quotations found for &ldquo;{quoteLookupTerm}&rdquo;.</p>
+       ):(
+        quotationMatches.slice(0,8).map(row=>{
+         const qv=row.versions[0];
+         const qContact=contactOf(row);
+         const qTotal=rowTotalAmount(row);
+         const isEligibleSource=Boolean(qv&&['APPROVED','ISSUED','SENT','VIEWED','ACCEPTED'].includes(qv.status));
+         return (
+          <div className="a-side-quote-item" key={row.id}>
+           <div className="a-side-quote-meta">
+            <strong>{qContact?.name||row.number||'Quotation'}</strong>
+            <span>{[qContact?.phone,row.number,qTotal?`BDT ${qTotal}`:null].filter(Boolean).join(' · ')}</span>
+           </div>
+           <Button secondary onClick={()=>{
+            const qDraft=qv?.termsSnapshot?.draft;
+            const nextDraft=qDraft?structuredClone(qDraft):newQuote();
+            setCustomerId(row.customerId||'');
+            setMemo({
+             ...nextDraft,
+             kind:section==='invoices'?'INVOICE':'MEMO',
+             date:draftDate,
+             phone:nextDraft.phone||qContact?.phone||'',
+             sourceQuotation:isEligibleSource&&qv?qv.id:null,
+             payments:[],
+             issuer:'',
+             demo:false,
+            });
+            setAppliedSourceLabel(qContact?.name||row.number||'Quotation');
+            notify(`Added quotation for "${qContact?.name||row.number||'client'}".`);
+           }}>
+            <Icon name="plus"/> Add
+           </Button>
+          </div>
+         );
+        })
+       )}
+      </div>
+     </div>
+    )}
+    {customers.data&&customers.data.length>0&&<Field label="CRM customer">
+     <select name="linkedCustomerId" value={activeCustomerId} onChange={e=>{
+      setDismissedPreload(true);
+      const nextId=e.target.value;
+      setCustomerId(nextId);
+      if(!nextId){notify('Customer link cleared.');return;}
+      const customer=customers.data?.find(c=>c.id===nextId);
+      if(customer){
+       if(quotation){
+        setDraft({...draft,client:customer.organization?.name||customer.name,attention:customer.organization?.name?customer.name:draft.attention,phone:customer.phone||draft.phone||'',email:customer.email||draft.email});
+       }else{
+        setMemo({...memo,client:customer.organization?.name||customer.name,attention:customer.organization?.name?customer.name:memo.attention,phone:customer.phone||memo.phone||'',email:customer.email||memo.email});
+       }
+       notify(`Linked customer "${customer.name}".`);
+      }
+     }}>
+      <option value="">Guest / no linked customer</option>
+      {customers.data.map(c=><option key={c.id} value={c.id}>{c.name}{c.phone?` · ${c.phone}`:''}</option>)}
+     </select>
+    </Field>}
+   </div>
+  </section>
+ ):(activeSelected&&(activeRequestId||activeCustomerId))?(
+  <section className="a-side-linker" aria-label="Linked record">
+   <div className="a-side-linker-head">
+    <div>
+     <p className="a-overline">LINKED RECORD</p>
+     <h3>{activeSelected.request?.reference||linkedRequest?.reference||activeSelected.customer?.name||linkedCustomer?.name||'Linked client'}</h3>
+    </div>
+    <span className="a-status-label status-good">Locked on save</span>
+   </div>
+  </section>
+ ):null;
+
+ return <>{(records.error||context.error)&&<p role="alert">{records.error||context.error}</p>}
+ <div className="a-mode-switcher" role="group" aria-label={`${singularTitle} workspace sections`}>
+  <button type="button" className="a-mode-switch" aria-pressed={view==='prepare'} onClick={()=>setView('prepare')}>
+   <span className="a-mode-switch-icon"><Icon name="edit"/></span>
+   <span className="a-mode-switch-copy">
+    <strong>Prepare {singularTitle}</strong>
+    <small>{quotation?'Prepare for client with live A4 preview':`Create ${singularTitle.toLowerCase()} with live A4 preview`}</small>
+   </span>
+  </button>
+  <button type="button" className="a-mode-switch" aria-pressed={view==='documentation'} onClick={()=>{setView('documentation');if(activeSelected&&!html)void loadDocumentationPdf(activeSelected);}}>
+   <span className="a-mode-switch-icon"><Icon name="file"/></span>
+   <span className="a-mode-switch-copy">
+    <strong>{pluralTitle} &amp; Documentation</strong>
+    <small>Serial list, phone search &amp; PDF viewer</small>
+   </span>
+   <span className="a-mode-switch-count">{records.data?.length??0}</span>
+  </button>
+ </div>
+
+ {view==='documentation'&&<section className="a-panel">
+  <header className="a-panel-header">
+   <div>
+    <p className="a-overline">{`${pluralTitle.toUpperCase()} & DOCUMENTATION`}</p>
+    <h2>{`Issued & Saved ${pluralTitle}`}</h2>
+   </div>
+   <Button secondary onClick={()=>{reset();setView('prepare');}}><Icon name="plus"/> New {singularTitle.toLowerCase()}</Button>
+  </header>
+  <div className="a-filters">
+   <label className="a-search-field">
+    <Icon name="search"/>
+    <input name={quotation?'quotationSearch':'documentSearch'} aria-label={`Search ${pluralTitle.toLowerCase()} by phone, name or reference`} type="search" inputMode="search" placeholder="Search by phone number, client name or reference (e.g. 01712…)" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+   </label>
+   <span className="a-badge">{visibleRecords.length} {visibleRecords.length===1?singularTitle.toLowerCase():pluralTitle.toLowerCase()}</span>
+  </div>
+  <div className="a-table-wrap" tabIndex={0} role="region" aria-label={`${pluralTitle} list`}>
+   <table className="a-table a-table-responsive">
+    <thead>
+     <tr>
+      <th>#</th>
+      <th>Reference</th>
+      <th>Client / Phone</th>
+      <th className="a-num">Total (BDT)</th>
+      {quotation&&<th>Valid until</th>}
+      <th>Action</th>
+     </tr>
+    </thead>
+    <tbody>
+     {visibleRecords.map((row,idx)=>{
+      const v=row.versions[0];
+      const contact=contactOf(row);
+      const totalAmt=rowTotalAmount(row);
+      const isOpened=activeSelected?.id===row.id;
+      const serial=String((page-1)*20+idx+1).padStart(2,'0');
+      const fallbackDate=v?.documentDate||row.createdAt;
+      return <tr key={row.id} className={isOpened?'a-row-active':undefined}>
+       <td data-label="#"><strong>{serial}</strong></td>
+       <td data-label="Reference">
+        <strong>{row.number||row.reference||singularTitle}{row.kind?` · ${row.kind}`:''}</strong>
+        <small>Rev {v?.revision??'—'}{fallbackDate?` · ${shortDate(fallbackDate)}`:''}</small>
+       </td>
+       <td data-label="Client / Phone">
+        {contact?<><strong>{contact.name}</strong>{contact.phone?<small>{contact.phone}</small>:null}</>:'—'}
+       </td>
+       <td data-label="Total (BDT)" className="a-num">
+        <strong>{totalAmt?`BDT ${totalAmt}`:'—'}</strong>
+       </td>
+       {quotation&&<td data-label="Valid until">{shortDate(v?.validUntil)}</td>}
+       <td data-label="Action">
+        <div className="a-doc-row-actions">
+         <Button secondary onClick={()=>isOpened?closeDocumentation():void openDocumentation(row)}>{isOpened?'Close PDF':'Open'}</Button>
+         {canDelete&&!v?.commercial&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(row)} aria-label={`Delete ${contact?.name||row.number||row.reference||singularTitle}`}>Delete</button>}
+        </div>
+       </td>
+      </tr>;
+     })}
+    </tbody>
+   </table>
+  </div>
+  {!records.loading&&!visibleRecords.length&&<p className="a-table-empty">{searchTerm?`No matching ${pluralTitle.toLowerCase()} found for that phone number, client, or reference.`:`No ${pluralTitle.toLowerCase()} yet. Switch to Prepare ${singularTitle} to create your first entry.`}</p>}
+  <div className="a-pagination">
+   <span>Page {page}</span>
+   <div className="a-register-actions">
+    <Button secondary disabled={page===1||records.loading} onClick={()=>setPage(page-1)}>Previous</Button>
+    <Button secondary disabled={records.loading||(records.data?.length||0)<20} onClick={()=>setPage(page+1)}>Next</Button>
+   </div>
+  </div>
+ </section>}
+
+ {view==='documentation'&&activeSelected&&version&&<div className="a-doc-split">
+  <div className="a-doc-controls">{lifecycleSection}</div>
+  <div className="a-preview-column">
+   {docPdfHtml?<DocumentPreview html={docPdfHtml} label={`${activeSelected.number||activeSelected.reference||contactOf(activeSelected)?.name||`${singularTitle} PDF`}`} presentation={isIssuedStatus?'issued':'draft'} onClose={closeDocumentation}/>:<section className="a-panel a-panel-pad"><p className="a-support">Loading PDF preview…</p></section>}
+  </div>
+ </div>}
+
+ {view==='prepare'&&editorVisible&&(quotation?<QuotationEditor quote={draft} setQuote={setDraft} company={context.data!} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel}}/>:<MemoStudio draft={memo} setDraft={setMemo} company={context.data!} locale={locale} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,save:()=>void save(),onNew:reset}}/>)}
+
+ {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>
+  <section {...savedDialog} className="a-modal a-confirm-dialog a-saved-dialog" role="dialog" aria-modal="true" aria-labelledby="quote-saved-title">
+   <header className="a-saved-dialog-head">
+    <span className="a-saved-badge" aria-hidden="true"><Icon name="check"/></span>
+    <div>
+     <p className="a-overline">{`${singularTitle.toUpperCase()} SAVED`}</p>
+     <h2 id="quote-saved-title">{`Done — ${singularTitle} Saved`}</h2>
+    </div>
+   </header>
+   <div className="a-confirm-body a-saved-body">
+    <p><strong>{savedModal.number}</strong> for <strong>{savedModal.client}</strong>{savedModal.total?` (BDT ${savedModal.total})`:''} has been saved to {pluralTitle} &amp; Documentation.</p>
+    <p>The Prepare {singularTitle} form has been cleared so you can start a new {singularTitle.toLowerCase()} right away.</p>
+   </div>
+   <div className="a-confirm-actions">
+    <Button secondary onClick={()=>{const id=savedModal.id;setSavedModal(null);setView('documentation');void refresh(id,true);}}>View PDF in Documentation</Button>
+    <Button onClick={()=>setSavedModal(null)}>Create New {singularTitle}</Button>
+   </div>
+  </section>
+ </div>}
  </>;
 }

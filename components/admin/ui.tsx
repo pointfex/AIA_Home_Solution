@@ -145,10 +145,12 @@ export function DocumentPreview({
   html,
   label,
   presentation='review',
+  onClose,
 }: {
   html: string;
   label: string;
   presentation?: 'review'|'draft'|'issued';
+  onClose?: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -167,9 +169,16 @@ export function DocumentPreview({
           <span className="a-overline">DOCUMENT PREVIEW</span>
           <h3>{label}</h3>
         </div>
-        <Button secondary onClick={() => frame.current?.contentWindow?.print()}>
-          <Icon name="download" /> Print / Save PDF
-        </Button>
+        <div className="a-register-actions">
+          <Button secondary onClick={() => frame.current?.contentWindow?.print()}>
+            <Icon name="download" /> Print / Save PDF
+          </Button>
+          {onClose && (
+            <Button secondary onClick={onClose}>
+              Close PDF
+            </Button>
+          )}
+        </div>
       </header>
       <div className="a-paper-frame">
         <div ref={holder} style={{ height: 1123 * scale, overflow: "hidden" }}>

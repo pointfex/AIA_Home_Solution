@@ -5,10 +5,11 @@ import {
   Geist,
   Hind_Siliguri,
 } from "next/font/google";
-import { dictionaries, isLocale } from "@/lib/i18n";
+import { dictionaries } from "@/lib/i18n";
 import { company } from "@/lib/public-content";
 import { brandingDefaults } from "@/lib/branding";
 import { ThemeInitialization } from "@/components/site/theme-initialization";
+import { BrandPreloader } from "@/components/site/brand-preloader";
 import { FloatingTools } from "@/components/site/floating-tools";
 import { NavigationScroll } from "@/components/site/navigation-scroll";
 import { PublishedFrame } from "@/components/site/published-frame";
@@ -51,7 +52,7 @@ const bengaliHeadings = Anek_Bangla({
 });
 
 export function generateStaticParams() {
-  return [{ lang: "en" }, { lang: "bn" }];
+  return [{ lang: "en" }];
 }
 
 export const metadata: Metadata = {
@@ -74,16 +75,12 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({
   children,
-  params,
 }: {
   children: React.ReactNode;
-  params: Promise<{ lang: string }>;
 }) {
-  const { lang } = await params;
-  const locale = isLocale(lang) ? lang : "en";
   return (
     <html
-      lang={locale}
+      lang="en"
       className={`${geistSans.variable} ${editorial.variable} ${bengali.variable} ${bengaliHeadings.variable} h-full antialiased`}
       suppressHydrationWarning
       data-scroll-behavior="smooth"
@@ -92,8 +89,9 @@ export default async function RootLayout({
         <ThemeInitialization />
       </head>
       <body className="min-h-full" suppressHydrationWarning>
+        <BrandPreloader />
         <a className="skip-link" href="#main-content">
-          {dictionaries[locale].skip}
+          {dictionaries.en.skip}
         </a>
         <Suspense fallback={null}><PublishedFrame>{children}
         <Suspense fallback={null}>

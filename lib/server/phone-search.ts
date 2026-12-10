@@ -32,14 +32,80 @@ export async function requestSearchWhere(q: string): Promise<Prisma.CustomerRequ
 }
 
 export async function quotationSearchWhere(q: string): Promise<Prisma.QuotationWhereInput> {
-  const { guestIds, customerIds } = await phoneMatchIds(q);
+  const digits = phoneSearchDigits(q);
+  const textLike = `%${q}%`;
+  const [ids, versionMatches] = await Promise.all([
+    phoneMatchIds(q),
+    digits
+      ? prisma.$queryRaw<{ quotationId: string }[]>`
+          SELECT DISTINCT "quotationId"
+          FROM "QuotationVersion"
+          WHERE regexp_replace(COALESCE("clientSnapshot"->>'phone', ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+             OR COALESCE("clientSnapshot"->>'client', '') ILIKE ${textLike}
+             OR COALESCE("clientSnapshot"->>'attention', '') ILIKE ${textLike}
+             OR COALESCE("clientSnapshot"->>'email', '') ILIKE ${textLike}
+          LIMIT 200
+        `
+      : prisma.$queryRaw<{ quotationId: string }[]>`
+          SELECT DISTINCT "quotationId"
+          FROM "QuotationVersion"
+          WHERE COALESCE("clientSnapshot"->>'phone', '') ILIKE ${textLike}
+             OR COALESCE("clientSnapshot"->>'client', '') ILIKE ${textLike}
+             OR COALESCE("clientSnapshot"->>'attention', '') ILIKE ${textLike}
+             OR COALESCE("clientSnapshot"->>'email', '') ILIKE ${textLike}
+          LIMIT 200
+        `,
+  ]);
+  const { guestIds, customerIds } = ids;
+  const versionQuotationIds = versionMatches.map((r) => r.quotationId);
   return {
     OR: [
       { number: insensitive(q) },
       { customer: { name: insensitive(q) } },
+      { customer: { email: insensitive(q) } },
+      { customer: { phone: { contains: q } } },
       { request: { guest: { name: insensitive(q) } } },
+      { request: { guest: { email: insensitive(q) } } },
+      { request: { guest: { phone: { contains: q } } } },
+      ...(versionQuotationIds.length ? [{ id: { in: versionQuotationIds } }] : []),
       ...(customerIds.length ? [{ customerId: { in: customerIds } }, { request: { customerId: { in: customerIds } } }] : []),
       ...(guestIds.length ? [{ request: { guestId: { in: guestIds } } }] : []),
+    ],
+  };
+}
+
+export async function documentSearchWhere(q: string): Promise<Prisma.BusinessDocumentWhereInput> {
+  const digits = phoneSearchDigits(q);
+  const textLike = `%${q}%`;
+  const [{ customerIds }, versionMatches] = await Promise.all([
+    phoneMatchIds(q),
+    digits
+      ? prisma.$queryRaw<{ documentId: string }[]>`
+          SELECT DISTINCT "documentId"
+          FROM "DocumentVersion"
+          WHERE regexp_replace(COALESCE("recipientSnapshot"->>'phone', ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+             OR COALESCE("recipientSnapshot"->>'client', '') ILIKE ${textLike}
+             OR COALESCE("recipientSnapshot"->>'email', '') ILIKE ${textLike}
+          LIMIT 200
+        `
+      : prisma.$queryRaw<{ documentId: string }[]>`
+          SELECT DISTINCT "documentId"
+          FROM "DocumentVersion"
+          WHERE COALESCE("recipientSnapshot"->>'phone', '') ILIKE ${textLike}
+             OR COALESCE("recipientSnapshot"->>'client', '') ILIKE ${textLike}
+             OR COALESCE("recipientSnapshot"->>'email', '') ILIKE ${textLike}
+          LIMIT 200
+        `,
+  ]);
+  const versionDocumentIds = versionMatches.map((r) => r.documentId);
+  return {
+    OR: [
+      { reference: insensitive(q) },
+      { customer: { name: insensitive(q) } },
+      { customer: { email: insensitive(q) } },
+      { customer: { phone: { contains: q } } },
+      ...(versionDocumentIds.length ? [{ id: { in: versionDocumentIds } }] : []),
+      ...(customerIds.length ? [{ customerId: { in: customerIds } }] : []),
     ],
   };
 }

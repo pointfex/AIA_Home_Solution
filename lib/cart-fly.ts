@@ -34,11 +34,17 @@ export function flyToCart(source: HTMLElement) {
   const orb = document.createElement("div");
   orb.className = "cart-fly-orb";
   orb.setAttribute("aria-hidden", "true");
+  orb.setAttribute("popover", "manual");
   const src = thumbnail(source);
   if (src) orb.style.backgroundImage = `url("${src.replace(/"/g, "%22")}")`;
   else orb.dataset.empty = "true";
   Object.assign(orb.style, { left: `${startX}px`, top: `${startY}px`, width: `${size}px`, height: `${size}px` });
   document.body.appendChild(orb);
+  try {
+    (orb as HTMLElement & { showPopover?: () => void }).showPopover?.();
+  } catch {
+    // Fallback cleanly to z-index when Top Layer Popover API is unavailable.
+  }
 
   // Parabolic arc: sample the path so x eases out while y rises then falls.
   const steps = 14;
@@ -52,6 +58,11 @@ export function flyToCart(source: HTMLElement) {
   });
   const anim = orb.animate(frames, { duration: DURATION, easing: "linear", fill: "forwards" });
   anim.onfinish = anim.oncancel = () => {
+    try {
+      (orb as HTMLElement & { hidePopover?: () => void }).hidePopover?.();
+    } catch {
+      // Ignore if already detached.
+    }
     orb.remove();
     target.removeAttribute("data-bump");
     void target.offsetWidth; // restart the CSS animation if it is still running
