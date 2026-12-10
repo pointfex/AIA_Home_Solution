@@ -899,14 +899,16 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   const records = useRemote<CategoryRow[]>("categories");
   const [editing, setEditing] = useState<z.infer<typeof categoryInput> | null>(null);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "PUBLISHED" | "DRAFT" | "ATTENTION">("");
+  const [statusFilter, setStatusFilter] = useState<"" | "PUBLISHED" | "DRAFT" | "ATTENTION" | "ARCHIVED">("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const confirmAction = useConfirm();
   const dialog = useDialogFocus(!!editing);
 
-  const all = records.data || [];
+  const rawAll = records.data || [];
+  const archivedList = rawAll.filter((c) => c.status === "ARCHIVED");
+  const all = statusFilter === "ARCHIVED" ? archivedList : rawAll.filter((c) => c.status !== "ARCHIVED");
   const byOrder = (a: CategoryRow, b: CategoryRow) => a.sortOrder - b.sortOrder || a.slug.localeCompare(b.slug);
   const parents = all.filter((c) => !c.parentId).sort(byOrder);
   const parentMap = new Map(parents.map((p) => [p.id, p]));
@@ -926,9 +928,11 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   for (const list of childrenByParent.values()) list.sort(byOrder);
   orphans.sort(byOrder);
 
-  const totalChildren = all.filter((c) => Boolean(c.parentId)).length;
-  const publishedCount = all.filter((c) => c.status === "PUBLISHED").length;
-  const hiddenPublishedChildren = all.filter(
+  const activeRows = rawAll.filter((c) => c.status !== "ARCHIVED");
+  const totalParents = activeRows.filter((c) => !c.parentId).length;
+  const totalChildren = activeRows.filter((c) => Boolean(c.parentId)).length;
+  const publishedCount = activeRows.filter((c) => c.status === "PUBLISHED").length;
+  const hiddenPublishedChildren = activeRows.filter(
     (c) => c.parentId && c.status === "PUBLISHED" && parentMap.get(c.parentId)?.status !== "PUBLISHED",
   ).length;
 
@@ -957,8 +961,8 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
     return [{ parent, kids: normalizedQuery || statusFilter ? shownKids : kids, allKids: kids }];
   });
 
-  const hasChildren = Boolean(editing?.id && all.some((c) => c.parentId === editing.id && c.status !== "ARCHIVED"));
-  const eligibleParents = parents.filter((c) => c.id !== editing?.id && c.status !== "ARCHIVED");
+  const hasChildren = Boolean(editing?.id && rawAll.some((c) => c.parentId === editing.id && c.status !== "ARCHIVED"));
+  const eligibleParents = activeRows.filter((c) => !c.parentId && c.id !== editing?.id);
 
   function open(row?: CategoryRow, presetParentId?: string | null) {
     const nextSortOrder =
@@ -1150,15 +1154,15 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
       <div className="a-cat-summary" aria-label="Category hierarchy overview">
         <div className="a-cat-stat">
           <span>Parent categories (L1)</span>
-          <strong>{parents.length}</strong>
+          <strong>{totalParents}</strong>
         </div>
         <div className="a-cat-stat">
           <span>Sub-categories (L2)</span>
           <strong>{totalChildren}</strong>
         </div>
         <div className="a-cat-stat">
-          <span>Published / Total</span>
-          <strong>{publishedCount} / {all.length}</strong>
+          <span>Published / Active</span>
+          <strong>{publishedCount} / {activeRows.length}</strong>
         </div>
         {hiddenPublishedChildren > 0 && (
           <button
@@ -1179,7 +1183,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
             <input
               name="categorySearch"
               type="search"
-              placeholder="Search parent, sub-category, or slug…"
+              placeholder="Search category or slug…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -1188,12 +1192,13 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
             name="categoryStatusFilter"
             aria-label="Filter categories by status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as "" | "PUBLISHED" | "DRAFT" | "ATTENTION")}
+            onChange={(e) => setStatusFilter(e.target.value as "" | "PUBLISHED" | "DRAFT" | "ATTENTION" | "ARCHIVED")}
           >
-            <option value="">All states</option>
+            <option value="">Active states</option>
             <option value="PUBLISHED">Published</option>
             <option value="DRAFT">Draft / hidden</option>
             {hiddenPublishedChildren > 0 && <option value="ATTENTION">Hidden sub-categories ({hiddenPublishedChildren})</option>}
+            {archivedList.length > 0 && <option value="ARCHIVED">Archived ({archivedList.length})</option>}
           </select>
           <div className="a-cat-toolbar-actions">
             <Button
@@ -1314,18 +1319,18 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
             );
           })}
 
-          {orphans.length > 0 && !statusFilter && (
+          {orphans.length > 0 && (statusFilter === "" || statusFilter === "ARCHIVED") && (
             <article className="a-cat-group">
               <header className="a-cat-parent-row">
                 <div className="a-cat-parent-main">
                   <div className="a-cat-badges">
-                    <span className="a-cat-tier a-cat-tier-l2">Orphaned Sub-categories</span>
+                    <span className="a-cat-tier a-cat-tier-l2">{statusFilter === "ARCHIVED" ? "Archived Sub-categories" : "Orphaned Sub-categories"}</span>
                   </div>
-                  <h3>Archived / Missing Parent</h3>
+                  <h3>{statusFilter === "ARCHIVED" ? "Archived Layer 2 Sub-categories" : "Archived / Missing Parent"}</h3>
                 </div>
               </header>
               <div className="a-cat-children-wrap">
-                <ul className="a-cat-children">{orphans.map((row) => renderSubRow(row))}</ul>
+                <ul className="a-cat-children">{orphans.filter((row) => matchesQuery(row)).map((row) => renderSubRow(row))}</ul>
               </div>
             </article>
           )}
