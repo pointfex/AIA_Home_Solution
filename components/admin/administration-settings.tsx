@@ -4,15 +4,26 @@ import Link from "next/link";
 import {useState,type FormEvent} from "react";
 import type {z} from "zod";
 import {hasAccess,requiresMfa,roleLabels,type AccessProfile} from "@/lib/business/access";
+import {canAccessAdminProfile} from "@/lib/business/admin-profile";
 import {companySettings} from "@/lib/business/company-settings";
 import {companyInput} from "@/lib/business/validation";
+import {MediaAttachmentControl} from "./media-attachment";
 import {api,useRemote} from "./live-api";
 import {Field} from "./ui";
 import {AdministrationError,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
 import {useAdministrationConfirmation} from "./administration-confirmation";
+import {AdminProfileSecurity} from "./admin-profile-security";
 import {LiveDocumentSettings} from "./live-document-settings";
 
-const tabs=[{id:"profile",label:"Company Profile"},{id:"security",label:"Security & Access"}] as const;
+const adminTabs=[
+  {id:"profile",label:"Company Profile"},
+  {id:"account",label:"Profile & Security"},
+  {id:"security",label:"Security & Access"},
+] as const;
+const standardTabs=[
+  {id:"profile",label:"Company Profile"},
+  {id:"security",label:"Security & Access"},
+] as const;
 type Profile=z.infer<typeof companyInput>;
 type ProfileRecord={revision:number;name:string;contact:unknown;logoVariants:unknown;socialLinks:unknown;draft:unknown};
 const contacts=[
@@ -20,7 +31,6 @@ const contacts=[
   {key:"email",label:"Contact email",type:"email",max:254},
   {key:"phone",label:"Phone number",type:"tel",max:40},
   {key:"whatsapp",label:"WhatsApp number",type:"tel",max:40},
-  {key:"logo",label:"Company logo image",type:"text",max:500},
 ] as const;
 const socials=[
   {key:"facebookUrl",label:"Facebook link"},{key:"instagramUrl",label:"Instagram link"},
@@ -39,7 +49,8 @@ function companyProfile(row:ProfileRecord|null):Profile {
     ?row.logoVariants.document:fallback.logo;
   const published=companyInput.safeParse({...fallback,...contact,logo,socialLinks:row.socialLinks??fallback.socialLinks});
   const draft=companyInput.safeParse(row.draft);
-  return {...(draft.success?draft.data:published.success?published.data:fallback),revision:row.revision};
+  const profile=draft.success?draft.data:published.success?published.data:fallback;
+  return {...profile,heroYoutubeUrl:undefined,revision:row.revision};
 }
 
 function contactFields(value:unknown){
@@ -49,17 +60,22 @@ function contactFields(value:unknown){
     ...(typeof email==="string"?{email}:{}),...(typeof whatsapp==="string"?{whatsapp}:{})};
 }
 
-const resolveSettingsTab=(raw:string|null):"profile"|"security"=>raw==="security"?"security":"profile";
+const resolveSettingsTab=(raw:string|null):"profile"|"account"|"security"=>
+  raw==="account"?"account":raw==="security"?"security":"profile";
 
 export function BusinessSettings({actor,notify,locale="en"}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
-  const [section,selectSection]=useUrlTab(resolveSettingsTab);
+  const adminEligible=canAccessAdminProfile(actor);
+  const [rawSection,selectSection]=useUrlTab(resolveSettingsTab);
+  const section=rawSection==="account"&&!adminEligible?"profile":rawSection;
   return <div className="a-administration-stack">
-    <AdministrationTabs label="Business settings sections" base={`/${locale}/admin/settings`} active={section} tabs={tabs}
-      onSelect={selectSection}/>
+    <AdministrationTabs label="Business settings sections" base={`/${locale}/admin/settings`} active={section}
+      tabs={adminEligible?adminTabs:standardTabs} onSelect={selectSection}/>
     {section==="profile"?<>
       <CompanyProfile actor={actor} notify={notify}/>
       <LiveDocumentSettings actor={actor} notify={notify}/>
-    </>:<SecurityAccess actor={actor} locale={locale}/>}
+    </>:section==="account"&&adminEligible?
+      <AdminProfileSecurity actor={actor} notify={notify} locale={locale}/>:
+      <SecurityAccess actor={actor} locale={locale}/>}
   </div>;
 }
 
@@ -77,15 +93,16 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
     if(!canUpdate)return;
     const publish=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="publish";
     if(publish&&!canPublish)return;
-    if(!companyInput.safeParse(data).success){
-      setError("Check the company details. Use an approved logo image and secure links.");
+    const parsed=companyInput.safeParse(data);
+    if(!parsed.success){
+      setError("Check the company details, logo attachment, and links.");
       return;
     }
     setError("");
     confirm({
       summary:publish?"Publish the company profile":"Save the company profile draft",
       run:async mfaCode=>{
-        const saved=await api<ProfileRecord>(publish?"company/company/publish":"company","POST",{...data,mfaCode});
+        const saved=await api<ProfileRecord>(publish?"company/company/publish":"company","POST",{...parsed.data,mfaCode});
         setEdited(companyProfile(saved));
         profile.reload();
         notify(publish?"Company profile published.":"Company profile draft saved.");
@@ -100,7 +117,7 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
         <form onSubmit={save}>
           <fieldset className="a-form-grid" disabled={!canUpdate}>
             {contacts.map(({key,label,type,max})=><Field key={key} label={label}>
-              <input name={key} type={type} maxLength={max} required={key==="name"||key==="email"||key==="logo"}
+              <input name={key} type={type} maxLength={max} required={key==="name"||key==="email"}
                 value={data[key]} onChange={event=>setEdited({...data,[key]:event.target.value})}/>
             </Field>)}
             <Field label="Office address"><textarea name="officeAddress" required value={data.address.en}
@@ -109,6 +126,9 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
               <input name={key} type="url" maxLength={2048} value={data.socialLinks[key]??""}
                 onChange={event=>setEdited({...data,socialLinks:{...data.socialLinks,[key]:event.target.value||null}})}/>
             </Field>)}
+            <MediaAttachmentControl label="Company logo" src={data.logo} actor={actor}
+              removable={data.logo!==companySettings.logos.header.light.src}
+              onChange={image=>setEdited({...data,logo:image?.src??companySettings.logos.header.light.src})}/>
           </fieldset>
           {error&&<p role="alert">{error}</p>}
           <div className="a-register-actions">
@@ -142,7 +162,8 @@ function SecurityAccess({actor,locale}:{actor:AccessProfile;locale:"en"|"bn"}){
     </dl>
     {health.error&&<AdministrationError retry={health.reload}>Security settings could not be loaded.</AdministrationError>}
     <div className="a-register-actions">
-      <Link className="a-button" href={`/${locale}/security`}>Account security &amp; password</Link>
+      {adminRole&&<Link className="a-button" href={`/${locale}/admin/settings?tab=account`}>Profile &amp; Security</Link>}
+      <Link className={adminRole?"a-button a-button-secondary":"a-button"} href={`/${locale}/security`}>Account security &amp; password</Link>
       {adminRole&&!actor.mfaEnrolled&&<Link className="a-button a-button-secondary" href={`/${locale}/security/mfa-setup`}>Set up authenticator</Link>}
       <Link className="a-button a-button-secondary" href={`/${locale}/admin/users`}>Manage team access</Link>
     </div>

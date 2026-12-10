@@ -2,6 +2,7 @@ import "server-only";
 import {isIP} from "node:net";
 import {headers} from "next/headers";
 import {Prisma} from "@prisma/client";
+import {maxJsonBodyBytes} from "@/lib/business/validation";
 import {prisma} from "@/lib/prisma";
 import {allScopes,hasAccess,primaryRole,roleLabels,staffScopes,type AccessProfile} from "@/lib/business/access";
 import {businessEnabled,authConfiguration} from "./config";
@@ -35,15 +36,17 @@ export async function authorize(scope:string,requestHeaders?:Headers) {
   if(!hasAccess(user,scope))throw new HttpError(403,"PERMISSION_DENIED");
   return user;
 }
-export function requireOrigin(request:Request) {
+export function requireOrigin(request:Request, format:"json"|"multipart"="json") {
   if(request.headers.get("origin")!==authConfiguration().baseURL)throw new HttpError(403,"ORIGIN_REJECTED");
-  if(!request.headers.get("content-type")?.startsWith("application/json"))throw new HttpError(415,"JSON_REQUIRED");
+  const type=request.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase();
+  if(format==="multipart"&&type!=="multipart/form-data")throw new HttpError(415,"MULTIPART_REQUIRED");
+  if(format==="json"&&type!=="application/json")throw new HttpError(415,"JSON_REQUIRED");
 }
 export async function jsonBody(request:Request) {
-  if(Number(request.headers.get("content-length"))>128*1024)throw new HttpError(413,"BODY_TOO_LARGE");
+  if(Number(request.headers.get("content-length"))>maxJsonBodyBytes)throw new HttpError(413,"BODY_TOO_LARGE");
   const reader=request.body?.getReader();if(!reader)throw new HttpError(400,"INVALID_JSON");
   const chunks:Uint8Array[]=[];let bytes=0;
-  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>128*1024){await reader.cancel();throw new HttpError(413,"BODY_TOO_LARGE");}chunks.push(value);}}finally{reader.releaseLock();}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>maxJsonBodyBytes){await reader.cancel();throw new HttpError(413,"BODY_TOO_LARGE");}chunks.push(value);}}finally{reader.releaseLock();}
   const text=Buffer.concat(chunks).toString("utf8");
   try{return JSON.parse(text);}catch{throw new HttpError(400,"INVALID_JSON");}
 }

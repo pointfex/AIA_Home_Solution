@@ -11,6 +11,9 @@ export function primaryRole(kinds:RoleKind[]):RoleKind {
 export function requiresMfa(kind:RoleKind) {
   return kind==="SUPER_ADMIN"||kind==="ADMIN";
 }
+export function isAdminRole(kind:RoleKind|null|undefined):kind is "SUPER_ADMIN"|"ADMIN" {
+  return kind==="SUPER_ADMIN"||kind==="ADMIN";
+}
 export function canManageUser(actor:RoleKind,target:RoleKind,next:RoleKind,protectedRoot=false) {
   if(protectedRoot||target==="SUPER_ADMIN"||next==="SUPER_ADMIN")return false;
   if(actor==="SUPER_ADMIN")return true;

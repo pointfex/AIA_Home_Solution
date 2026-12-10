@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/icon";
 import { useCart, validateCart, type CartLine } from "@/lib/cart";
 
 import { dictionaries, href, type Locale } from "@/lib/i18n";
+import { phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import {
   contactModes,
   requestCopy,
@@ -110,7 +111,10 @@ function RequestForm({
   initialCustom: boolean;
   initialPurpose: keyof typeof requestPurposes;
 }) {
-  const {products,services,company,connected}=usePublished();
+  const site=usePublished();
+  const {products,services,company,connected}=site;
+  const office=storefrontOffice(site,locale);
+  const officeTel=phoneHref(office.phone);
   const c = requestCopy(locale),
     d = dictionaries[locale];
   const [draftState, setDraft] = useState<RequestDraft>(
@@ -240,7 +244,7 @@ function RequestForm({
           ? [
               {
                 label: c.office,
-                value: company.contact.address?.[locale] || c.notProvided,
+                value: storefrontOffice(site, locale).address || c.notProvided,
               },
             ]
           : []),
@@ -460,7 +464,7 @@ function RequestForm({
               </label>
             )}
             {draft.mode === "office" && (
-              <p>{company.contact.address?.[locale]}</p>
+              <p>{office.address}</p>
             )}
             {draft.mode === "onsite" && (
               <label>
@@ -669,15 +673,19 @@ function RequestForm({
           <div className="request-actions-meta">
             {downloaded && <p role="status">{c.downloaded}</p>}
             <p>
-              <a className="text-link" href={"tel:" + company.contact.phone}>
-                {company.contact.phone}
-              </a>{" "}
-              ·{" "}
-              <a className="text-link" href={"mailto:" + company.contact.email}>
-                {company.contact.email}
-              </a>
+              {officeTel ? (
+                <a className="text-link" href={officeTel}>
+                  {office.phone}
+                </a>
+              ) : null}
+              {officeTel && office.email ? " · " : null}
+              {office.email ? (
+                <a className="text-link" href={"mailto:" + office.email}>
+                  {office.email}
+                </a>
+              ) : null}
             </p>
-            <Link className="text-link" href={href(locale, "privacy")}>
+            <Link className="text-link" href={href(locale, "info/privacy")}>
               {c.privacy}
             </Link>
           </div>

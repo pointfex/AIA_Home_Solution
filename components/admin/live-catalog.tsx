@@ -785,6 +785,7 @@ export function LiveCatalog({
                   </Button>
                 </fieldset>
                 <LiveImageFields
+                  key={editing.id ?? "new-product"}
                   images={editing.editorial.images}
                   actor={actor}
                   onChange={(images) =>

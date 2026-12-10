@@ -28,6 +28,7 @@ import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
 const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
 const operationalCategory={NOT:{slug:{startsWith:'local-qa-'}}};
 type Context={params:Promise<{path?:string[]}>};
+const revisionInput=z.object({revision:z.number().int().nonnegative()}).strict();
 const privateHeaders={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"};
 async function handle(request:Request,{params}:Context) {
   try {
@@ -101,7 +102,7 @@ async function handle(request:Request,{params}:Context) {
               mfaEnabled:twoFactorEnabled&&twoFactors.length>0};
           }),{headers:privateHeaders});
         }
-        case "requests":result=await prisma.customerRequest.findMany({where:{...operationalRequests,...(url.searchParams.get('kind')==='CONSULTATION'?{kind:'CONSULTATION' as const}:url.searchParams.get('kind')==='BOOKING'?{kind:{in:['SERVICE_BOOKING' as const,'INSTALLATION' as const]}}:url.searchParams.get('kind')==='VISIT'?{AND:[{OR:[{kind:{in:['SITE_VISIT' as const,'OFFICE_VISIT' as const]}},{visits:{some:{}}}]}]}:{}),...(q?await requestSearchWhere(q):{})},include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;
+        case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};result=await prisma.customerRequest.findMany({where:{...operationalRequests,...(kindFilters[kindParam]||{}),...(q?await requestSearchWhere(q):{})},include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;}
         case "customers":result=await prisma.customer.findMany({include:{organization:true},where:{archivedAt:null,...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{email:{contains:q,mode:"insensitive"}},{phone:{contains:q}}]}:{})},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "quotations":result=await prisma.quotation.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{} ),...(q?await quotationSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}},request:{select:{reference:true,guest:{select:{name:true,phone:true}}}}},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "sales":result=await prisma.sale.findMany({where:{demoScope:null,...(q?{reference:{contains:q,mode:"insensitive"}}:{}),...(url.searchParams.get("id")?{id:url.searchParams.get("id")!}:{})},orderBy:{saleDate:"desc"},include:{items:{include:{deliveries:true}},...(hasAccess(actor,'payments.view')?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})},skip,take:20});break;
@@ -109,7 +110,23 @@ async function handle(request:Request,{params}:Context) {
         case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
         case "documents":result=await prisma.businessDocument.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "inventory":result=await prisma.inventory.findMany({where:q?{product:{OR:[{sku:{contains:q,mode:"insensitive"}},{slug:{contains:q,mode:"insensitive"}}]}}:{},include:{product:{select:{id:true,sku:true,slug:true,stockMovements:{where:{demoScope:null},orderBy:{recordedAt:'desc'},take:20}}}},orderBy:{productId:"asc"},skip,take:20});break;
-        case "media":result=await prisma.mediaAsset.findMany({where:{resumes:{none:{}},creditNotes:{none:{}}},select:{id:true,status:true,visibility:true,mimeType:true,bytes:true,alt:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
+        case "media": {
+          const images=url.searchParams.get("images");
+          const publicImages=images==="public";
+          const rows=await prisma.mediaAsset.findMany({
+            where:{
+              resumes:{none:{}},creditNotes:{none:{}},
+              ...(publicImages?{
+                documents:{none:{}},archivedAt:null,status:"READY",visibility:"PUBLIC",
+                mimeType:{in:["image/webp","image/png","image/jpeg"]},
+              }:{}),
+            },
+            select:{id:true,status:true,visibility:true,mimeType:true,bytes:true,alt:true,createdAt:true},
+            orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:publicImages?21:20,
+          });
+          result=publicImages?{items:rows.slice(0,20),hasNext:rows.length>20}:rows;
+          break;
+        }
         case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");if(id==="history")return Response.json(await activityHistory(url.searchParams),{headers:privateHeaders});result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
         default:throw new HttpError(404,"MODULE_NOT_CONNECTED");
       }
@@ -120,12 +137,12 @@ async function handle(request:Request,{params}:Context) {
       }
       switch(resource) {
         case 'document-settings':result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveDocumentSettings(tx,actor.id,input));break;
-        case "products":result=action==="price-visibility"?await savePublicPriceVisibility(actor,body):id&&action?await productState(actor,id,z.number().int().nonnegative().parse(body.revision),action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
-        case "categories":result=id&&action?await archiveCategory(actor,id,z.number().int().nonnegative().parse(body.revision)):await saveCategory(actor,body);break;
+        case "products":result=action==="price-visibility"?await savePublicPriceVisibility(actor,body):id&&action?await productState(actor,id,revisionInput.parse(body).revision,action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
+        case "categories":result=id&&action?await archiveCategory(actor,id,revisionInput.parse(body).revision):await saveCategory(actor,body);break;
         case "customers":result=await customerAction(actor,id,action,body);break;
         case "inventory":result=action==='threshold'?await saveReorderPoint(actor,id,body):await adjustStock(actor,body);break;
-        case "projects":case "content":if(resource==="projects"&&!action&&body.kind!=="PROJECT")throw new HttpError(422,"PROJECT_REQUIRED");if(resource==="content"&&!action&&body.kind==="PROJECT")await authorize(`projects.${body.id?"update":"create"}`,request.headers);result=id&&action?await publishContent(actor.id,id,z.number().int().nonnegative().parse(body.revision),action==="publish"):await saveContent(actor.id,body);break;
-        case "services":result=action==='archive'?await archiveService(actor.id,id,z.number().int().nonnegative().parse(body.revision)):id&&action?await publishService(actor.id,id,z.number().int().nonnegative().parse(body.revision),action==="publish"):await saveService(actor.id,body);break;
+        case "projects":case "content":if(resource==="projects"&&!action&&body.kind!=="PROJECT")throw new HttpError(422,"PROJECT_REQUIRED");if(resource==="content"&&!action&&body.kind==="PROJECT")await authorize(`projects.${body.id?"update":"create"}`,request.headers);result=id&&action?await publishContent(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveContent(actor.id,body);break;
+        case "services":result=action==='archive'?await archiveService(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishService(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveService(actor.id,body);break;
         case "company":await authorize("company.update",request.headers);if(action==="publish"&&!hasAccess(actor,"company.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveCompany(tx,actor.id,input,action==="publish"));break;
         case "invitations":result=await administrationMutation(actor,request.headers,body,(tx,input)=>inviteStaff(tx,actor,input));break;
         case "users":case "staff":result=await administrationMutation(actor,request.headers,body,(tx,input)=>updateAccess(tx,actor,input));break;

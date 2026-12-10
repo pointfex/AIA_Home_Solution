@@ -48,7 +48,7 @@ export const moduleGroups: Group[] = [
     icon: "wallet",
     modules: [
       m("customers", "Customers (CRM)", "users", "Demo view", "A.1"),
-      m("requests", "Requests & Bookings", "clipboard", "Demo view", "A.1"),
+      m("requests", "Messages & Requests", "clipboard", "Demo view", "A.1"),
       m("quotation-register", "Quotations", "file", "Demo view", "A.1"),
       m("sales-memos", "Sales Memos", "receipt", "Demo view", "A.1"),
       m("invoices", "Invoices & Payments", "file", "Demo view", "A.1"),
@@ -85,7 +85,7 @@ export const moduleGroups: Group[] = [
     modules: [
       m("homepage", "Homepage", "globe"),
       m("projects", "Projects & Clients", "architecture"),
-      m("about", "About Us", "file"),
+      m("info", "Info Pages", "file"),
       m("contact", "Contact Info", "file"),
       m("reviews", "Customer Reviews", "clipboard"),
       m("media", "Media Library", "folder"),

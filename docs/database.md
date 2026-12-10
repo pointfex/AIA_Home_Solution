@@ -6,7 +6,7 @@ Use the existing PostgreSQL Compose service and Prisma migrations. No hosting ac
 
 ## Environment and routine verification
 
-Preserve existing local environment files and credentials. For a new checkout only, copy [.env.example](../.env.example) to `.env` and supply a unique password and matching database URL; its blank values are deliberately nonfunctional. Compose requires `POSTGRES_PASSWORD` with no fallback. The current checkout stores that value in `.env.local`, so load `.env` followed by `.env.local` explicitly. Next.js reads `.env.local` automatically, but Prisma 6 commands read `.env` and shell variables. Keep shared database settings consistent. Existing PostgreSQL volume credentials do not change when environment files change. Do not reinitialize the volume to fix a credential mismatch.
+Preserve existing local environment files and credentials. For a new checkout only, copy [environment.example](../environment.example) to `.env` and supply a unique password and matching database URL; its blank values are deliberately nonfunctional. Compose requires `POSTGRES_PASSWORD` with no fallback. The current checkout stores that value in `.env.local`, so load `.env` followed by `.env.local` explicitly. Next.js reads `.env.local` automatically, but Prisma 6 commands read `.env` and shell variables. Keep shared database settings consistent. Existing PostgreSQL volume credentials do not change when environment files change. Do not reinitialize the volume to fix a credential mismatch.
 
 ```sh
 docker compose --env-file .env --env-file .env.local config --quiet

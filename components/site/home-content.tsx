@@ -5,9 +5,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { flattenCategories } from "@/lib/category-tree";
-import { publishedCatalogDomains, type CatalogDomainId } from "@/lib/catalog-taxonomy";
+import { type CatalogDomainId } from "@/lib/catalog-taxonomy";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
+import { homepageCollections } from "@/lib/storefront-content";
 import { Hero } from "./hero";
 import { usePublished, useSiteCopy } from "./published-provider";
 
@@ -121,8 +122,24 @@ function SectionLink({ href, label }: { href: string; label: string }) {
   return <Link className="storefront-section-link" href={href}>{label}<Icon name="arrow" /></Link>;
 }
 
+function HomeListing({ items, empty }: { items: { label: string; href: string }[]; empty: string }) {
+  return items.length ? (
+    <ul className="storefront-catalog-grid">
+      {items.map(item => (
+        <li key={item.href} className="storefront-domain-card">
+          <Link href={item.href} className="storefront-domain-link">
+            <span className="storefront-domain-name"><strong>{item.label}</strong><Icon name="arrow" /></span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  ) : <p className="storefront-empty">{empty}</p>;
+}
+
 export function HomeContent({ locale }: { locale: Locale }) {
-  const { categories, connected, pages, products, reviews } = usePublished();
+  const site = usePublished();
+  const { categories, connected, pages } = site;
+  const { domains, projects, partners, products, featured, services, reviews } = homepageCollections(site);
   const home = pages.home?.en?.body;
   const entries = Object.keys(pages).sort().flatMap((slug) => {
     const page = pages[slug]?.en;
@@ -142,15 +159,11 @@ export function HomeContent({ locale }: { locale: Locale }) {
       image: page?.body.heroImage,
     }];
   }) : [];
-  const domains = connected ? publishedCatalogDomains(categories) : [];
-  const hasProducts = connected && products.some(({ status }) => status === "published");
   const future = pages["future-theme"]?.en;
   const warranty = pages.warranty?.en;
   const warrantyPoints = warranty?.body.copy.approachItems;
   const approvedAssurances = Array.isArray(warrantyPoints) ? warrantyPoints.filter((point) => point.trim()) : [];
   const certificates = entries.filter(({ slug }) => slug.startsWith("certificate-"));
-  const partners = entries.filter(({ slug }) => slug.startsWith("partner-"));
-  const publishedReviews = reviews.filter(({ quote }) => quote.en.trim());
 
   return (
     <main id="main-content" className="storefront-home" data-page-path={href(locale)} lang="en">
@@ -219,11 +232,34 @@ export function HomeContent({ locale }: { locale: Locale }) {
               ))}
             </ul>
           ) : <p className="storefront-empty">No catalog categories are currently published.</p>}
-          {domains.length > 0 && !hasProducts && (
+          {domains.length > 0 && !products.length && (
             <p className="storefront-catalog-note">No products are currently published.</p>
+          )}
+          {featured.length > 0 && (
+            <div className="mt-8">
+              <h3 className="mb-4 text-2xl">Featured products</h3>
+              <HomeListing items={featured.slice(0, 4).map(product => ({
+                label: product.name.en,
+                href: `/en/products?${new URLSearchParams({ product: product.slug })}`,
+              }))} empty="No featured products are currently published." />
+            </div>
           )}
         </div>
       </section>
+
+      {!home?.hiddenSections.includes("services") && (
+        <section className="storefront-section" aria-labelledby="storefront-services-title">
+          <div className="storefront-wrap">
+            <div className="storefront-section-head">
+              <h2 id="storefront-services-title">Services</h2>
+              <SectionLink href="/en/services" label="View all services" />
+            </div>
+            <HomeListing items={services.slice(0, 4).map(service => ({
+              label: service.name.en, href: href("en", `services/${service.slug}`),
+            }))} empty="No services are currently published." />
+          </div>
+        </section>
+      )}
 
       <section className="storefront-future" aria-labelledby="storefront-future-title">
         <div className="storefront-wrap storefront-future-grid">
@@ -244,7 +280,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
               <h2 id="storefront-warranty-title">{warranty?.title || "Warranty & support"}</h2>
               <p>{warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
             </div>
-            <SectionLink href="/en/return-policy" label="Read the return policy" />
+            <SectionLink href="/en/info/return-policy" label="Read the return policy" />
           </div>
           <ul className="storefront-assurances">
             {approvedAssurances.length ? approvedAssurances.map((point, index) => (
@@ -277,6 +313,20 @@ export function HomeContent({ locale }: { locale: Locale }) {
         </div>
       </section>
 
+      {!home?.hiddenSections.includes("projects") && (
+        <section className="storefront-section" aria-labelledby="storefront-projects-title">
+          <div className="storefront-wrap">
+            <div className="storefront-section-head">
+              <h2 id="storefront-projects-title">Projects</h2>
+              <SectionLink href="/en/projects" label="View all projects" />
+            </div>
+            <HomeListing items={projects.slice(0, 4).map(project => ({
+              label: project.name.en, href: href("en", `projects/${project.slug}`),
+            }))} empty="No projects are currently published." />
+          </div>
+        </section>
+      )}
+
       {!home?.hiddenSections.includes("trust") && (
         <section className="storefront-section storefront-partners" aria-labelledby="storefront-partners-title">
           <div className="storefront-wrap">
@@ -299,9 +349,9 @@ export function HomeContent({ locale }: { locale: Locale }) {
         <section className="storefront-section storefront-reviews" aria-labelledby="storefront-reviews-title">
           <div className="storefront-wrap">
             <div className="storefront-section-head"><h2 id="storefront-reviews-title">Client reviews</h2></div>
-            {publishedReviews.length ? (
+            {reviews.length ? (
               <div className="storefront-review-grid">
-                {publishedReviews.map(({ id, quote, name, rating }) => (
+                {reviews.map(({ id, quote, name, rating }) => (
                   <figure key={id}>
                     <blockquote>{quote.en}</blockquote>
                     <figcaption><strong>{name}</strong><span aria-label={`Rated ${rating} out of 5`}>{rating}/5</span></figcaption>

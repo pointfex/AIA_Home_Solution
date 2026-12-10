@@ -6,12 +6,13 @@ const scopes:Record<string,string>={
  notifications:'requests',activities:'audit',tasks:'tasks',customers:'customers',requests:'requests',consultations:'requests',
  'quotation-register':'quotations','sales-memos':'documents',invoices:'documents',payments:'payments',orders:'sales',returns:'returns',bookings:'requests','site-visits':'requests',
  products:'products',categories:'categories',collections:'products',inventory:'inventory','private-pricing':'pricing',services:'services','service-categories':'categories','product-service-mapping':'services',
- applications:'applications',homepage:'content',about:'content',contact:'content',projects:'projects',media:'media',reviews:'content',careers:'content',navigation:'content',footer:'company',seo:'content',translations:'content',
+ applications:'applications',homepage:'content',info:'content',contact:'content',projects:'projects',media:'media',reviews:'content',careers:'content',navigation:'content',footer:'company',seo:'content',translations:'content',
  quotations:'quotations','memo-studio':'documents',documents:'documents',email:'email',templates:'email',dispatch:'email',
  'sales-analytics':'reports','quotation-analytics':'reports','customer-analytics':'reports','product-performance':'reports','service-performance':'reports','staff-activity':'reports','financial-reports':'reports',operations:'requests',exports:'reports',
  users:'users','audit-logs':'audit',settings:'company',
 };
 export const administrationAliases:Record<string,{page:string;tab?:string}> = {
+ about:{page:'info'},
  'root-admin':{page:'users'},
  staff:{page:'users'},
  'staff-management':{page:'users'},
@@ -36,4 +37,4 @@ export function canOpenModule(actor:AccessProfile,id:string){
  if(id==='root-admin'||id==='audit-logs'||id==='activities')return actor.active&&actor.root&&!actor.customerOnly;
  return !!scopes[id]&&hasAccess(actor,`${scopes[id]}.view`);
 }
-export const connectedModules=['reviews','navigation','tasks','returns','email','templates','dispatch','operations','applications','product-performance','service-performance','staff-activity','seo','translations','footer','collections','private-pricing','product-service-mapping','system-settings','exports','contact','careers','notifications','activities','service-categories','sales-analytics','financial-reports','quotation-analytics','customer-analytics','bookings','site-visits','orders','payments','inventory','customers','media','services','quotations','quotation-register','memo-studio','sales-memos','invoices','documents','dashboard','products','categories','homepage','about','projects','settings','requests','consultations','root-admin','users','roles','permissions','staff','audit-logs'];
+export const connectedModules=['reviews','navigation','tasks','returns','email','templates','dispatch','operations','applications','product-performance','service-performance','staff-activity','seo','translations','footer','collections','private-pricing','product-service-mapping','system-settings','exports','contact','careers','notifications','activities','service-categories','sales-analytics','financial-reports','quotation-analytics','customer-analytics','bookings','site-visits','orders','payments','inventory','customers','media','services','quotations','quotation-register','memo-studio','sales-memos','invoices','documents','dashboard','products','categories','homepage','info','projects','settings','requests','consultations','root-admin','users','roles','permissions','staff','audit-logs'];

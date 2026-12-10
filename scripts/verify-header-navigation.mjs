@@ -15,9 +15,30 @@ async function check(width) {
       pageErrors.push(message.text());
     }
   });
-  await page.route("**/*", (route) => route.request().url().startsWith(base) ? route.continue() : route.abort());
-  const header = page.locator(".storefront-header");
-  const footer = page.locator(".storefront-footer");
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === base) return route.continue();
+    if (url.href === "https://www.youtube.com/iframe_api") {
+      return route.fulfill({ contentType: "text/javascript", body: `
+        window.YT = { Player: class {
+          constructor(iframe, { events }) {
+            this.iframe = iframe;
+            queueMicrotask(() => events.onReady({ target: this }));
+          }
+          mute() {}
+          playVideo() {}
+          getPlayerState() { return 1; }
+          destroy() { this.iframe.remove(); }
+        } };
+      ` });
+    }
+    if (url.origin === "https://www.youtube-nocookie.com" && url.pathname.startsWith("/embed/")) {
+      return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Hero test frame</title>" });
+    }
+    return route.abort();
+  });
+  const header = page.locator(".storefront-header:visible");
+  const footer = page.locator(".storefront-footer:visible");
   const search = header.getByRole("button", { name: "Search products", exact: true });
   const field = header.getByRole("searchbox", { name: "Search products" });
   async function storefront(route) {
@@ -25,6 +46,18 @@ async function check(width) {
     await header.waitFor();
     assert.equal(await header.count(), 1);
     assert.equal(await footer.count(), 1);
+    const catalogLinks = footer.getByRole("navigation", { name: "Lighting and catalogs" }).getByRole("link");
+    const categories = await catalogLinks.evaluateAll(links => links.map(link => ({
+      name: link.getAttribute("aria-label"),
+      title: link.title,
+      text: link.textContent.trim(),
+      icon: !!link.querySelector("svg[aria-hidden=true]"),
+      width: link.getBoundingClientRect().width,
+    })));
+    assert.ok(categories.length);
+    for (const { name, title, text, icon, width } of categories) {
+      assert.ok(name && name === title && text === "" && icon && width >= 44);
+    }
     assert.equal(await search.count(), 1);
     assert.equal(await header.locator(".storefront-nav-actions button:visible svg").count(), width < 1024 ? 3 : 2);
     assert.equal(await field.count(), 0);
@@ -39,6 +72,36 @@ async function check(width) {
   assert.equal(await header.count(), 0);
   await page.locator(".auth-top a").click();
   await storefront("/en");
+  const hero = page.locator(".storefront-hero");
+  const image = hero.locator(".storefront-hero-backdrop img");
+  await image.waitFor();
+  assert.equal((await hero.boundingBox()).width, width);
+  assert.equal((await image.boundingBox()).width, width);
+  await hero.locator(".storefront-hero-actions a").first().click({ trial: true });
+  const videoToggle = hero.getByRole("button", { name: /play video|stop video/i });
+  if (process.env.AIA_TEST_REQUIRE_HERO_VIDEO === "true") await videoToggle.waitFor();
+  if (await videoToggle.count()) {
+    if (await videoToggle.textContent().then(text => /play video/i.test(text))) await videoToggle.click();
+    const player = hero.locator(".storefront-hero-player[data-ready=true]");
+    await player.waitFor();
+    const iframe = player.locator("iframe");
+    const canvas = await hero.boundingBox();
+    const frame = await iframe.boundingBox();
+    assert.ok(frame.width >= canvas.width - 1 && frame.height >= canvas.height - 1);
+    assert.ok(Math.abs(frame.width / frame.height - 16 / 9) < 0.002);
+    assert.ok(Math.abs(frame.x + frame.width / 2 - canvas.x - canvas.width / 2) < 1);
+    assert.ok(Math.abs(frame.y + frame.height / 2 - canvas.y - canvas.height / 2) < 1);
+    assert.equal(await player.getAttribute("aria-hidden"), "true");
+    assert.equal(await player.evaluate(node => getComputedStyle(node).pointerEvents), "none");
+    assert.equal(await hero.locator(".storefront-hero-scrim").evaluate(node => getComputedStyle(node).pointerEvents), "none");
+    const embed = new URL(await iframe.getAttribute("src"));
+    assert.equal(embed.origin, "https://www.youtube-nocookie.com");
+    assert.equal(embed.searchParams.get("playlist"), embed.pathname.split("/").at(-1));
+    assert.equal(embed.searchParams.get("controls"), "0");
+    await hero.getByRole("button", { name: "Stop video", exact: true }).click();
+    await iframe.waitFor({ state: "detached" });
+    assert.equal(await image.isVisible(), true);
+  }
   await search.click();
   await field.waitFor();
   assert.equal(await search.count(), 1);
@@ -52,10 +115,40 @@ async function check(width) {
   await field.waitFor({ state: "hidden" });
   await header.getByRole("link", { name: /quotation cart/i }).click();
   await storefront("/en/cart");
-  await footer.getByRole("link", { name: "Terms & Conditions" }).click();
-  await storefront("/en/terms");
-  await footer.getByRole("link", { name: "Return Policy" }).click();
-  await storefront("/en/return-policy");
+  const drawer = header.getByRole("dialog");
+  if (width < 1024) await header.getByRole("button", { name: "Open menu" }).click();
+  const navigation = header.getByRole("navigation", { name: width < 1024 ? "Mobile navigation" : "Primary navigation" });
+  const info = navigation.locator(".storefront-info-disclosure > button");
+  await info.click();
+  assert.equal(await navigation.locator(".storefront-info-groups > div:visible").count(), 2);
+  for (const slug of ["about", "our-team", "certificate", "terms", "privacy", "return-policy"]) {
+    await navigation.locator(`a[href="/en/info/${slug}"]`).waitFor();
+  }
+  await info.press("Escape");
+  assert.equal(await info.getAttribute("aria-expanded"), "false");
+  assert.equal(await info.evaluate(button => button === document.activeElement), true);
+  await info.click();
+  await navigation.locator('a[href="/en/info"]').click();
+  await storefront("/en/info");
+  await drawer.waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".info-directory a:visible").count(), 6);
+  assert.equal(await page.locator(".info-directory-group:visible").count(), 2);
+  await page.getByRole("link", { name: "বাংলা", exact: true }).click();
+  await storefront("/bn/info");
+  assert.equal(await page.locator("html").getAttribute("lang"), "bn");
+  await page.getByRole("link", { name: "English", exact: true }).click();
+  await storefront("/en/info");
+  await footer.locator('a[href="/en/terms"]').click();
+  await storefront("/en/info/terms");
+  const jump = page.locator(".info-jump:visible a").first();
+  if (await jump.count()) {
+    const fragment = await jump.getAttribute("href");
+    await jump.click();
+    await page.waitForURL(base + "/en/info/terms" + fragment);
+    await page.locator(`.info-section${fragment}:target`).waitFor();
+  }
+  await footer.locator('a[href="/en/return-policy"]').click();
+  await storefront("/en/info/return-policy");
   await header.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL(base + "/en/login");
   await page.locator(".auth-top a").click();
@@ -67,7 +160,7 @@ async function check(width) {
   console.log(`${width}px passed`);
 }
 try {
-  for (const width of [320, 375, 1024, 1440]) await check(width);
+  for (const width of [320, 390, 768, 1024, 1440]) await check(width);
 } finally {
   await browser.close();
 }
