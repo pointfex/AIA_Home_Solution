@@ -34,6 +34,7 @@ import {notifyUrlTabChange} from "./administration-controls";
 import {AdministrationAvatar} from "./administration-avatar";
 import type {AccountAvatar} from "@/lib/business/administration";
 import {authClient} from '@/lib/auth-client';
+import { AdminToast, type AdminToastItem } from "./admin-toast";
 
 const PanelLoading = () => <section className="a-panel a-panel-pad" role="status">Loading workspace module…</section>;
 const QuotationEditor = dynamic(() => import("./quotation-editor").then((m) => m.QuotationEditor), { loading: PanelLoading });
@@ -71,10 +72,13 @@ export function Workspace({
     setDashboardSeed(undefined);
   }
   const [search, setSearch] = useState(""),
-    [notice, setNotice] = useState(""),
+    [notice, setToast] = useState<AdminToastItem | null>(null),
     [accountOpen, setAccountOpen] = useState(false),
     [signOutConfirm, setSignOutConfirm] = useState(false),
     [signingOut, setSigningOut] = useState(false);
+  function setNotice(message: string) {
+    setToast((prev) => (message ? { id: (prev?.id || 0) + 1, message } : null));
+  }
   const [expanded, setExpanded] = useState<string[]>(() => {
     const initialGroup = moduleGroups.find((g) =>
       g.modules.some((m) => m.id === initialSection),
@@ -577,18 +581,7 @@ export function Workspace({
                 </div>
               )}
             </div>
-            {notice && (
-              <div className="a-notice" role="status">
-                <Icon name="clipboard" />
-                <span>{notice}</span>
-                <button
-                  aria-label="Dismiss notice"
-                  onClick={() => setNotice("")}
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
-            )}
+            <AdminToast toast={notice} onDismiss={() => setNotice("")} />
             {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed}/> : active.state === "Planned" ? (
               <PlannedModule module={active} />
             ) : (
