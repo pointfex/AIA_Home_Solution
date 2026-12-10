@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type ContactPreferredChannel = "phone" | "whatsapp" | "email";
 
 export type ContactTopicId = "general" | "product" | "project" | "support";
@@ -26,7 +28,15 @@ export type ContactInquiryFields = {
 export type ContactFieldErrors = Partial<Record<"name" | "phone" | "email" | "message" | "consent", string>>;
 
 const phonePattern = /^\+?[\d\s()-]{8,24}$/;
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const googleMapsHostPattern = /^(?:maps\.|www\.)?google\.(?:com(?:\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2,3})$/;
+
+function safeDecodeUri(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
 export function isValidInquiryPhone(value: string): boolean {
   const trimmed = value.trim();
@@ -52,7 +62,7 @@ export function validateContactInquiryFields(
   }
   if (fields.preferredCommunication === "email" && !email) {
     errors.email = bn ? "ইমেইলে উত্তর পেতে আপনার ইমেইল ঠিকানা লিখুন।" : "Email is required when you choose email follow-up.";
-  } else if (email && !emailPattern.test(email)) {
+  } else if (email && !z.email().safeParse(email).success) {
     errors.email = bn ? "একটি সঠিক ইমেইল ঠিকানা লিখুন।" : "Enter a valid email address.";
   }
   if (message.length < 10 || message.length > 9000) {
@@ -128,47 +138,45 @@ export function parseGoogleMapsCoordinates(rawUrl: string): { latitude: number; 
     return null;
   }
   const host = parsed.hostname.toLowerCase();
-  const isGoogleMapsHost =
-    host === "maps.google.com" ||
-    host === "www.google.com" ||
-    host === "google.com" ||
-    host.startsWith("maps.google.") ||
-    host.startsWith("www.google.");
-  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || !isGoogleMapsHost) return null;
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || !googleMapsHostPattern.test(host)) return null;
   const candidate = [
     parsed.searchParams.get("q"),
     parsed.searchParams.get("query"),
     parsed.searchParams.get("ll"),
     parsed.searchParams.get("center"),
-    decodeURIComponent(parsed.pathname + parsed.hash),
+    parsed.searchParams.get("pb"),
+    safeDecodeUri(parsed.pathname + parsed.hash),
   ]
     .filter((value): value is string => Boolean(value))
     .join(" ");
-  const patterns = [
-    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
-    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
-    /(?:^|[^\d.-])(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)(?:$|[^\d.-])/,
-  ];
-  for (const pattern of patterns) {
-    const match = candidate.match(pattern);
-    if (!match) continue;
-    const latitude = Number(match[1]);
-    const longitude = Number(match[2]);
-    if (
-      Number.isFinite(latitude) &&
-      Number.isFinite(longitude) &&
-      latitude >= -90 &&
-      latitude <= 90 &&
-      longitude >= -180 &&
-      longitude <= 180
-    ) {
-      return { latitude, longitude };
-    }
+  const embedLngLat = candidate.match(/!2d(-?\d+(?:\.\d+)?)!3d(-?\d+(?:\.\d+)?)/);
+  const directCoords =
+    candidate.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) ||
+    candidate.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) ||
+    candidate.match(/(?:^|[^\d.-])(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)(?:$|[^\d.-])/);
+  const pair = directCoords
+    ? [Number(directCoords[1]), Number(directCoords[2])]
+    : embedLngLat
+      ? [Number(embedLngLat[2]), Number(embedLngLat[1])]
+      : null;
+  if (!pair) return null;
+  const [latitude, longitude] = pair;
+  if (
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180
+  ) {
+    return { latitude, longitude };
   }
   return null;
 }
 
 export function phoneHref(phone: string): string | null {
-  const cleaned = phone.replace(/[^\d+]/g, "");
-  return cleaned.replace(/\D/g, "").length >= 5 ? `tel:${cleaned}` : null;
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length < 5) return null;
+  return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
 }

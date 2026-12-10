@@ -109,13 +109,12 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
         error?: string;
       };
       if (!response.ok || !data.reference) {
-        if (response.status !== 409) idempotencyKey.current = null;
+        if ([409, 422, 429].includes(response.status)) idempotencyKey.current = null;
         setSubmitError(contactErrorMessage(data.error, locale));
         return;
       }
       setSubmittedRef(data.reference);
     } catch {
-      idempotencyKey.current = null;
       setSubmitError(contactErrorMessage(undefined, locale));
     } finally {
       setBusy(false);
@@ -332,6 +331,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
               type="checkbox"
               checked={consent}
               aria-invalid={Boolean(errors.consent)}
+              aria-describedby={errors.consent ? `${baseId}-consent-err` : undefined}
               onChange={(event) => {
                 setConsent(event.target.checked);
                 clearError("consent");
@@ -344,7 +344,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
             </span>
           </label>
           {errors.consent && (
-            <small className="contact-field-error" role="alert">
+            <small id={`${baseId}-consent-err`} className="contact-field-error" role="alert">
               {errors.consent}
             </small>
           )}

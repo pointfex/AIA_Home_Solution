@@ -74,9 +74,16 @@ function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["no
   function amend(body: PageBody) {
     setEdited({ ...draft, body: { ...draft.body, en: body } });
   }
-  function save(publish: boolean, body: PageBody = draft.body.en) {
+  function save(
+    publish: boolean,
+    body: PageBody = draft.body.en,
+    options?: { bnBody?: PageBody; onSaved?: () => void },
+  ) {
     if (busy || remote.loading || !canEdit || (publish && !canPublish)) return;
-    const parsed = contentInput.safeParse({ ...draft, body: { ...draft.body, en: body } });
+    const nextBody = options?.bnBody
+      ? { en: body, bn: options.bnBody }
+      : { ...draft.body, en: body };
+    const parsed = contentInput.safeParse({ ...draft, body: nextBody });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;
@@ -94,6 +101,7 @@ function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["no
           setEdited({ ...savedDraft, revision: published.revision });
           router.refresh();
         }
+        options?.onSaved?.();
         notify(publish ? "Changes published to the website." : "Draft saved privately.");
       } catch (failure) {
         setError(formatAdminError(failure));
@@ -113,7 +121,21 @@ function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["no
     }
   }
 
-  return { draft, amend, save, canEdit, canPublish, busy, error, setError, remote };
+  return {
+    draft,
+    amend,
+    save,
+    reload: () => {
+      setEdited(undefined);
+      remote.reload();
+    },
+    canEdit,
+    canPublish,
+    busy,
+    error,
+    setError,
+    remote,
+  };
 }
 
 function PageLoadStatus({ error, retry }: { error: string; retry: () => void }) {
@@ -272,7 +294,7 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
   const [mapsLink, setMapsLink] = useState("");
   const [mapsLinkNote, setMapsLinkNote] = useState("");
   if (!editor.draft || editor.remote.loading || editor.remote.error) {
-    return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.remote.reload} />;
+    return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.reload ?? editor.remote.reload} />;
   }
 
   const body = editor.draft.body.en;
@@ -282,12 +304,16 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
     latitude: office.coordinates?.latitude.toString() ?? "",
     longitude: office.coordinates?.longitude.toString() ?? "",
   };
+  const latNum = Number(coordinates.latitude);
+  const lngNum = Number(coordinates.longitude);
   const parsedCoords =
     coordinates.latitude.trim() &&
     coordinates.longitude.trim() &&
-    Number.isFinite(Number(coordinates.latitude)) &&
-    Number.isFinite(Number(coordinates.longitude))
-      ? { latitude: Number(coordinates.latitude), longitude: Number(coordinates.longitude) }
+    Number.isFinite(latNum) &&
+    Number.isFinite(lngNum) &&
+    Math.abs(latNum) <= 90 &&
+    Math.abs(lngNum) <= 180
+      ? { latitude: latNum, longitude: lngNum }
       : null;
   const mapPreview = officeMapLinks({ ...office, coordinates: parsedCoords });
   const tel = phoneHref(office.phone);
@@ -318,7 +344,14 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
       setError(`Check ${parsed.error.issues[0].path.join(" ")}. ${parsed.error.issues[0].message}`);
       return;
     }
-    savePage(publish, { ...body, officeLocation: parsed.data });
+    const bnBody = editor.draft?.body.bn ? { ...editor.draft.body.bn, officeLocation: undefined } : undefined;
+    savePage(publish, { ...body, officeLocation: parsed.data }, {
+      bnBody,
+      onSaved: () => {
+        setCoordinateEdits(undefined);
+        setMapsLinkNote("");
+      },
+    });
   }
   return <div className="a-administration-stack">
     <section className="a-panel a-panel-pad">

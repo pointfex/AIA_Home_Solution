@@ -18,7 +18,7 @@ test("Contact inquiry validation, payload shaping, and server schema compatibili
     {
       name: "A",
       phone: "123",
-      email: "",
+      email: "a..b@example.com",
       topic: "general",
       preferredCommunication: "email",
       message: "Short",
@@ -65,10 +65,17 @@ test("Google Maps URL coordinate extraction and phone href formatting", () => {
     parseGoogleMapsCoordinates("https://maps.google.com/?q=23.7925,90.4078"),
     { latitude: 23.7925, longitude: 90.4078 },
   );
+  assert.deepEqual(
+    parseGoogleMapsCoordinates("https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3650!2d90.4125!3d23.8103!2m3"),
+    { latitude: 23.8103, longitude: 90.4125 },
+  );
+  assert.equal(parseGoogleMapsCoordinates("https://www.google.com/maps/%E0%A4%A"), null);
+  assert.equal(parseGoogleMapsCoordinates("https://www.google.evil.com/@23.81,90.41"), null);
   assert.equal(parseGoogleMapsCoordinates("https://evil.example/@23.81,90.41"), null);
   assert.equal(parseGoogleMapsCoordinates("https://www.google.com/maps/@99.0,200.0,15z"), null);
 
   assert.equal(phoneHref("+880 1711-000000"), "tel:+8801711000000");
+  assert.equal(phoneHref("123+45678"), "tel:12345678");
   assert.equal(phoneHref("12"), null);
 
   assert.equal(

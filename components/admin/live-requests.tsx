@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { parseContactRequirements } from "@/lib/business/contact-inquiry";
-import { phoneHref } from "@/lib/storefront-content";
+import { officeMapLinks, phoneHref } from "@/lib/storefront-content";
 import { whatsappUrl } from "@/lib/whatsapp";
 import { api, useRemote } from "./live-api";
 import { Button, Field } from "./ui";
@@ -89,15 +90,22 @@ export function LiveRequests({
   const [longitude, setLongitude] = useState("");
   const [locationConsent, setLocationConsent] = useState(false);
   const [page, setPage] = useState(1);
-  const [q, setQ] = useState(() =>
-    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") || "" : "",
-  );
-  const [kindFilter, setKindFilter] = useState(() => {
-    if (typeof window === "undefined") return "";
-    const initial = new URLSearchParams(window.location.search).get("kind") || "";
-    return inboxFilters.some((item) => item.id === initial) ? initial : "";
-  });
+  const [q, setQ] = useState("");
+  const [kindFilter, setKindFilter] = useState("");
   const [selected, setSelected] = useState("");
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const nextQ = params.get("q") || "";
+      const nextKind = params.get("kind") || "";
+      setQ(nextQ);
+      setKindFilter(inboxFilters.some((item) => item.id === nextKind) ? nextKind : "");
+    };
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, []);
   const [note, setNote] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [when, setWhen] = useState("");
@@ -135,7 +143,7 @@ export function LiveRequests({
       setNote("");
       notify("Request saved with audit history.");
     } catch (e) {
-      notify((e as Error).message);
+      notify(formatAdminError(e));
     } finally {
       setBusy(false);
     }
@@ -300,6 +308,7 @@ export function LiveRequests({
                     secondary
                     onClick={() => {
                       setSelected(expanded ? "" : row.id);
+                      setNote("");
                       setCustomerId(row.customerId || "");
                       setVisitId("");
                       setWhen("");
@@ -390,12 +399,16 @@ export function LiveRequests({
                       {(v.address || (v.latitude !== null && v.longitude !== null && v.locationConsentAt)) && (
                         <a
                           href={
-                            "https://www.google.com/maps/search/?api=1&query=" +
-                            encodeURIComponent(
-                              v.latitude !== null && v.longitude !== null && v.locationConsentAt
-                                ? v.latitude + "," + v.longitude
-                                : v.address || "",
-                            )
+                            officeMapLinks({
+                              address: v.address || "",
+                              phone: "",
+                              whatsapp: "",
+                              email: "",
+                              coordinates:
+                                v.latitude !== null && v.longitude !== null && v.locationConsentAt
+                                  ? { latitude: Number(v.latitude), longitude: Number(v.longitude) }
+                                  : null,
+                            }).directions
                           }
                           target="_blank"
                           rel="noopener noreferrer"

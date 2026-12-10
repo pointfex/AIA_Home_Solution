@@ -668,6 +668,12 @@
   margin: 0 0 4px;
 }
 
+.a-inbox-head .a-tabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+  white-space: normal;
+}
+
 .a-inbox-search {
   margin-bottom: 16px;
 }
