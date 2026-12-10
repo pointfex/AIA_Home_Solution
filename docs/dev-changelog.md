@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-10 — Contact Us segment (`feat/contact-us`)
+
+- **Storefront `/contact`** (`components/site/{contact-inquiry-form,contact-details,public-page,floating-tools,footer,request-flow}.tsx`, `components/ui/icon.tsx`, `app/business.css`, `lib/storefront-content.ts`, `lib/business/contact-inquiry.ts`): Added a live bilingual direct inquiry form (`POST /api/requests`, `kind: "ENQUIRY"`) with field validation, reply-channel pills (`phone`, `whatsapp`, `email`), honeypot protection, consent guard, idempotent submit handling, and reference confirmation. Upgraded clickable Phone (`tel:`), WhatsApp (`wa.me`), and Email (`mailto:`) cards, embedded Google Maps iframe (`iframe.contact-map-frame`), and directions link, while syncing `FloatingTools` and `RequestFlow` with `storefrontOffice`.
+- **Admin Inbox & Contact Editor** (`components/admin/{live-requests,homepage-editor}.tsx`, `app/api/admin/[[...path]]/route.ts`, `lib/business/modules.ts`, `app/administration.css`): Renamed the inbox module to `Messages & Requests`, added `ENQUIRY` (`Contact Messages`) and `QUOTATION` filters on `GET /api/admin/requests` (readable by both Admin and Staff), added parsed topic/message cards with clickable `tel:` / `WhatsApp` / `mailto:` reply chips, and added a Google Maps URL coordinate extractor plus live embedded map preview in `Website & CMS → Contact Info`.
+- **Verification**: ESLint, `tsc --noEmit`, 71/71 unit tests (including `scripts/contact-us.test.mjs`), and `pnpm build` (with PDF packaging) passed. Live Chromium verification covered `/en/contact` (desktop & `390px` mobile, zero overflow/errors), empty validation, live `ENQUIRY` submission (`201` returning `REQ-2026-B155647F304D`), `/en/admin/requests` `Contact Messages` filtering and status update (`200`), and `/en/admin/contact` Google Maps link coordinate extraction and live iframe preview.
+
 ### 2026-12-10 — Admin-managed Info pages (`feat/admin-managed-info-pages`)
 
 - **Storefront** (`app/[lang]/(public)`, `proxy.ts`, `components/site/info-*`, `header.tsx`): The Info dropdown and landing page link to About Us, Our Team, Certificate, Terms & Conditions, Privacy Policy, and Return Policy in English and Bengali. Standalone legacy URLs return permanent redirects, including the original footer's policy links. Published labels feed the header and related-page links.

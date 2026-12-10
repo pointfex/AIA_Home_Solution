@@ -1,4 +1,5 @@
 import { publishedCatalogDomains } from "./catalog-taxonomy";
+import { parseGoogleMapsCoordinates, phoneHref } from "./business/contact-inquiry";
 import { youtubeVideoId } from "./business/youtube";
 import { dictionaries, type Locale } from "./i18n";
 import { media } from "./public-content";
@@ -35,12 +36,15 @@ export function storefrontOffice(site: PublicSnapshot, locale: Locale) {
 }
 
 export function officeMapLinks({ address, coordinates }: ReturnType<typeof storefrontOffice>) {
-  const query = coordinates ? `${coordinates.latitude},${coordinates.longitude}` : address;
+  const query = coordinates ? `${coordinates.latitude},${coordinates.longitude}` : address.trim();
   return {
+    hasLocation: Boolean(query),
     directions: `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query })}`,
     embed: `https://maps.google.com/maps?${new URLSearchParams({ q: query, output: "embed" })}`,
   };
 }
+
+export { parseGoogleMapsCoordinates, phoneHref };
 
 export function homepageCollections(site: PublicSnapshot) {
   const products = site.products.filter(({ status }) => status === "published");
