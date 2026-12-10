@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { publishedCatalogDomains } from "@/lib/catalog-taxonomy";
-import { homepagePresentation, officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
+import { homepagePresentation, officeMapLinks, phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import { Brand } from "./brand";
 import { CatalogDomainIcon } from "./home-content";
 import { SocialLinks } from "./contact-details";
@@ -29,13 +29,14 @@ const quoteUrl = "/en/request?entry=direct&type=quotation";
 
 export function Footer() {
   const site = usePublished();
-  const { company, connected, categories } = site;
+  const { company, categories } = site;
   const office = storefrontOffice(site, "en");
   const { address, phone, email, whatsapp } = office;
   const hasSocialLinks = Object.values(company.socialLinks).some(Boolean) || company.social.some(({ url }) => url) || whatsapp;
   const { footerTagline, footerCopyright, footerAddressSummary } = homepagePresentation(site);
-  const { directions, embed } = officeMapLinks(office);
-  const domains = connected ? publishedCatalogDomains(categories) : [];
+  const { directions, embed, hasLocation } = officeMapLinks(office);
+  const tel = phoneHref(phone);
+  const domains = publishedCatalogDomains(categories);
 
   return (
     <footer className="storefront-footer" lang="en">
@@ -61,15 +62,19 @@ export function Footer() {
               <h2>Office</h2>
               {footerAddressSummary && <p>{footerAddressSummary}</p>}
               <address className="storefront-footer-contact">
-                <p><Icon name="pin" /><span>{address}</span></p>
-                {phone && <a href={`tel:${phone}`}>{phone}</a>}
+                {address && <p><Icon name="pin" /><span>{address}</span></p>}
+                {tel && <a href={tel}>{phone}</a>}
                 {email && <a href={`mailto:${email}`}>{email}</a>}
               </address>
-              <iframe className="storefront-footer-map" src={embed} title="Google Maps — office"
-                loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
-              <a className="storefront-footer-map-link" href={directions} target="_blank" rel="noopener noreferrer">
-                Open in Google Maps <Icon name="diagonal" />
-              </a>
+              {hasLocation && (
+                <>
+                  <iframe className="storefront-footer-map" src={embed} title="Google Maps — office"
+                    loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+                  <a className="storefront-footer-map-link" href={directions} target="_blank" rel="noopener noreferrer">
+                    Open in Google Maps <Icon name="diagonal" />
+                  </a>
+                </>
+              )}
               <Link className="storefront-footer-cta" href={quoteUrl}>Request Quotation <Icon name="arrow" /></Link>
             </div>
           </div>

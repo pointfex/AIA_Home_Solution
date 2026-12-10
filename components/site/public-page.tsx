@@ -4,10 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { href, type Locale } from "@/lib/i18n";
-import {media} from "@/lib/public-content";
 import { BrandedLoading } from "./branded-loading";
 import { Catalog } from "./catalog";
-import { ProjectBrief } from "./project-brief";
 import { MediaGallery } from "./media-gallery";
 import {CareerApplication} from './career-application';
 import { ServiceCatalog } from "./service-catalog";
@@ -20,6 +18,7 @@ import { ClosingCTA } from "./home-content";
 import { ServiceActions } from "./service-actions";
 
 import { ContactDetails, SocialLinks } from "./contact-details";
+import { ContactInquiryForm } from "./contact-inquiry-form";
 import { RelatedProducts } from "./related-products";
 
 
@@ -111,35 +110,10 @@ function PageContent({
   locale: Locale;
   segments: string[];
 }) {
-  const {categories,company,jobs,portfolio,products:productConcepts,services:publicServices,pages,connected}=usePublished();
+  const {categories,jobs,portfolio,products:productConcepts,services:publicServices,pages,connected}=usePublished();
   const allCategories=flattenCategories(categories);
   const d = useSiteCopy(locale),
     [page, slug] = segments;
-  if (page === "privacy")
-    return (
-      <section className="section-space">
-        <div className="shell privacy-copy">
-          <PageIntro title={requestCopy(locale).privacy} />
-          <h2>{locale === "bn" ? "এই ফর্মে কী হয়" : "What this form does"}</h2>
-          <p>{connected?"Submitting a request stores the contact details, preferences, and selected products or services you provide so AIA can review and follow up. Submission does not confirm an appointment or order.":requestCopy(locale).localOnly}</p>
-          <h2>
-            {locale === "bn" ? "আপনার ব্রাউজারের সংরক্ষণ" : "Browser storage"}
-          </h2>
-          <p>
-            {locale === "bn"
-              ? "কার্টে শুধু প্রকাশিত পণ্যের পরিচয় ও পরিমাণ সংরক্ষণ করা হয়। থিমের পছন্দও রাখা হয়। নাম, ফোন, ইমেইল, ঠিকানা ও বিবরণ ব্রাউজার স্টোরেজে রাখা হয় না। ডাউনলোড বা প্রিন্ট করা নথির কপি আপনার নিয়ন্ত্রণে থাকে।"
-              : "The cart stores published product identifiers and quantities. Your theme preference is also saved. Names, phone numbers, email, addresses, and request notes are not stored in browser storage. Copies you download or print remain under your control."}
-          </p>
-          <h2>{locale === "bn" ? "সরাসরি যোগাযোগ" : "Direct contact"}</h2>
-          <p>
-            {locale === "bn"
-              ? "ফোন, ইমেইল বা WhatsApp ব্যবহার করলে আপনার নির্বাচিত সেবার মাধ্যমে তথ্য পাঠানো হয়। অনলাইন অনুরোধ চালুর আগে তথ্য ব্যবহার, সংরক্ষণ ও মুছে ফেলার বিস্তারিত নীতি প্রকাশ করতে হবে।"
-              : "Using phone, email, or WhatsApp shares information through the service you choose. A detailed collection, retention, and deletion policy must be published before online request submission is enabled."}
-          </p>
-          <ContactDetails locale={locale} />
-        </div>
-      </section>
-    );
   if (page === "cart") return <CartPage locale={locale} />;
   if (page === "request")
     return (
@@ -467,40 +441,6 @@ function PageContent({
       </section>
     );
   }
-  if (page === "about")
-    return (
-      <>
-        <section className="section-space">
-          <div className="shell">
-            <PageIntro label={d.about} title={d.aboutTitle} />
-            <div className="editorial-split">
-              <div className="editorial-image">
-                <Image
-                  src={media.home.src}
-                  alt={media.home.alt[locale]}
-                  fill
-                  sizes="(max-width: 767px) 100vw, 50vw"
-                />
-                <span className="image-caption">{d.conceptVisual}</span>
-              </div>
-              <div className="prose">
-                <h2>{company.name}</h2>
-                {pages.about?.[locale]?.body.leadership?.name&&<section>{pages.about[locale]!.body.leadership!.photo&&<Image src={pages.about[locale]!.body.leadership!.photo!} alt={pages.about[locale]!.body.leadership!.name} width={320} height={360}/>}<h2>{pages.about[locale]!.body.leadership!.name}</h2><p>{pages.about[locale]!.body.leadership!.designation}</p><p>{pages.about[locale]!.body.leadership!.biography}</p></section>}
-                <p>{d.aboutCopy}</p>
-                <p>{d.aboutApproach}</p>
-                <h2 className="subheading">{d.approach}</h2>
-                <ul className="scope-list">
-                  {d.approachItems.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </section>
-        <QuotationCTA locale={locale} />
-      </>
-    );
   if (page === "careers" && !slug) {
     const openJobs = jobs.filter(
       (job) => job.status === "published" && job.applicationsOpen,
@@ -513,7 +453,7 @@ function PageContent({
             current={href(locale, "careers")}
             items={[
               { label: d.vacancies, href: href(locale, "careers") },
-              { label: d.about, href: href(locale, "about") },
+              { label: d.about, href: href(locale, "info/about") },
               { label: d.contact, href: href(locale, "contact") },
             ]}
           />
@@ -599,20 +539,16 @@ function PageContent({
               title={d.contactTitle}
               description={d.contactIntro}
             />
-            <p>{d.contactRegion}</p>
-            <ContactDetails locale={locale} />
+            <p className="contact-region-note">{d.contactRegion}</p>
+            <ContactDetails locale={locale} showMap />
           </div>
           <Suspense fallback={<BrandedLoading locale={locale} compact />}>
-            <ProjectBrief locale={locale} />
+            <ContactInquiryForm locale={locale} />
           </Suspense>
         </div>
         <div className="contact-entry-grid">
           {[
             ["consultation", requestCopy(locale).consultation],
-            [
-              "inquiry",
-              locale === "bn" ? "সাধারণ জিজ্ঞাসা" : "General inquiry",
-            ],
             ["quotation", d.quotation],
             [
               "office",
@@ -645,13 +581,13 @@ function PageContent({
           <details>
             <summary>
               {locale === "bn"
-                ? "পরামর্শের জন্য পণ্য বাছতে হবে?"
+                ? "যোগাযোগ বা পরামর্শের জন্য পণ্য বাছতে হবে?"
                 : "Do I need to select a product first?"}
             </summary>
             <p>
               {locale === "bn"
-                ? "না। সাধারণ পরামর্শের জন্য সরাসরি অনুরোধ প্রস্তুত করতে পারেন।"
-                : "No. You can prepare a general consultation request without selecting any product or service."}
+                ? "না। উপরের ফর্ম থেকে সরাসরি সাধারণ বার্তা পাঠাতে পারেন বা পরামর্শের অনুরোধ প্রস্তুত করতে পারেন।"
+                : "No. You can send a general message directly using the form above or prepare a general consultation request."}
             </p>
           </details>
           <details>
@@ -665,13 +601,17 @@ function PageContent({
           <details>
             <summary>
               {locale === "bn"
-                ? "ডাউনলোড করলে কি নথি AIA পাবে?"
-                : "Does downloading send my document to AIA?"}
+                ? "বার্তা পাঠালে কি সরাসরি AIA টিম পাবে?"
+                : "Who receives my contact inquiry?"}
             </summary>
             <p>
               {locale === "bn"
-                ? "না। ডাউনলোড ও প্রিন্ট আপনার ডিভাইসে হয়। অনলাইনে জমা দেওয়া এখনো চালু হয়নি। সরাসরি যোগাযোগ করুন।"
-                : connected?"Downloading and printing happen on your device. Only submitting the form sends your details to AIA and returns a request reference.":"No. Downloading and printing happen on your device. Online submission is not yet available; contact AIA directly."}
+                ? connected
+                  ? "হ্যাঁ। আপনার পাঠানো বার্তা সরাসরি AIA-এর অ্যাডমিন ও স্টাফ ইনবক্সে পৌঁছে যায় এবং একটি রেফারেন্স নম্বর দেওয়া হয়।"
+                  : "অনলাইনে বার্তা পাঠানো এখনো চালু হয়নি। সরাসরি ফোন, WhatsApp বা ইমেইলে যোগাযোগ করুন।"
+                : connected
+                  ? "Yes. Submitting the form sends your message directly to the AIA Admin & Staff inbox and returns a reference number."
+                  : "Online submission is currently unavailable. Please contact AIA directly by phone, WhatsApp, or email."}
             </p>
           </details>
         </div>

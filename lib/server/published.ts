@@ -1,4 +1,5 @@
 import "server-only";
+import {infoPageKeys} from "@/lib/info-routes";
 import {verifiedMetrics} from "@/lib/trust-content";
 import {cacheLife,cacheTag} from "next/cache";
 import {prisma} from "@/lib/prisma";
@@ -13,13 +14,17 @@ export async function publishedSite():Promise<PublicSnapshot> {
   cacheTag("public-cms");cacheLife("minutes");
   const trustBadges=verifiedMetrics.filter(m=>m.status==="published"&&m.approved&&m.sourceUrl&&m.verifiedAt).map(m=>({id:m.id,label:m.label,value:m.value}));
   if(!businessEnabled())return {...staticSnapshot,trustBadges};
-  const [products,services,categories,content,settings]=await Promise.all([
+  const contentSelect = {id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,translations:{select:{locale:true,title:true,body:true,seo:true}}} as const;
+  const infoEntries = { kind: "PAGE" as const, slug: { in: [...infoPageKeys] } };
+  const [products,services,categories,otherContent,infoContent,settings]=await Promise.all([
     prisma.product.findMany({where:{status:"PUBLISHED",archivedAt:null,category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true,category:{select:{slug:true}},privatePrice:{select:{unitPrice:true,currency:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.service.findMany({where:{status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{publicData:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:100}),
     prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{select:{locale:true,name:true,description:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
-    prisma.contentEntry.findMany({where:{status:"PUBLISHED"},select:{id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,translations:{select:{locale:true,title:true,body:true,seo:true}}},take:100}),
+    prisma.contentEntry.findMany({where:{status:"PUBLISHED",NOT:infoEntries},select:contentSelect,take:100}),
+    prisma.contentEntry.findMany({where:{status:"PUBLISHED",...infoEntries},select:contentSelect}),
     prisma.companySettings.findUnique({where:{id:"company"},select:{name:true,contact:true,logoVariants:true,socialLinks:true,numberingPreferences:true}}),
   ]);
+  const content = [...otherContent, ...infoContent];
   const showPublicPrice=readShowPublicPrice(settings?.numberingPreferences);
   const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);map.set(c.id,{id:c.slug,name:{en:t('en')?.name||'',bn:t('bn')?.name||''},description:{en:t('en')?.description||'',bn:t('bn')?.description||''},children:[]});}
   const byId=new Map(categories.map(c=>[c.id,c]));

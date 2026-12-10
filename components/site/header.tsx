@@ -6,12 +6,13 @@ import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "re
 import { Icon } from "@/components/ui/icon";
 import { authClient } from "@/lib/auth-client";
 import { useCart } from "@/lib/cart";
+import type { InfoNavigation } from "@/lib/info-content";
 import { publishedCatalogDomains } from "@/lib/catalog-taxonomy";
 import { Brand } from "./brand";
 import { usePublished } from "./published-provider";
 import { ThemeToggle } from "./theme-toggle";
 
-type Destination = { label: string; href?: string };
+type Destination = { label: string; href: string };
 
 const works: Destination[] = [
   { label: "Overview", href: "/en/our-works" },
@@ -19,24 +20,16 @@ const works: Destination[] = [
   { label: "Projects", href: "/en/projects" },
 ];
 
-const info: Destination[] = [
-  { label: "About Us", href: "/en/about" },
-  { label: "Our Team" },
-  { label: "Certificate" },
-  { label: "Terms & Conditions", href: "/en/terms" },
-  { label: "Privacy Policy", href: "/en/privacy" },
-  { label: "Return Policy", href: "/en/return-policy" },
-];
-
 function matchesRoute(path: string, href: string) {
   return path === href || (href !== "/en" && path.startsWith(`${href}/`));
 }
 
-function Disclosure({ label, name, className = "", active, hover = false, iconOnly = false, children }: {
+function Disclosure({ label, name, className = "", active, lang, hover = false, iconOnly = false, children }: {
   label: ReactNode;
   name?: string;
   className?: string;
   active?: boolean;
+  lang?: string;
   hover?: boolean;
   iconOnly?: boolean;
   children: (close: () => void, open: boolean) => ReactNode;
@@ -64,6 +57,7 @@ function Disclosure({ label, name, className = "", active, hover = false, iconOn
     <div
       className={`storefront-disclosure ${className}`}
       ref={root}
+      lang={lang}
       onPointerEnter={(event) => {
         if (hover && event.pointerType === "mouse") setMode((current) => current === "open" ? current : "hover");
       }}
@@ -170,7 +164,7 @@ function ProductSearch({ close }: { close: () => void }) {
   return <SearchForm key={query} initialQuery={query} close={close} />;
 }
 
-function Navigation({ path, close }: { path: string; close?: () => void }) {
+function Navigation({ path, info, close }: { path: string; info: InfoNavigation; close?: () => void }) {
   const mobile = Boolean(close);
 
   function link(label: string, href: string, dismiss = close) {
@@ -179,11 +173,9 @@ function Navigation({ path, close }: { path: string; close?: () => void }) {
 
   function group(label: string, destinations: Destination[]) {
     return (
-      <Disclosure label={label} hover={!mobile} active={destinations.some(({ href }) => href && matchesRoute(path, href))}>
-        {(dismiss) => destinations.map(({ label, href }) => href ? (
-          <div key={label}>{link(label, href, close ?? dismiss)}</div>
-        ) : (
-          <span key={label} className="storefront-nav-unavailable" aria-disabled="true">{label}<small>Unavailable</small></span>
+      <Disclosure label={label} hover={!mobile} active={destinations.some(({ href }) => matchesRoute(path, href))}>
+        {(dismiss) => destinations.map(({ label, href }) => (
+          <div key={href}>{link(label, href, close ?? dismiss)}</div>
         ))}
       </Disclosure>
     );
@@ -199,7 +191,33 @@ function Navigation({ path, close }: { path: string; close?: () => void }) {
       {group("OUR WORKS", works)}
       {link("CAREER", "/en/careers")}
       {link("CONTACT US", "/en/contact")}
-      {group("INFO", info)}
+      <Disclosure className="storefront-info-disclosure" lang={info.locale}
+        label={<span>{info.label}</span>} hover={!mobile} active={matchesRoute(path, info.href)}>
+        {(dismiss) => (
+          <>
+            <Link className="storefront-info-overview" href={info.href} aria-current={path === info.href ? "page" : undefined}
+              onNavigate={close ?? dismiss}>
+              <span>{info.overview}</span><Icon name="arrow" />
+            </Link>
+            <div className="storefront-info-groups">
+              {info.groups.map(group => (
+                <div key={group.id}>
+                  <p>{group.label}</p>
+                  <ul>
+                    {group.links.map(item => (
+                      <li key={item.href}>
+                        <Link href={item.href} aria-current={path === item.href ? "page" : undefined} onNavigate={close ?? dismiss}>
+                          <Icon name={item.icon} /><span>{item.label}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Disclosure>
     </>
   );
 }
@@ -283,7 +301,7 @@ function ConnectedAccount() {
   );
 }
 
-export function Header() {
+export function Header({ info }: { info: InfoNavigation }) {
   const { company, connected } = usePublished();
   const customLogo = company.logos.header.light.src === company.logos.header.dark.src;
   const path = usePathname();
@@ -319,7 +337,7 @@ export function Header() {
     <header className="storefront-header" lang="en" data-scrolled={scrolled} data-custom-logo={customLogo || undefined}>
       <div className="storefront-wrap storefront-nav-row">
         <Brand locale="en" appearance="theme" />
-        <nav className="storefront-desktop-nav" aria-label="Primary navigation" key={path}><Navigation path={path} /></nav>
+        <nav className="storefront-desktop-nav" aria-label="Primary navigation" key={path}><Navigation path={path} info={info} /></nav>
         <div className="storefront-nav-actions">
           <Disclosure key={`search:${path}`} className="storefront-search-menu" name="Search products" iconOnly label={<Icon name="search" />}>
             {(dismiss, searchOpen) => searchOpen && (
@@ -359,7 +377,7 @@ export function Header() {
               <button type="button" aria-label="Close menu" onClick={close}><Icon name="close" /></button>
             </div>
           </div>
-          {open && <nav aria-label="Mobile navigation"><Navigation path={path} close={close} /></nav>}
+          {open && <nav aria-label="Mobile navigation"><Navigation path={path} info={info} close={close} /></nav>}
         </div>
       </dialog>
     </header>

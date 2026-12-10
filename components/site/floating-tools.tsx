@@ -5,12 +5,13 @@ import { usePathname } from "next/navigation";
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { whatsappUrl } from "@/lib/whatsapp";
+import { storefrontOffice } from "@/lib/storefront-content";
 import { usePublished } from "./published-provider";
 import { ThemeToggle } from "./theme-toggle";
 import { CartToast } from "./cart-toast";
 
 const protectedControls =
-  'footer a, button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
+  'footer a, .info-page :is(a, h1, h2, .info-hero p, .info-section-text, .info-section li), button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
 
 function cornerBottom(width: number, height: number, right: number, minimumBottom: number, obstacles: DOMRect[]) {
   const topLimit = 80;
@@ -23,8 +24,9 @@ function cornerBottom(width: number, height: number, right: number, minimumBotto
 }
 
 function ContactDock() {
-  const { company } = usePublished();
-  const chat = whatsappUrl(company.contact.whatsapp, company.contact.whatsappMessage.en);
+  const site = usePublished();
+  const { company } = site;
+  const chat = whatsappUrl(storefrontOffice(site, "en").whatsapp, company.contact.whatsappMessage.en);
   const id = useId();
   const [open, setOpen] = useState(false);
   const [inline, setInline] = useState(false);
