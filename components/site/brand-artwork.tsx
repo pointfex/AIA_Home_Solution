@@ -46,7 +46,8 @@ export function BrandArtwork({
                 alt=""
                 aria-hidden="true"
                 unoptimized
-                loading={eager && appearance !== "theme" ? "eager" : "lazy"}
+                loading={eager ? "eager" : "lazy"}
+                fetchPriority={eager ? "high" : undefined}
                 onError={() =>
                   displayed[tone].src === brandingDefaults.header[tone].src
                     ? setFallbackFailed(true)

@@ -28,6 +28,16 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-10 — Company-logo architectural preloader (`feat/brand-preloader`)
+
+- **Summary**: Added a full-viewport branded preloader displaying the official AIA Home Solutions BD light/dark logo and animated brass edge-light sweep on initial page loads.
+- **Changes**:
+  - `components/site/brand-preloader.tsx`: Created `BrandPreloader` using `brandingDefaults.loading` (`BrandArtwork`) + `.brand-edge-light` brass mask + hairline brass sweep track; exits once `minMs` (`680ms`, `220ms` reduced motion) and `window.load` settle (capped at `2400ms`), unmounts cleanly, and never re-flashes during client-side navigation.
+  - `components/site/brand-artwork.tsx`: Enabled `loading="eager"` and `fetchPriority="high"` whenever `eager` is passed, including under `appearance="theme"`.
+  - `app/[lang]/layout.tsx`, `app/branding.css`: Mounted `<BrandPreloader />` at the top of `<body>` and added `.aia-preloader*` light/dark/reduced-motion/print (`display: none`) styles.
+- **Verification**:
+  - Live headless Chromium BEFORE vs AFTER checks (`1440x900` light/dark & `375x812` mobile) verified official logo load (`naturalWidth: 640`), clean exit (`detached`), zero client-navigation re-flash, zero console/page errors, and zero horizontal overflow; static/build gates verified independently on `feat/brand-preloader`.
+
 ### 2026-12-10 — Soft-delete (`archive`) for Quotations & Sales Memos + short phone-prefix search fix (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Added confirmed Delete actions for both Quotations and Sales Memos (`archivedAt` soft-delete preserving financial/audit integrity) and fixed short phone-prefix searches (`017`, `018`, etc.) across both tables and linkers.
