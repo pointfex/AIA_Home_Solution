@@ -6,7 +6,6 @@ import { Suspense } from "react";
 import { href, type Locale } from "@/lib/i18n";
 import { BrandedLoading } from "./branded-loading";
 import { Catalog } from "./catalog";
-import { ProjectBrief } from "./project-brief";
 import { MediaGallery } from "./media-gallery";
 import {CareerApplication} from './career-application';
 import { ServiceCatalog } from "./service-catalog";
@@ -19,6 +18,7 @@ import { ClosingCTA } from "./home-content";
 import { ServiceActions } from "./service-actions";
 
 import { ContactDetails, SocialLinks } from "./contact-details";
+import { ContactInquiryForm } from "./contact-inquiry-form";
 import { RelatedProducts } from "./related-products";
 
 
@@ -539,20 +539,16 @@ function PageContent({
               title={d.contactTitle}
               description={d.contactIntro}
             />
-            <p>{d.contactRegion}</p>
-            <ContactDetails locale={locale} />
+            <p className="contact-region-note">{d.contactRegion}</p>
+            <ContactDetails locale={locale} showMap />
           </div>
           <Suspense fallback={<BrandedLoading locale={locale} compact />}>
-            <ProjectBrief locale={locale} />
+            <ContactInquiryForm locale={locale} />
           </Suspense>
         </div>
         <div className="contact-entry-grid">
           {[
             ["consultation", requestCopy(locale).consultation],
-            [
-              "inquiry",
-              locale === "bn" ? "সাধারণ জিজ্ঞাসা" : "General inquiry",
-            ],
             ["quotation", d.quotation],
             [
               "office",
@@ -585,13 +581,13 @@ function PageContent({
           <details>
             <summary>
               {locale === "bn"
-                ? "পরামর্শের জন্য পণ্য বাছতে হবে?"
+                ? "যোগাযোগ বা পরামর্শের জন্য পণ্য বাছতে হবে?"
                 : "Do I need to select a product first?"}
             </summary>
             <p>
               {locale === "bn"
-                ? "না। সাধারণ পরামর্শের জন্য সরাসরি অনুরোধ প্রস্তুত করতে পারেন।"
-                : "No. You can prepare a general consultation request without selecting any product or service."}
+                ? "না। উপরের ফর্ম থেকে সরাসরি সাধারণ বার্তা পাঠাতে পারেন বা পরামর্শের অনুরোধ প্রস্তুত করতে পারেন।"
+                : "No. You can send a general message directly using the form above or prepare a general consultation request."}
             </p>
           </details>
           <details>
@@ -605,13 +601,17 @@ function PageContent({
           <details>
             <summary>
               {locale === "bn"
-                ? "ডাউনলোড করলে কি নথি AIA পাবে?"
-                : "Does downloading send my document to AIA?"}
+                ? "বার্তা পাঠালে কি সরাসরি AIA টিম পাবে?"
+                : "Who receives my contact inquiry?"}
             </summary>
             <p>
               {locale === "bn"
-                ? "না। ডাউনলোড ও প্রিন্ট আপনার ডিভাইসে হয়। অনলাইনে জমা দেওয়া এখনো চালু হয়নি। সরাসরি যোগাযোগ করুন।"
-                : connected?"Downloading and printing happen on your device. Only submitting the form sends your details to AIA and returns a request reference.":"No. Downloading and printing happen on your device. Online submission is not yet available; contact AIA directly."}
+                ? connected
+                  ? "হ্যাঁ। আপনার পাঠানো বার্তা সরাসরি AIA-এর অ্যাডমিন ও স্টাফ ইনবক্সে পৌঁছে যায় এবং একটি রেফারেন্স নম্বর দেওয়া হয়।"
+                  : "অনলাইনে বার্তা পাঠানো এখনো চালু হয়নি। সরাসরি ফোন, WhatsApp বা ইমেইলে যোগাযোগ করুন।"
+                : connected
+                  ? "Yes. Submitting the form sends your message directly to the AIA Admin & Staff inbox and returns a reference number."
+                  : "Online submission is currently unavailable. Please contact AIA directly by phone, WhatsApp, or email."}
             </p>
           </details>
         </div>

@@ -11,6 +11,7 @@ import { paymentSummary, type SalesDraft } from "./sales.ts";
 export type QuotationDraft = QuoteInput & {
   client: string;
   attention: string;
+  phone?: string;
   email: string;
   address: string;
   project: string;
@@ -30,6 +31,7 @@ export function emptyQuotation(): QuotationDraft {
   return {
     client: "",
     attention: "",
+    phone: "",
     email: "",
     address: "",
     project: "",
@@ -154,9 +156,10 @@ function clientBlock(
   return `<section class="meta"><div><h2>${locale === "bn" ? "প্রাপক" : "Prepared for"}</h2><strong>${e(draft.client || "Client name")}</strong>${[
     draft.attention,
     draft.address,
+    draft.phone,
     draft.email,
   ]
-    .filter(Boolean)
+    .filter((v): v is string => Boolean(v))
     .map((v) => `<p>${paragraphs(v)}</p>`)
     .join(
       "",

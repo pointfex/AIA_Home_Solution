@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { whatsappUrl } from "@/lib/whatsapp";
+import { storefrontOffice } from "@/lib/storefront-content";
 import { usePublished } from "./published-provider";
 import { ThemeToggle } from "./theme-toggle";
 import { CartToast } from "./cart-toast";
@@ -23,8 +24,9 @@ function cornerBottom(width: number, height: number, right: number, minimumBotto
 }
 
 function ContactDock() {
-  const { company } = usePublished();
-  const chat = whatsappUrl(company.contact.whatsapp, company.contact.whatsappMessage.en);
+  const site = usePublished();
+  const { company } = site;
+  const chat = whatsappUrl(storefrontOffice(site, "en").whatsapp, company.contact.whatsappMessage.en);
   const id = useId();
   const [open, setOpen] = useState(false);
   const [inline, setInline] = useState(false);

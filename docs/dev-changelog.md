@@ -38,6 +38,75 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 - **Verification**:
   - Live headless Chromium BEFORE vs AFTER checks (`1440x900` light/dark & `375x812` mobile) verified official logo load (`naturalWidth: 640`), clean exit (`detached`), zero client-navigation re-flash, zero console/page errors, and zero horizontal overflow; static/build gates verified independently on `feat/brand-preloader`.
 
+### 2026-12-10 — Soft-delete (`archive`) for Quotations & Sales Memos + short phone-prefix search fix (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Added confirmed Delete actions for both Quotations and Sales Memos (`archivedAt` soft-delete preserving financial/audit integrity) and fixed short phone-prefix searches (`017`, `018`, etc.) across both tables and linkers.
+- **Changes**:
+  - `lib/server/commercial.ts`, `app/api/admin/[[...path]]/route.ts`, `lib/admin/format-error.ts`: Added `archiveQuotation` and `archiveCommercialDocument` (`POST /api/admin/{quotations,documents}/<id>/archive` guarded by `quotations.archive`/`documents.archive` + `RECORDED_DOCUMENT_IMMUTABLE` protection), filtered `GET` listings with `archivedAt: null`, guarded edits against archived records, and mapped new error codes.
+  - `lib/server/phone-search.ts`: Extended the fallback text branch of `quotationSearchWhere` and `documentSearchWhere` with `clientSnapshot->>'phone'` / `recipientSnapshot->>'phone'` `ILIKE` and `Customer.phone` / `GuestIdentity.phone` `contains` so even 2–3 digit phone prefixes like `017`/`018` match immediately alongside normalized digit search.
+  - `components/admin/live-commercial.tsx`, `app/admin.css`: Added confirmed `Delete` action buttons to table rows and opened document action panels (blocking deletion on committed commercial sale records), triggering `AdminToast` and refreshing lists.
+- **Verification**:
+  - `pnpm lint` (0 errors, 6 pre-existing warnings), `pnpm exec tsc --noEmit` (0 errors), `NODE_OPTIONS="--experimental-strip-types" pnpm test` (`66/66` pass), `pnpm db:restore:check` (`7/7` pass), `pnpm build` (`52/52` routes + PDF assets), and live Playwright checks testing `'017'`/`'018'`/`'01712345678'`/`'01819776655'`/`'123456'` searches + confirmed deletion on both `/en/admin/quotation-register` and `/en/admin/sales-memos`.
+
+### 2026-12-10 — uncommitted — Global floating `AdminToast` popup (`CartToast` top-layer pattern) (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Replaced the flat inline top `.a-notice` banner in `Workspace` with a top-layer (`popover="manual"`) floating toast popup modeled after `CartToast`, so saving or performing actions anywhere in the Admin Workspace pops a crisp floating card with animated badge, status heading, close control, and hover-pausable progress bar.
+- **Changes**:
+  - `components/admin/admin-toast.tsx`, `app/admin.css`: Added `AdminToast` with `popover="manual"`, `Done` / `Saved successfully` (emerald check badge) vs `Action needed` (danger close badge) classification, Escape key dismissal, and `CartToast` keyframes/layout reuse.
+  - `components/admin/workspace.tsx`: Wired monotonic toast IDs (`AdminToastItem`) into `Workspace` `setNotice` so repeated identical notifications re-trigger animations cleanly.
+- **Verification**:
+  - `pnpm lint` (0 errors, 6 pre-existing warnings), `pnpm exec tsc --noEmit` (0 errors), `NODE_OPTIONS="--experimental-strip-types" pnpm test` (`66/66` pass), `pnpm db:restore:check` (`7/7` pass), `pnpm build` (`52/52` routes + PDF packaging verified), and live Playwright verification on `/en/admin/sales-memos` and `/en/admin/quotation-register`.
+
+### 2026-12-10 — uncommitted — Sales Memos parity (`Prepare Sales Memo` / `Sales Memos & Documentation`, visual catalog picker, phone search, Close PDF, save popup & reset) (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Applied the exact same UX, search, visual catalog picker, stability, popup/auto-reset, and clutter removal improvements to `/en/admin/sales-memos` (and commercial document modes in `LiveCommercial` + `MemoStudio`), plus searchable quotation lookup by phone number inside `OPTIONAL LINKING`.
+- **Changes**:
+  - `components/admin/catalog-picker.tsx`: Extracted shared `<CatalogPicker>`, `<QuoteTotalsBreakdown>`, `safePreviewRender`, `cleanTypingDecimal`, and `blurNormalizeDecimal` helpers reused by both `QuotationEditor` and `MemoStudio`.
+  - `components/admin/memo-studio.tsx`: Added `Client phone` (`memoPhone`), shared `<CatalogPicker>` for products/services with thumbnails & specs, `type="button"` line controls, per-line BDT totals, `blurNormalizeDecimal` math stability (`safePreviewRender` keeps side A4 preview visible during typing), `sideTool` slot, and clean header without `DRAFT` badge clutter.
+  - `components/admin/live-commercial.tsx`: Unified 2-switch workspace (`Prepare <Type>` vs `<Types> & Documentation`) for Sales Memos / Invoices / Documents as well as Quotations — including save confirmation popup (`Done — Sales Memo Saved`) + automatic form reset, `Close PDF` controls, phone/client/reference search, searchable quotation lookup by phone number inside `OPTIONAL LINKING` with one-click `Add` (plus optional CRM-customer linker, zero empty-state clutter), and zero `Status` / `Draft` / `Pending Approval` clutter.
+  - `lib/server/commercial.ts`, `lib/server/phone-search.ts`, `app/api/admin/[[...path]]/route.ts`: Persisted `phone` inside `DocumentVersion.recipientSnapshot`, added `documentSearchWhere(q)` to query `DocumentVersion.recipientSnapshot` (`phone` normalized digits, `client`, `email`) + `Customer.{name,email,phone}` + `reference`, and wired `q` into `GET /api/admin/documents`.
+- **Verification**:
+  - `pnpm lint` (0 errors, 6 pre-existing warnings in `.claude`/`The_A_Stack`), `pnpm exec tsc --noEmit` (0 errors), `NODE_OPTIONS="--experimental-strip-types" pnpm test` (`66/66` pass), `pnpm db:restore:check` (`7/7` pass), `pnpm build` (`52/52` routes + PDF assets verified), and live Chromium Playwright tests on both `/en/admin/sales-memos` and `/en/admin/quotation-register` (`1440x900` & `375x812`, `0` console/page/API errors).
+
+### 2026-12-10 — uncommitted — Quotation save popup/auto-reset, Close PDF, phone search, status/linking cleanup (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Streamlined `/en/admin/quotation-register` for fast quotation creation and phone/client lookup without `draft`/`pending`/status clutter or empty linking helper copy.
+- **Changes**:
+  - `lib/business/documents.ts`, `lib/business/validation.ts`, `lib/server/commercial.ts`, `components/admin/quotation-editor.tsx`: Added optional `phone` field to `QuotationDraft`, `quotationSchema`, `clientSnapshot`, PDF `Prepared for` block, and `01 / THE CLIENT` form (`quotePhone`). Removed `DRAFT` status noise from editor toolbar.
+  - `lib/server/phone-search.ts`: Updated `quotationSearchWhere(q)` to also query `QuotationVersion.clientSnapshot` (`phone` normalized via `regexp_replace`, plus `client`, `attention`, `email`), fixing phone and name search for all manual and linked quotations without schema changes.
+  - `components/admin/ui.tsx`: Added optional `onClose` callback to `DocumentPreview` to render a `Close PDF` action button beside `Print / Save PDF`.
+  - `components/admin/live-commercial.tsx`, `app/admin.css`:
+    - Saving a quotation in `Prepare Quotation` now opens the `Done — Quotation Saved` modal (`Create New Quotation` / `View PDF in Documentation`) and immediately resets the form to a blank draft.
+    - Removed status dropdown (`quotationStatusFilter`), `Status` table column, and `Draft / Pending Approval / Approved / Issued / Sent` stepper/pills from quotation views in `Quotations & Documentation`, toggling row actions between `Open` / `Close PDF` and providing explicit `Close PDF` controls.
+    - Removed empty-state and portal-access helper text from `OPTIONAL LINKING` and hid the linker card when no requests/CRM customers exist; populated client `phone` when linking CRM customers or requests.
+  - `scripts/phase-a.test.mjs`: Added unit test verifying `phone` validation in `quotationSchema` and `renderQuotation` output.
+- **Verification**:
+  - `pnpm lint` (0 errors, 6 pre-existing warnings in `.claude`/`The_A_Stack`), `pnpm exec tsc --noEmit` (0 errors), `NODE_OPTIONS="--experimental-strip-types" pnpm test` (`66/66` pass), `pnpm db:restore:check` (`7/7` pass), `pnpm build` (52/52 routes + PDF packaging verified), and live headless Chromium Playwright verification (`1440x900` & `375x812`, `0` console/page/API errors).
+
+### 2026-12-10 — uncommitted — Two-switch Quotation workspace (`Prepare Quotation` vs `Quotations & Documentation`), catalog picker, validation & mobile polish (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Split `/en/admin/quotation-register` (`LiveCommercial`) into two dedicated switchable sections (`Prepare Quotation` and `Quotations & Documentation`) and fixed `QuotationEditor`, `formatAdminError`, and `app/admin.css` across desktop and `375px` mobile (light & dark themes).
+- **Changes**:
+  - `components/admin/live-commercial.tsx`: Added top 2-mode switcher (`.a-mode-switcher`):
+    - **Prepare Quotation**: Clean client builder (`Prepared for` + live side A4 preview + compact `OPTIONAL LINKING` card placed in the right side column above the PDF preview), pre-filling `Customer` organization/attention/email (`CustomerOption`), safe clearing/unlinking, loading live products (`products?page=1`) and services (`services?page=1`) into `QuotationEditor`, pre-save validation, and fallback line item when linking a `CustomerRequest` with 0 items.
+    - **Quotations & Documentation**: Serial-numbered register (`#`, Reference, Client/Contact, Total BDT, Valid until, Status, Open) with search + status filter + pagination; clicking `Open` immediately renders/loads the PDF alongside a separate `Quotation Lifecycle` / `Record delivery` / `Customer portal access` / `Edit in Prepare Quotation` section (`.a-doc-split`).
+  - `components/admin/quotation-editor.tsx`: Upgraded `02 / THE SOLUTION` with an intuitive Visual Catalog Browser (product thumbnail/icon fallback, category, brand, SKU, availability pill, description, BDT unit price, `All`/`Products`/`Services` filter, search, and `Add to quote` / `Add again (×N)` buttons, open by default on empty drafts); fixed the side PDF disappearing when clearing or typing invalid numbers in Discount/Tax/Charges/Quantity/Unit price by rendering a preview-safe draft with an inline warning banner above `<DocumentPreview>`, normalizing numeric inputs `onBlur`, displaying `max <subtotal>` on Discount, and explicitly displaying the taxable base (`Tax (X% on BDT <subtotal - discount>)`); wired `type="button"` and `reference · revision · status` toolbar state.
+  - `lib/admin/format-error.ts`: Added user-friendly mappings for quotation/commercial/portal/archive error codes.
+  - `app/admin.css`: Added `.a-mode-switcher`, `.a-doc-split`, `.a-doc-controls`, `.a-lifecycle-*`, `.a-line-total`, `.a-total-breakdown`, `.a-catalog-price`, `.a-row-active`, light/dark status pills, `.a-search-field` inline flex fix, mobile `.a-status-label` badge fix, and moved `.a-form-grid { grid-template-columns: 1fr; }` to `@media (max-width: 639px)`.
+
+### 2026-12-09 — Top-Layer Cart Toast/Fly Popups & Admin Product/Page CMS Alignment (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Promoted `CartToast` and the flying add-to-cart orb (`flyToCart`) onto the HTML Top Layer (`popover="manual"` + `showPopover()`) so add-to-cart popups always render cleanly above open `ProductQuickView` `<dialog>` modals without UA `inset: auto` overlap; completed Admin Panel product workflows across `Products`, `Collections`, `Private Pricing`, `Categories`, and `Website Content` CMS.
+- **Changes**:
+  - `components/site/cart-toast.tsx`, `lib/cart-fly.ts`, `app/design-tokens.css`, `components/site/product-actions.tsx`: Added `popover="manual"` Top Layer promotion for `.cart-toast-region` and `.cart-fly-orb`, restored `<span className="cart-add-label">` for `aiaLabelIn` button animation, and removed empty-popover visibility override.
+  - `components/admin/connected-workspace.tsx`, `components/admin/live-catalog.tsx`: Added `products`, `cart`, and `request` pages to `PageEditors` (`Website Content` / `SEO` / `Translations`) with editable copy defaults (`productsPerPage`, `catalogIntro`, `searchPlaceholder`, `cartNote`); passed `section` context (`products`, `collections`, `private-pricing`) to `LiveCatalog`; added collection filter, collection badges, live `/en/products?product=...` preview links, one-click `Save & Publish` in Product Edit modal, optional Bengali (`bn`) translation fields on products/categories, and one-click `Publish`/`Unpublish` action on `LiveCategories` rows.
+
+### 2026-12-10 — Contact Us segment (`feat/contact-us`)
+
+- **Storefront `/contact`** (`components/site/{contact-inquiry-form,contact-details,public-page,floating-tools,footer,request-flow}.tsx`, `components/ui/icon.tsx`, `app/business.css`, `lib/storefront-content.ts`, `lib/business/contact-inquiry.ts`): Added a live bilingual direct inquiry form (`POST /api/requests`, `kind: "ENQUIRY"`) with field validation, reply-channel pills (`phone`, `whatsapp`, `email`), honeypot protection, consent guard, idempotent submit handling, and reference confirmation. Upgraded clickable Phone (`tel:`), WhatsApp (`wa.me`), and Email (`mailto:`) cards, embedded Google Maps iframe (`iframe.contact-map-frame`), and directions link, while syncing `FloatingTools` and `RequestFlow` with `storefrontOffice`.
+- **Admin Inbox & Contact Editor** (`components/admin/{live-requests,homepage-editor}.tsx`, `app/api/admin/[[...path]]/route.ts`, `lib/business/modules.ts`, `app/administration.css`): Renamed the inbox module to `Messages & Requests`, added `ENQUIRY` (`Contact Messages`) and `QUOTATION` filters on `GET /api/admin/requests` (readable by both Admin and Staff), added parsed topic/message cards with clickable `tel:` / `WhatsApp` / `mailto:` reply chips, and added a Google Maps URL coordinate extractor plus live embedded map preview in `Website & CMS → Contact Info`.
+- **Verification**: ESLint, `tsc --noEmit`, 71/71 unit tests (including `scripts/contact-us.test.mjs`), and `pnpm build` (with PDF packaging) passed. Live Chromium verification covered `/en/contact` (desktop & `390px` mobile, zero overflow/errors), empty validation, live `ENQUIRY` submission (`201` returning `REQ-2026-B155647F304D`), `/en/admin/requests` `Contact Messages` filtering and status update (`200`), and `/en/admin/contact` Google Maps link coordinate extraction and live iframe preview.
+
 ### 2026-12-10 — Admin-managed Info pages (`feat/admin-managed-info-pages`)
 
 - **Storefront** (`app/[lang]/(public)`, `proxy.ts`, `components/site/info-*`, `header.tsx`): The Info dropdown and landing page link to About Us, Our Team, Certificate, Terms & Conditions, Privacy Policy, and Return Policy in English and Bengali. Standalone legacy URLs return permanent redirects, including the original footer's policy links. Published labels feed the header and related-page links.

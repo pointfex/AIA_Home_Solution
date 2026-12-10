@@ -15,8 +15,24 @@ const copy = {
 /** @purpose Global add-to-cart confirmation popup: appears after the fly animation, the progress bar pauses on hover/focus and dismisses it when it ends. */
 export function CartToast() {
   const [toast, setToast] = useState<(CartAddedDetail & { id: number }) | null>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
   const delay = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seq = useRef(0);
+
+  useEffect(() => {
+    const el = regionRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el) return;
+    try {
+      if (toast) {
+        if (el.matches(":popover-open")) el.hidePopover?.();
+        el.showPopover?.();
+      } else if (el.matches(":popover-open")) {
+        el.hidePopover?.();
+      }
+    } catch {
+      // Fallback cleanly when Popover API is unavailable.
+    }
+  }, [toast]);
 
   useEffect(() => {
     const onAdded = (event: Event) => {
@@ -40,7 +56,7 @@ export function CartToast() {
 
   const c = toast ? copy[toast.locale] : copy.en;
   return (
-    <div className="cart-toast-region" role="status" aria-live="polite">
+    <div ref={regionRef} {...({ popover: "manual" } as Record<string, string>)} className="cart-toast-region" role="status" aria-live="polite">
       {toast && (
         <div
           key={toast.id}

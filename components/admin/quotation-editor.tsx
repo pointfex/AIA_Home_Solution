@@ -1,12 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { productConcepts, publicServices } from "@/lib/public-content";
 import type { CompanySnapshot } from "@/lib/business/company-settings";
-import { calculateQuote, money, type QuoteLine } from "@/lib/business/finance";
+import { lineTotal, money, type QuoteLine } from "@/lib/business/finance";
 import { renderQuotation, type QuotationDraft } from "@/lib/business/documents";
+import {
+  blurNormalizeDecimal,
+  CatalogPicker,
+  type CatalogPickerItem,
+  QuoteTotalsBreakdown,
+  safePreviewRender,
+} from "./catalog-picker";
 import { Button, Field, Empty, DocumentPreview, download } from "./ui";
+
+export type QuotationCatalogItem = CatalogPickerItem;
 
 export function QuotationEditor({
   quote: q,
@@ -27,10 +36,25 @@ export function QuotationEditor({
   saved: { name: string; data: QuotationDraft }[];
   save: () => void;
   notify: (s: string) => void;
-  connected?: {canSave:boolean;busy:boolean;onNew:(draft:QuotationDraft)=>void};
+  connected?: {
+    canSave: boolean;
+    busy: boolean;
+    onNew: (draft: QuotationDraft) => void;
+    status?: string;
+    reference?: string;
+    revision?: number;
+    linkedLabel?: string;
+    catalog?: QuotationCatalogItem[];
+    sideTool?: ReactNode;
+    officialPreview?: {
+      html: string;
+      label: string;
+      onClose: () => void;
+    } | null;
+  };
 }) {
-  const [catalog, setCatalog] = useState(""),
-    [showCatalog, setShowCatalog] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(() => q.items.length === 0),
+    [previewTab, setPreviewTab] = useState<"official" | "draft">("official");
   function change(key: keyof QuotationDraft, value: string) {
     setQuote({ ...q, [key]: value });
   }
@@ -40,7 +64,7 @@ export function QuotationEditor({
       items: q.items.map((l) => (l.id === id ? { ...l, [key]: value } : l)),
     });
   }
-  function add(description = "", code = "") {
+  function add(description = "", code = "", unit = "pcs", unitPrice = "0") {
     setQuote({
       ...q,
       items: [
@@ -49,31 +73,48 @@ export function QuotationEditor({
           id: crypto.randomUUID(),
           code,
           description,
-          unit: "pcs",
+          unit: unit || "pcs",
           quantity: "1",
-          unitPrice: "0",
+          unitPrice: unitPrice || "0",
         },
       ],
     });
   }
-  let html = "",
-    error = "",
-    totals: ReturnType<typeof calculateQuote> | null = null;
-  try {
-    totals = calculateQuote(q);
-    html = renderQuotation(q, company, locale, fontCss);
-  } catch (e) {
-    error = (e as Error).message;
-  }
+  const catalogEntries: QuotationCatalogItem[] = connected
+    ? connected.catalog || []
+    : [...productConcepts, ...publicServices]
+        .filter((p) => p.status === "published")
+        .map((p) => ({
+          id: p.slug,
+          code: p.slug,
+          name: p.name[locale] || p.name.en,
+          unit: "pcs",
+          kind: "contentKind" in p ? ("product" as const) : ("service" as const),
+          image: "images" in p ? p.images[0]?.src || "" : "image" in p ? p.image.src || "" : "",
+          description: p.description[locale] || p.description.en || "",
+          category: "category" in p ? String(p.category) : "",
+        }));
+  const statusHeading = connected
+    ? [
+        connected.reference || "New Quotation",
+        connected.revision ? `Rev ${connected.revision}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "New Quotation";
+  const toolbarNote = connected
+    ? connected.linkedLabel || "Client quotation with live A4 preview"
+    : "Manual quotation · No customer request required";
+  const { html, error, totals } = safePreviewRender(q, (safe) =>
+    renderQuotation(safe, company, locale, fontCss),
+  );
   return (
     <>
       <div className="a-editor-toolbar">
         <div className="a-status">
           <span />
-          Draft{" "}
-          <span className="a-toolbar-note">
-            Manual quotation · No customer request required
-          </span>
+          {statusHeading}{" "}
+          <span className="a-toolbar-note">{toolbarNote}</span>
         </div>
         <div>
           <Button
@@ -86,7 +127,7 @@ export function QuotationEditor({
               );
             }}
           >
-            Duplicate
+            {connected ? "Duplicate as new" : "Duplicate"}
           </Button>
           <Button
             secondary
@@ -111,7 +152,7 @@ export function QuotationEditor({
         <div className="a-saved-drafts">
           <strong>Tab-local drafts</strong>
           {saved.map((d, i) => (
-            <button key={i} onClick={() => setQuote(structuredClone(d.data))}>
+            <button type="button" key={i} onClick={() => setQuote(structuredClone(d.data))}>
               {d.name} · #{i + 1}
             </button>
           ))}
@@ -145,7 +186,17 @@ export function QuotationEditor({
                   maxLength={160}
                 />
               </Field>
-              <Field label="Recipient email">
+              <Field label="Client phone">
+                <input
+                  name="quotePhone"
+                  type="tel"
+                  value={q.phone || ""}
+                  onChange={(e) => change("phone", e.target.value)}
+                  placeholder="e.g. 01711-000000"
+                  maxLength={40}
+                />
+              </Field>
+              <Field label="Recipient email" wide>
                 <input
                   name="quoteEmail"
                   type="email"
@@ -198,70 +249,64 @@ export function QuotationEditor({
             <header className="a-panel-header">
               <div>
                 <p className="a-overline">02 / THE SOLUTION</p>
-                <h2>Items & services</h2>
+                <h2>Products, services &amp; line items</h2>
+                <p className="a-support">
+                  Select products or services from your catalog with pictures &amp; specs, or add a custom line.
+                </p>
               </div>
-              <button
-                className="a-text-button"
-                onClick={() => setShowCatalog(!showCatalog)}
-              >
-                Catalog <Icon name="plus" />
-              </button>
+              <div className="a-solution-header-actions">
+                <Button
+                  secondary
+                  onClick={() => setShowCatalog(!showCatalog)}
+                >
+                  <Icon name={showCatalog ? "minus" : "plus"} />
+                  {showCatalog ? "Hide catalog" : `Select product (${catalogEntries.length})`}
+                </Button>
+              </div>
             </header>
             {showCatalog && (
-              <div className="a-catalog-picker">
-                <input
-                  name="quoteCatalogSearch"
-                  aria-label="Search catalog items"
-                  placeholder="Find a product or service…"
-                  value={catalog}
-                  onChange={(e) => setCatalog(e.target.value)}
-                />
-                <div>
-                  {(connected?[]:[...productConcepts, ...publicServices])
-                    .filter(
-                      (p) =>
-                        p.status === "published" &&
-                        p.name[locale]
-                          .toLowerCase()
-                          .includes(catalog.toLowerCase()),
-                    )
-                    .map((p) => (
-                      <button
-                        key={p.slug}
-                        onClick={() => {
-                          add(p.name[locale], p.slug);
-                          setShowCatalog(false);
-                        }}
-                      >
-                        <span>
-                          {p.name[locale]}
-                          <small>
-                            {"contentKind" in p
-                              ? "Catalog concept · Enter an authorized private price"
-                              : "Service · Enter an authorized private price"}
-                          </small>
-                        </span>
-                        <Icon name="plus" />
-                      </button>
-                    ))}
-                </div>
-              </div>
+              <CatalogPicker
+                entries={catalogEntries}
+                items={q.items}
+                searchInputName="quoteCatalogSearch"
+                targetLabel="quotation"
+                notify={notify}
+                onAdd={(entry) =>
+                  add(
+                    entry.description ? `${entry.name} — ${entry.description}` : entry.name,
+                    entry.code,
+                    entry.unit,
+                    entry.unitPrice || "0",
+                  )
+                }
+              />
             )}
             {!q.items.length && (
-              <Empty icon="box" title="Shape the proposal">
-                Choose an existing catalog entry or add a custom product,
-                service, installation, or delivery item.
+              <Empty icon="box" title="No line items added yet">
+                Click &ldquo;Add to quote&rdquo; on any product above, or add a custom
+                installation/delivery item below.
               </Empty>
             )}
             <div className="a-lines">
-              {q.items.map((item, i) => (
+              {q.items.map((item, i) => {
+                let rowTotal: string | null = null;
+                try {
+                  rowTotal = money(lineTotal(item));
+                } catch {
+                  rowTotal = null;
+                }
+                return (
                 <div className="a-line" key={item.id}>
                   <header>
                     <span className="a-line-number">
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <strong>Line item</strong>
+                    <span className="a-line-total">
+                      {rowTotal ? `BDT ${rowTotal}` : "—"}
+                    </span>
                     <button
+                      type="button"
                       aria-label={`Remove item ${i + 1}`}
                       onClick={() =>
                         setQuote({
@@ -305,9 +350,17 @@ export function QuotationEditor({
                       <input
                         name={`quote-item-${i}-quantity`}
                         inputMode="decimal"
+                        placeholder="1"
                         value={item.quantity}
                         onChange={(e) =>
                           line(item.id, "quantity", e.target.value)
+                        }
+                        onBlur={(e) =>
+                          line(
+                            item.id,
+                            "quantity",
+                            blurNormalizeDecimal(e.target.value, "1", 4),
+                          )
                         }
                       />
                     </Field>
@@ -315,17 +368,32 @@ export function QuotationEditor({
                       <input
                         name={`quote-item-${i}-unitPrice`}
                         inputMode="decimal"
+                        placeholder="0"
                         value={item.unitPrice}
                         onChange={(e) =>
                           line(item.id, "unitPrice", e.target.value)
+                        }
+                        onBlur={(e) =>
+                          line(
+                            item.id,
+                            "unitPrice",
+                            blurNormalizeDecimal(e.target.value, "0", 2),
+                          )
                         }
                       />
                     </Field>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
             <div className="a-panel-bottom">
+              <Button
+                secondary
+                onClick={() => setShowCatalog(true)}
+              >
+                <Icon name="search" /> Browse products &amp; services
+              </Button>
               <Button
                 secondary
                 onClick={() => add()}
@@ -339,33 +407,45 @@ export function QuotationEditor({
             <header className="a-panel-header">
               <div>
                 <p className="a-overline">03 / THE DETAILS</p>
-                <h2>Value & terms</h2>
+                <h2>Value &amp; terms</h2>
               </div>
               <span className="a-badge">BDT</span>
             </header>
             <div className="a-form-grid">
-              <Field label="Discount · fixed BDT">
+              <Field label={`Discount · fixed BDT${totals ? ` (max ${money(totals.subtotal)})` : ""}`}>
                 <input
                   name="quoteDiscount"
                   inputMode="decimal"
+                  placeholder="0"
                   value={q.discount}
                   onChange={(e) => change("discount", e.target.value)}
+                  onBlur={(e) =>
+                    change("discount", blurNormalizeDecimal(e.target.value, "0", 2))
+                  }
                 />
               </Field>
-              <Field label="Tax percentage">
+              <Field label="Tax percentage (%)">
                 <input
                   name="quoteTaxPercent"
                   inputMode="decimal"
+                  placeholder="0"
                   value={q.taxPercent}
                   onChange={(e) => change("taxPercent", e.target.value)}
+                  onBlur={(e) =>
+                    change("taxPercent", blurNormalizeDecimal(e.target.value, "0", 2))
+                  }
                 />
               </Field>
               <Field label="Service / delivery charges · BDT" wide>
                 <input
                   name="quoteCharges"
                   inputMode="decimal"
+                  placeholder="0"
                   value={q.charges}
                   onChange={(e) => change("charges", e.target.value)}
+                  onBlur={(e) =>
+                    change("charges", blurNormalizeDecimal(e.target.value, "0", 2))
+                  }
                 />
               </Field>
               <Field label="Terms & validity" wide>
@@ -411,28 +491,76 @@ export function QuotationEditor({
               before official use.
             </p>
             {totals && (
-              <div className="a-editor-total">
-                <span>Draft total</span>
-                <strong>BDT {money(totals.total)}</strong>
-              </div>
+              <QuoteTotalsBreakdown
+                itemCount={q.items.length}
+                taxPercent={q.taxPercent}
+                totals={totals}
+              />
             )}
           </section>
           <div className="a-locked-actions">
             <Icon name="lock" />
             <p>
-              Approval, issue, revision history, official PDF download, and
-              email dispatch require authenticated, durable records. No
-              financial approval is created here.
+              {connected
+                ? "Save your quotation draft before submitting for approval, issuing an official number, previewing PDF, or archiving."
+                : "Approval, issue, revision history, official PDF download, and email dispatch require authenticated, durable records. No financial approval is created here."}
             </p>
           </div>
         </div>
         <div className="a-preview-column">
-          {error ? (
-            <div className="a-validation" role="alert">
-              {error}
+          {connected?.sideTool}
+          {connected?.officialPreview && (
+            <div className="a-preview-tabs">
+              <div className="a-preview-tab-group" role="tablist" aria-label="Preview source">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={previewTab === "official"}
+                  className={`a-preview-tab ${previewTab === "official" ? "is-active" : ""}`}
+                  onClick={() => setPreviewTab("official")}
+                >
+                  Official Issued PDF
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={previewTab === "draft"}
+                  className={`a-preview-tab ${previewTab === "draft" ? "is-active" : ""}`}
+                  onClick={() => setPreviewTab("draft")}
+                >
+                  Live Editor Draft
+                </button>
+              </div>
+              <Button secondary onClick={connected.officialPreview.onClose}>
+                Close official view
+              </Button>
             </div>
+          )}
+          {connected?.officialPreview && previewTab === "official" ? (
+            <DocumentPreview
+              html={connected.officialPreview.html}
+              label={connected.officialPreview.label}
+              presentation="issued"
+            />
           ) : (
-            <DocumentPreview html={html} label="Quotation preview" presentation={connected?'draft':'review'}/>
+            <>
+              {error && (
+                <div className="a-validation-inline" role="alert">
+                  {error}
+                </div>
+              )}
+              {html ? (
+                <DocumentPreview
+                  html={html}
+                  label="Quotation preview"
+                  presentation={connected ? "draft" : "review"}
+                />
+              ) : (
+                <div className="a-validation" role="alert">
+                  {error || "Enter valid quotation details to render preview."}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import type { CompanySnapshot } from "@/lib/business/company-settings";
-import { calculateQuote, money } from "@/lib/business/finance";
+import { calculateQuote, lineTotal, money } from "@/lib/business/finance";
 import { renderSalesDocument } from "@/lib/business/documents";
 import {
   emptyMemo,
@@ -17,7 +17,14 @@ import {
   type DemoDataset,
   type DemoProduct,
 } from "@/lib/business/demo-fixtures";
-import { Button, Field, DocumentPreview, download } from "./ui";
+import {
+  blurNormalizeDecimal,
+  CatalogPicker,
+  type CatalogPickerItem,
+  QuoteTotalsBreakdown,
+  safePreviewRender,
+} from "./catalog-picker";
+import { Button, Field, Empty, DocumentPreview, download } from "./ui";
 
 export function MemoStudio({
   draft,
@@ -42,12 +49,23 @@ export function MemoStudio({
   saved: SalesDraft[];
   setSaved: (d: SalesDraft[]) => void;
   notify: (s: string) => void;
-  connected?: {canSave:boolean;busy:boolean;persisted:boolean;save:()=>void;onNew:(draft:SalesDraft)=>void};
+  connected?: {
+    canSave: boolean;
+    busy: boolean;
+    persisted: boolean;
+    reference?: string;
+    revision?: number;
+    linkedLabel?: string;
+    catalog?: CatalogPickerItem[];
+    sideTool?: ReactNode;
+    save: () => void;
+    onNew: (draft: SalesDraft) => void;
+  };
 }) {
-  const [source, setSource] = useState(dataset.quotations[0]?.id||''),
-    [previewMode, setPreviewMode] = useState("draft");
-  const [selectedProduct, setSelectedProduct] = useState(""),
-    [paymentAmount, setPaymentAmount] = useState(""),
+  const [source, setSource] = useState(dataset.quotations[0]?.id || ""),
+    [previewMode, setPreviewMode] = useState("draft"),
+    [showCatalog, setShowCatalog] = useState(() => draft.items.length === 0);
+  const [paymentAmount, setPaymentAmount] = useState(""),
     [method, setMethod] = useState<PaymentEntry["method"]>("CASH"),
     [error, setError] = useState("");
   const titles = {
@@ -58,42 +76,52 @@ export function MemoStudio({
   };
   const update = (key: keyof SalesDraft, value: string) =>
     setDraft({ ...draft, [key]: value });
-  let html = "",
-    validation = "",
-    total: ReturnType<typeof calculateQuote> | null = null,
-    summary: ReturnType<typeof paymentSummary> | null = null;
-  try {
-    total = calculateQuote(draft);
-    summary = paymentSummary(total.total, draft.payments);
-    html = renderSalesDocument(
-      draft,
+  const catalogEntries: CatalogPickerItem[] = connected
+    ? connected.catalog || []
+    : products
+        .filter((p) => p.status !== "ARCHIVED")
+        .map((p) => ({
+          id: p.id,
+          code: p.sku || "",
+          name: p.name,
+          unit: p.unit || "pcs",
+          unitPrice: p.price || "0",
+          kind: "product" as const,
+        }));
+  const { html, error: validation, totals: total } = safePreviewRender(draft, (safe) =>
+    renderSalesDocument(
+      safe,
       company,
       locale,
       fontCss,
       previewMode === "draft"
         ? { mode: "draft" }
-        : { mode: "demo-issued", number: `DEMO-${draft.kind}-2026-PREVIEW` },
-    );
-  } catch (e) {
-    validation = (e as Error).message;
+        : { mode: "demo-issued", number: `DEMO-${safe.kind}-2026-PREVIEW` },
+    ),
+  );
+  let summary: ReturnType<typeof paymentSummary> | null = null;
+  if (total) {
+    try {
+      summary = paymentSummary(total.total, draft.payments);
+    } catch {
+      summary = null;
+    }
   }
-  function addLine() {
-    const product = products.find((p) => p.id === selectedProduct);
+  function addLine(description = "", code = "", unit = "pcs", unitPrice = "0") {
     setDraft({
       ...draft,
       items: [
         ...draft.items,
         {
           id: crypto.randomUUID(),
-          code: product?.sku || "",
-          description: product?.name || "",
-          unit: product?.unit || "pcs",
+          code,
+          description,
+          unit: unit || "pcs",
           quantity: "1",
-          unitPrice: product?.price || "0",
+          unitPrice: unitPrice || "0",
         },
       ],
     });
-    setSelectedProduct("");
   }
   function recordPayment() {
     try {
@@ -131,22 +159,33 @@ export function MemoStudio({
   }
   return (
     <>
-      <div className="a-studio-toolbar">
-        <div>
-          <span className="a-chip">{connected?'DATABASE DRAFT':'LOCAL DRAFT'}</span>
-          <span>
-            {draft.sourceQuotation
-              ? `From ${draft.sourceQuotation}`
-              : "Custom document · no quotation required"}
+      <div className="a-editor-toolbar">
+        <div className="a-status">
+          <span />
+          {connected
+            ? [
+                connected.reference || `New ${titles[draft.kind]}`,
+                connected.revision ? `Rev ${connected.revision}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "LOCAL DRAFT"}{" "}
+          <span className="a-toolbar-note">
+            {connected?.linkedLabel ||
+              (draft.sourceQuotation
+                ? `From ${draft.sourceQuotation}`
+                : "Client document with live A4 preview")}
           </span>
         </div>
         <div>
           <Button
             secondary
             onClick={() => {
-              if(connected){connected.onNew({...emptyMemo(),demo:false,date:new Date().toISOString().slice(0,10)});return;}
-              if (draft.items.length || draft.client)
-                setSaved([...saved, structuredClone(draft)]);
+              if (connected) {
+                connected.onNew({ ...emptyMemo(), demo: false, date: new Date().toISOString().slice(0, 10) });
+                return;
+              }
+              if (draft.items.length || draft.client) setSaved([...saved, structuredClone(draft)]);
               setDraft(emptyMemo());
               setPreviewMode("draft");
               setError("");
@@ -156,9 +195,11 @@ export function MemoStudio({
             }}
           >
             <Icon name="plus" />
-            New custom memo
+            {connected ? "Reset form" : "New custom memo"}
           </Button>
-          <Button disabled={!!connected&&(!connected.canSave||connected.busy)} onClick={save}>{connected?'Save Document':'Save local draft'}</Button>
+          <Button disabled={!!connected && (!connected.canSave || connected.busy)} onClick={save}>
+            {connected ? `Save ${titles[draft.kind]}` : "Save local draft"}
+          </Button>
         </div>
       </div>
       {!connected&&<section className="a-conversion-bar">
@@ -286,19 +327,29 @@ export function MemoStudio({
                   placeholder="Customer or external company"
                 />
               </Field>
-              <Field label="Client email">
-                <input
-                  name="memoEmail"
-                  type="email"
-                  value={draft.email}
-                  onChange={(e) => update("email", e.target.value)}
-                />
-              </Field>
               <Field label="Contact person">
                 <input
                   name="memoAttention"
                   value={draft.attention}
                   onChange={(e) => update("attention", e.target.value)}
+                />
+              </Field>
+              <Field label="Client phone">
+                <input
+                  name="memoPhone"
+                  type="tel"
+                  value={draft.phone || ""}
+                  maxLength={40}
+                  placeholder="e.g. 01711-000000"
+                  onChange={(e) => update("phone", e.target.value)}
+                />
+              </Field>
+              <Field label="Client email" wide>
+                <input
+                  name="memoEmail"
+                  type="email"
+                  value={draft.email}
+                  onChange={(e) => update("email", e.target.value)}
                 />
               </Field>
               <Field label="Client / site address" wide>
@@ -321,50 +372,61 @@ export function MemoStudio({
           <section className="a-panel">
             <header className="a-panel-header">
               <div>
-                <p className="a-overline">PRODUCTS & SERVICES</p>
-                <h2>Document items</h2>
-              </div>
-              <span className="a-chip">PRIVATE BDT</span>
-            </header>
-            <div className="a-item-picker">
-              <select
-                name="memoSelectedProduct"
-                aria-label={connected?"Add catalog product":"Add demo catalog product"}
-                value={selectedProduct}
-                onChange={(e) => setSelectedProduct(e.target.value)}
-              >
-                <option value="">Custom product / service line</option>
-                {products
-                  .filter((p) => p.status !== "ARCHIVED")
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.sku}
-                    </option>
-                  ))}
-              </select>
-              <Button
-                secondary
-                disabled={draft.items.length >= 200}
-                onClick={addLine}
-              >
-                <Icon name="plus" />
-                Add item
-              </Button>
-            </div>
-            <div className="a-lines">
-              {draft.items.length === 0 && (
-                <p className="a-table-empty">
-                  Select a catalog product or add a custom line.
+                <p className="a-overline">02 / THE SOLUTION</p>
+                <h2>Products, services &amp; line items</h2>
+                <p className="a-support">
+                  Select products or services from your catalog with pictures &amp; specs, or add a custom line.
                 </p>
-              )}
-              {draft.items.map((item, i) => (
+              </div>
+              <div className="a-solution-header-actions">
+                <Button secondary onClick={() => setShowCatalog(!showCatalog)}>
+                  <Icon name={showCatalog ? "minus" : "plus"} />
+                  {showCatalog ? "Hide catalog" : `Select product (${catalogEntries.length})`}
+                </Button>
+              </div>
+            </header>
+            {showCatalog && (
+              <CatalogPicker
+                entries={catalogEntries}
+                items={draft.items}
+                searchInputName="memoCatalogSearch"
+                targetLabel={titles[draft.kind].toLowerCase()}
+                notify={notify}
+                onAdd={(entry) =>
+                  addLine(
+                    entry.description ? `${entry.name} — ${entry.description}` : entry.name,
+                    entry.code,
+                    entry.unit,
+                    entry.unitPrice || "0",
+                  )
+                }
+              />
+            )}
+            {!draft.items.length && (
+              <Empty icon="box" title="No line items added yet">
+                Click &ldquo;Add to quote&rdquo; on any product above, or add a custom item below.
+              </Empty>
+            )}
+            <div className="a-lines">
+              {draft.items.map((item, i) => {
+                let rowTotal: string | null = null;
+                try {
+                  rowTotal = money(lineTotal(item));
+                } catch {
+                  rowTotal = null;
+                }
+                return (
                 <div className="a-line" key={item.id}>
                   <header>
                     <span className="a-line-number">
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <strong>{item.code || "Custom line"}</strong>
+                    <span className="a-line-total">
+                      {rowTotal ? `BDT ${rowTotal}` : "—"}
+                    </span>
                     <button
+                      type="button"
                       aria-label={`Remove memo item ${i + 1}`}
                       onClick={() =>
                         setDraft({
@@ -395,62 +457,143 @@ export function MemoStudio({
                     />
                   </Field>
                   <div className="a-line-fields">
-                    {(
-                      [
-                        ["quantity", "Quantity"],
-                        ["unit", "Unit"],
-                        ["unitPrice", "Unit price · BDT"],
-                        ["code", "Code"],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <Field label={`Item ${i + 1} ${label}`} key={key}>
-                        <input
-                          name={`memo-item-${i}-${key}`}
-                          value={item[key]}
-                          inputMode={
-                            key === "quantity" || key === "unitPrice"
-                              ? "decimal"
-                              : "text"
-                          }
-                          onChange={(e) =>
-                            setDraft({
-                              ...draft,
-                              items: draft.items.map((l) =>
-                                l.id === item.id
-                                  ? { ...l, [key]: e.target.value }
-                                  : l,
-                              ),
-                            })
-                          }
-                        />
-                      </Field>
-                    ))}
+                    <Field label={`Item ${i + 1} Quantity`}>
+                      <input
+                        name={`memo-item-${i}-quantity`}
+                        value={item.quantity}
+                        inputMode="decimal"
+                        placeholder="1"
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            items: draft.items.map((l) =>
+                              l.id === item.id ? { ...l, quantity: e.target.value } : l,
+                            ),
+                          })
+                        }
+                        onBlur={(e) =>
+                          setDraft({
+                            ...draft,
+                            items: draft.items.map((l) =>
+                              l.id === item.id
+                                ? { ...l, quantity: blurNormalizeDecimal(e.target.value, "1", 4) }
+                                : l,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label={`Item ${i + 1} Unit`}>
+                      <input
+                        name={`memo-item-${i}-unit`}
+                        value={item.unit}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            items: draft.items.map((l) =>
+                              l.id === item.id ? { ...l, unit: e.target.value } : l,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label={`Item ${i + 1} Unit price · BDT`}>
+                      <input
+                        name={`memo-item-${i}-unitPrice`}
+                        value={item.unitPrice}
+                        inputMode="decimal"
+                        placeholder="0"
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            items: draft.items.map((l) =>
+                              l.id === item.id ? { ...l, unitPrice: e.target.value } : l,
+                            ),
+                          })
+                        }
+                        onBlur={(e) =>
+                          setDraft({
+                            ...draft,
+                            items: draft.items.map((l) =>
+                              l.id === item.id
+                                ? { ...l, unitPrice: blurNormalizeDecimal(e.target.value, "0", 2) }
+                                : l,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label={`Item ${i + 1} Code`}>
+                      <input
+                        name={`memo-item-${i}-code`}
+                        value={item.code}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            items: draft.items.map((l) =>
+                              l.id === item.id ? { ...l, code: e.target.value } : l,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
                   </div>
                 </div>
-              ))}
+                );
+              })}
+            </div>
+            <div className="a-panel-bottom">
+              <Button secondary onClick={() => setShowCatalog(true)}>
+                <Icon name="search" /> Browse products &amp; services
+              </Button>
+              <Button
+                secondary
+                disabled={draft.items.length >= 200}
+                onClick={() => addLine()}
+              >
+                <Icon name="plus" /> Add custom line
+              </Button>
             </div>
           </section>
           <section className="a-panel">
             <header className="a-panel-header">
-              <h2>Totals & terms</h2>
+              <div>
+                <p className="a-overline">03 / THE DETAILS</p>
+                <h2>Totals &amp; terms</h2>
+              </div>
+              <span className="a-badge">BDT</span>
             </header>
             <div className="a-form-grid">
-              {(
-                [
-                  ["discount", "Memo discount · BDT"],
-                  ["taxPercent", "Memo tax percentage"],
-                  ["charges", "Memo service / delivery · BDT"],
-                ] as const
-              ).map(([key, label]) => (
-                <Field key={key} label={label}>
-                  <input
-                    name={`memo-${key}`}
-                    inputMode="decimal"
-                    value={draft[key]}
-                    onChange={(e) => update(key, e.target.value)}
-                  />
-                </Field>
-              ))}
+              <Field label={`Discount · fixed BDT${total ? ` (max ${money(total.subtotal)})` : ""}`}>
+                <input
+                  name="memo-discount"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={draft.discount}
+                  onChange={(e) => update("discount", e.target.value)}
+                  onBlur={(e) => update("discount", blurNormalizeDecimal(e.target.value, "0", 2))}
+                />
+              </Field>
+              <Field label="Tax percentage (%)">
+                <input
+                  name="memo-taxPercent"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={draft.taxPercent}
+                  onChange={(e) => update("taxPercent", e.target.value)}
+                  onBlur={(e) => update("taxPercent", blurNormalizeDecimal(e.target.value, "0", 2))}
+                />
+              </Field>
+              <Field label="Service / delivery charges · BDT">
+                <input
+                  name="memo-charges"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={draft.charges}
+                  onChange={(e) => update("charges", e.target.value)}
+                  onBlur={(e) => update("charges", blurNormalizeDecimal(e.target.value, "0", 2))}
+                />
+              </Field>
               <Field label="Issuer / prepared by">
                 <input
                   name="memoIssuer"
@@ -476,10 +619,11 @@ export function MemoStudio({
               </Field>
             </div>
             {total && (
-              <div className="a-editor-total">
-                <span>Grand total</span>
-                <strong>BDT {money(total.total)}</strong>
-              </div>
+              <QuoteTotalsBreakdown
+                itemCount={draft.items.length}
+                taxPercent={draft.taxPercent}
+                totals={total}
+              />
             )}
           </section>
           {!connected&&<section className="a-panel">
@@ -598,31 +742,37 @@ export function MemoStudio({
           </div>
         </div>
         <div className="a-preview-column">
-          <div className="a-preview-controls">
-            <label>
-              Layout{" "}
-              <select
-                name="memoPreviewMode"
-                value={previewMode}
-                onChange={(e) => setPreviewMode(e.target.value)}
-              >
-                <option value="draft">Draft</option>
-                {!connected&&<option value="demo-issued">
-                  Issued layout · DEMO specimen
-                </option>}
-              </select>
-            </label>
-          </div>
-          {validation ? (
-            <div className="a-validation" role="alert">
+          {connected?.sideTool}
+          {!connected && (
+            <div className="a-preview-controls">
+              <label>
+                Layout{" "}
+                <select
+                  name="memoPreviewMode"
+                  value={previewMode}
+                  onChange={(e) => setPreviewMode(e.target.value)}
+                >
+                  <option value="draft">Draft</option>
+                  <option value="demo-issued">Issued layout · DEMO specimen</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {validation && (
+            <div className="a-validation-inline" role="alert">
               {validation}
             </div>
-          ) : (
+          )}
+          {html ? (
             <DocumentPreview
-              presentation={connected?'draft':'review'}
+              presentation={connected ? "draft" : "review"}
               html={html}
               label={`${titles[draft.kind]} preview`}
             />
+          ) : (
+            <div className="a-validation" role="alert">
+              {validation || "Enter valid document details to render preview."}
+            </div>
           )}
         </div>
       </div>
