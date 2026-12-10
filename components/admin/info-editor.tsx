@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { InfoImage, InfoSections } from "@/components/site/info-document";
 import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
@@ -10,7 +11,7 @@ import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { contentInput, infoLimits } from "@/lib/business/validation";
 import { href, locales, type Locale } from "@/lib/i18n";
 import { infoContactLabel, infoDocument, infoLabels, type InfoDocument } from "@/lib/info-content";
-import { infoPageKeys, infoPath, type InfoPageKey } from "@/lib/info-routes";
+import { infoGroups, infoPath, type InfoPageKey } from "@/lib/info-routes";
 import type { PublicSnapshot } from "@/lib/public-snapshot";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
@@ -20,9 +21,31 @@ import "@/components/site/info-page.css";
 
 type EditorProps = { actor: AccessProfile; notify: (message: string) => void };
 type ContentDraft = z.infer<typeof contentInput>;
-type PageRow = { id: string; revision: number; status: string; draft: unknown };
+type PageRow = { id: string; slug?: string; revision: number; status: string; draft: unknown };
 type DocumentImage = InfoDocument["image"];
 type DocumentSection = InfoDocument["sections"][number];
+
+const infoCardMeta: Record<InfoPageKey, { icon: IconName; hint: string }> = {
+  info: { icon: "globe", hint: "Hub & links directory" },
+  about: { icon: "architecture", hint: "Company story & approach" },
+  "our-team": { icon: "users", hint: "Team cards, roles & portraits" },
+  certificate: { icon: "clipboard", hint: "Credentials & certificates" },
+  terms: { icon: "file", hint: "Quotation & order terms" },
+  privacy: { icon: "shield", hint: "Data & browser storage" },
+  "return-policy": { icon: "swap", hint: "Returns & replacements" },
+};
+
+const selectorGroups: { label: string; keys: readonly InfoPageKey[] }[] = [
+  { label: "Overview", keys: ["info"] },
+  { label: "Company", keys: infoGroups.company },
+  { label: "Policies", keys: infoGroups.policies },
+];
+
+function pageStatusBadge(status?: string) {
+  if (status === "PUBLISHED") return { label: "Published", className: "a-status-label status-good" };
+  if (status === "DRAFT") return { label: "Draft saved", className: "a-status-label status-warn" };
+  return { label: "Default", className: "a-status-label status-muted" };
+}
 
 function initialDocument(pages: PublicSnapshot["pages"], page: InfoPageKey, locale: Locale, draft?: ContentDraft) {
   return infoDocument(pages, page, locale, draft && {
@@ -133,17 +156,28 @@ function InfoFields({ actor, page, locale, document, onChange, disabled, uploadi
       </section>
     ))}
     <section className="a-panel a-panel-pad">
+      {sections.length === 0 && (
+        <p className="a-support a-info-empty-hint">
+          {page === "our-team"
+            ? "No team members added yet. Add cards for CEO, CFO, co-founder, and key roles below."
+            : page === "certificate"
+              ? "No credentials added yet. Add certificates or quality credentials below."
+              : "No sections added yet."}
+        </p>
+      )}
       <Button secondary disabled={disabled || uploading || sections.length >= infoLimits.sections}
         onClick={() => onChange({ sections: [...sections, { heading: "", text: "" }] })}>Add {sectionName.toLowerCase()}</Button>
     </section>
   </>;
 }
 
-function InfoPageForm({ actor, notify, page, row: initialRow, changePage, stored }: EditorProps & {
+function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyChange, onBusyChange, onStatusChange }: EditorProps & {
   page: InfoPageKey;
   row?: PageRow;
-  changePage: (page: InfoPageKey) => void;
   stored?: ContentDraft;
+  onDirtyChange: (dirty: boolean) => void;
+  onBusyChange: (busy: boolean) => void;
+  onStatusChange: (page: InfoPageKey, status?: string) => void;
 }) {
   const confirm = useConfirm();
   const { pages } = usePublished();
@@ -159,15 +193,22 @@ function InfoPageForm({ actor, notify, page, row: initialRow, changePage, stored
   }));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const document = documents[locale];
   const canEdit = hasAccess(actor, row ? "content.update" : "content.create");
   const canPublish = hasAccess(actor, "content.publish");
 
+  useEffect(() => {
+    onBusyChange(busy || uploading);
+  }, [busy, uploading, onBusyChange]);
+
+  useEffect(() => {
+    onStatusChange(page, row?.status);
+  }, [page, row?.status, onStatusChange]);
+
   function edit(patch: Partial<InfoDocument>) {
     setDocuments(current => ({ ...current, [locale]: { ...current[locale], ...patch } }));
-    setDirty(true);
+    onDirtyChange(true);
   }
 
   function save(publish: boolean) {
@@ -202,7 +243,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, changePage, stored
       try {
         const saved = await api<PageRow>("content", row ? "PUT" : "POST", result.data);
         setRow(saved);
-        setDirty(false);
+        onDirtyChange(false);
         if (publish) {
           const published = await api<PageRow>(`content/${saved.id}/publish`, "POST", { revision: saved.revision });
           setRow(published);
@@ -247,35 +288,35 @@ function InfoPageForm({ actor, notify, page, row: initialRow, changePage, stored
     });
   }
 
+  const statusBadge = pageStatusBadge(row?.status);
+  const pageTitle = page === "info" ? "Info landing page" : infoLabels[page].en;
+
   return <>
     <section className="a-panel a-panel-pad">
-      <div className="a-form-grid">
-        <Field label="Info page">
-          <select name="infoPage" value={page} disabled={busy || uploading} onChange={event => {
-            const next = infoPageKeys.find(key => key === event.target.value);
-            if (!next) return;
-            if (!dirty) changePage(next);
-            else confirm({
-              title: "Discard unsaved changes?",
-              message: "Save your draft before opening another Info page if you want to keep these changes.",
-              confirmLabel: "Discard changes",
-              onConfirm: () => changePage(next),
-            });
-          }}>
-            {infoPageKeys.map(key => <option key={key} value={key}>{key === "info" ? "Info landing page" : infoLabels[key].en}</option>)}
-          </select>
-        </Field>
-        <Field label="Editing language">
-          <select name="infoLanguage" value={locale} disabled={busy || uploading}
-            onChange={event => setLocale(event.target.value === "bn" ? "bn" : "en")}>
-            {locales.map(language => <option key={language} value={language}>{language === "en" ? "English" : "Bengali"}</option>)}
-          </select>
-        </Field>
+      <div className="a-info-active-bar">
+        <div>
+          <div className="a-info-active-heading">
+            <h2>{pageTitle}</h2>
+            <span className={statusBadge.className}>{statusBadge.label}</span>
+          </div>
+          <p className="a-support">
+            {row?.status === "PUBLISHED" ? "A published version is live on the website." : row ? "Draft saved privately. The public page still shows default content." : "Showing built-in default content until you publish custom changes."}
+          </p>
+        </div>
+        <div className="a-info-active-controls">
+          <div className="a-tabs" role="group" aria-label="Editing language">
+            {locales.map(language => (
+              <button key={language} type="button" aria-pressed={language === locale} disabled={busy || uploading}
+                onClick={() => setLocale(language)}>
+                {language === "en" ? "English" : "Bengali"}
+              </button>
+            ))}
+          </div>
+          <Link className="a-button a-button-secondary" href={href(locale, infoPath(page))} target="_blank" rel="noopener">
+            Open public page <Icon name="diagonal" />
+          </Link>
+        </div>
       </div>
-      <p className="a-support">
-        {row?.status === "PUBLISHED" ? "A published version is live." : row ? "Draft only. The public page shows default content." : "The public page shows default content."}
-      </p>
-      <Link className="a-button a-button-secondary" href={href(locale, infoPath(page))} target="_blank" rel="noopener">Open public page</Link>
     </section>
     <InfoFields key={locale} actor={actor} page={page} locale={locale} document={document} onChange={edit}
       disabled={!canEdit || busy} uploading={uploading} onUploadingChange={setUploading} />
@@ -289,7 +330,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, changePage, stored
             const leader = legacyLeadership[locale];
             if (leader) {
               setLegacyLeadership(current => ({ ...current, [locale]: { ...leader, photo: image?.src } }));
-              setDirty(true);
+              onDirtyChange(true);
             }
           }} />
       </details>
@@ -314,13 +355,19 @@ function InfoPageForm({ actor, notify, page, row: initialRow, changePage, stored
   </>;
 }
 
-function LoadInfoPage({ page, changePage, actor, notify }: EditorProps & {
+function LoadInfoPage({ page, changePage, actor, notify, onDirtyChange, onBusyChange, onStatusChange }: EditorProps & {
   page: InfoPageKey;
   changePage: (page: InfoPageKey) => void;
+  onDirtyChange: (dirty: boolean) => void;
+  onBusyChange: (busy: boolean) => void;
+  onStatusChange: (page: InfoPageKey, status?: string) => void;
 }) {
   const remote = useRemote<PageRow[]>(`content?slug=${page}`);
   const row = remote.data?.[0];
   const stored = row ? contentInput.safeParse(row.draft) : undefined;
+  useEffect(() => {
+    if (!remote.loading && !remote.error) onStatusChange(page, row?.status);
+  }, [page, row?.status, remote.loading, remote.error, onStatusChange]);
   if (remote.loading) return <section className="a-panel a-panel-pad" role="status">Loading Info page…</section>;
   if (remote.error || stored?.success === false) return <section className="a-panel a-panel-pad">
     <p role="alert">{remote.error || "The saved page could not be opened."}</p>
@@ -329,12 +376,98 @@ function LoadInfoPage({ page, changePage, actor, notify }: EditorProps & {
       <Button secondary onClick={() => changePage(page === "info" ? "about" : "info")}>Open another Info page</Button>
     </div>
   </section>;
-  return <InfoPageForm page={page} row={row} stored={stored?.data} changePage={changePage} actor={actor} notify={notify} />;
+  return <InfoPageForm page={page} row={row} stored={stored?.data} actor={actor} notify={notify}
+    onDirtyChange={onDirtyChange} onBusyChange={onBusyChange} onStatusChange={onStatusChange} />;
 }
 
 export function InfoEditor({ actor, notify }: EditorProps) {
+  const confirm = useConfirm();
   const [page, setPage] = useState<InfoPageKey>("about");
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [statusOverrides, setStatusOverrides] = useState<Partial<Record<InfoPageKey, string>>>({});
+  const overview = useRemote<PageRow[]>("content");
+
+  const handleStatusChange = useCallback((target: InfoPageKey, status?: string) => {
+    setStatusOverrides(current => (current[target] === status ? current : { ...current, [target]: status }));
+  }, []);
+
+  const statuses: Partial<Record<InfoPageKey, string>> = {};
+  for (const row of overview.data ?? []) {
+    if (row.slug && row.slug in infoCardMeta) statuses[row.slug as InfoPageKey] = row.status;
+  }
+  Object.assign(statuses, statusOverrides);
+
+  function selectPage(next: InfoPageKey) {
+    if (busy || next === page) return;
+    const switchTo = () => {
+      setDirty(false);
+      setPage(next);
+    };
+    if (!dirty) switchTo();
+    else confirm({
+      title: "Discard unsaved changes?",
+      message: "Save your draft before opening another Info page if you want to keep these changes.",
+      confirmLabel: "Discard changes",
+      onConfirm: switchTo,
+    });
+  }
+
   return <div className="a-administration-stack">
-    <LoadInfoPage key={page} page={page} changePage={setPage} actor={actor} notify={notify} />
+    <section className="a-panel a-panel-pad" aria-label="Info pages directory">
+      <div className="a-info-directory-head">
+        <div>
+          <h2>Select an Info page to edit</h2>
+          <p className="a-support">Choose any company or policy page below to edit its English and Bengali content, images, team profiles, or SEO.</p>
+        </div>
+      </div>
+      <div className="a-info-groups">
+        {selectorGroups.map(group => (
+          <div key={group.label} className="a-info-group">
+            <h3 className="a-info-group-title">{group.label}</h3>
+            <div className="a-info-grid">
+              {group.keys.map(key => {
+                const { icon, hint } = infoCardMeta[key];
+                const badge = pageStatusBadge(statuses[key]);
+                const active = key === page;
+                const label = key === "info" ? "Info landing page" : infoLabels[key].en;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="a-info-card"
+                    aria-pressed={active}
+                    disabled={busy}
+                    onClick={() => selectPage(key)}
+                  >
+                    <span className="a-info-card-top">
+                      <span className="a-info-card-title">
+                        <Icon name={icon} />
+                        <strong>{label}</strong>
+                      </span>
+                      <span className={badge.className}>{badge.label}</span>
+                    </span>
+                    <span className="a-info-card-meta">
+                      <code>/{infoPath(key)}</code>
+                      <span>{hint}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+    <LoadInfoPage
+      key={page}
+      page={page}
+      changePage={selectPage}
+      actor={actor}
+      notify={notify}
+      onDirtyChange={setDirty}
+      onBusyChange={setBusy}
+      onStatusChange={handleStatusChange}
+    />
   </div>;
 }

@@ -526,3 +526,131 @@
     grid-template-columns: 1fr;
   }
 }
+
+.a-info-directory-head {
+  margin-bottom: 14px;
+}
+
+.a-info-groups {
+  display: grid;
+  gap: 16px;
+}
+
+.a-info-group {
+  display: grid;
+  gap: 8px;
+}
+
+.a-info-group-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-secondary);
+}
+
+.a-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.a-workspace button.a-info-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--sf-radius-control);
+  background: var(--ui-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.a-workspace button.a-info-card:hover:not(:disabled) {
+  border-color: var(--sf-brass);
+  background: var(--ui-tint);
+}
+
+.a-workspace button.a-info-card[aria-pressed="true"] {
+  border-color: var(--sf-brass);
+  background: var(--sf-brass-tint);
+  box-shadow: inset 3px 0 0 var(--sf-brass);
+}
+
+.a-info-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.a-info-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ui-ink);
+  font-size: 14px;
+}
+
+.a-info-card-title svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--sf-brass);
+}
+
+.a-info-card-title strong {
+  overflow-wrap: anywhere;
+}
+
+.a-info-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--ui-secondary);
+}
+
+.a-info-card-meta code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ui-ink);
+  opacity: 0.78;
+}
+
+.a-info-active-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.a-info-active-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.a-info-active-heading h2 {
+  margin: 0;
+}
+
+.a-info-active-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.a-info-empty-hint {
+  margin-bottom: 12px;
+}
