@@ -139,7 +139,7 @@ function HomeListing({ items, empty }: { items: { label: string; href: string }[
 export function HomeContent({ locale }: { locale: Locale }) {
   const site = usePublished();
   const { categories, connected, pages } = site;
-  const { domains, projects, partners, products, featured, services, reviews } = homepageCollections(site);
+  const { domains, projects, partners, products, featured, services, reviews } = homepageCollections(site, locale);
   const home = pages.home?.en?.body;
   const entries = Object.keys(pages).sort().flatMap((slug) => {
     const page = pages[slug]?.en;
@@ -215,7 +215,12 @@ export function HomeContent({ locale }: { locale: Locale }) {
                   </Link>
                   {children.length > 0 && (
                     <details className="storefront-domain-branches">
-                      <summary>Subcategories <Icon name="chevron" /></summary>
+                      <summary>
+                        <span>
+                          Subcategories <span className="storefront-domain-count">{children.length}</span>
+                        </span>
+                        <Icon name="chevron" />
+                      </summary>
                       <ul>
                         {children.map((child) => (
                           <li key={child.id}>

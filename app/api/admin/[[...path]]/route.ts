@@ -83,7 +83,7 @@ async function handle(request:Request,{params}:Context) {
         case 'document-settings':result=await documentSettings();break;
         case 'system-status':{await prisma.databaseHealthCheck.count();result={database:true,storageDriver:process.env.AIA_STORAGE_DRIVER||'unconfigured',storageVerification:process.env.AIA_STORAGE_PRIVATE_VERIFIED==='true',remotePdfConfigured:!!process.env.AIA_PDF_BROWSER_WS,localPdfOnly:process.env.AIA_STORAGE_DRIVER==='local',mfaEnabled:process.env.AIA_MFA_ENABLED==='true',productionAuthVerified:process.env.AIA_PRODUCTION_AUTH_VERIFIED==='true',automaticMigrations:false,backups:'Operator-managed private backups; no database reset or automatic restore.'};break;}
         case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined});break;
-        case "categories":result=await prisma.category.findMany({where:operationalCategory,include:{translations:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200});break;
+        case "categories":result=await prisma.category.findMany({where:operationalCategory,include:{translations:true,_count:{select:{products:{where:{archivedAt:null}},services:{where:{status:{not:"ARCHIVED"}}},children:{where:{status:{not:"ARCHIVED"}}}}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200});break;
         case "services":result=await prisma.service.findMany({where:q?{OR:[{slug:{contains:q,mode:'insensitive'}},{translations:{some:{name:{contains:q,mode:'insensitive'}}}}]}:{},include:{translations:true,products:true},orderBy:{id:"asc"},skip,take:20});break;
         case "projects":case "content":result=id?await prisma.contentEntry.findUnique({where:{id},include:{translations:true,revisions:{orderBy:{revision:"desc"},take:10}}}):await prisma.contentEntry.findMany({where:{...(resource==="projects"?{kind:"PROJECT" as const}:{kind:url.searchParams.get("kind")==="CAREER"?"CAREER" as const:"PAGE" as const}),...(url.searchParams.get("slug")?{slug:url.searchParams.get("slug")!}:{})},include:{translations:true},orderBy:{updatedAt:"desc"},skip,take:20});break;
         case "company":result=await prisma.companySettings.findUnique({where:{id:"company"}});break;
@@ -109,7 +109,7 @@ async function handle(request:Request,{params}:Context) {
         case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:true},orderBy:{receivedAt:"desc"},skip,take:20});break;
         case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
         case "documents":result=await prisma.businessDocument.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});break;
-        case "inventory":result=await prisma.inventory.findMany({where:q?{product:{OR:[{sku:{contains:q,mode:"insensitive"}},{slug:{contains:q,mode:"insensitive"}}]}}:{},include:{product:{select:{id:true,sku:true,slug:true,stockMovements:{where:{demoScope:null},orderBy:{recordedAt:'desc'},take:20}}}},orderBy:{productId:"asc"},skip,take:20});break;
+        case "inventory":result=await prisma.inventory.findMany({where:{product:{archivedAt:null,...(q?{OR:[{sku:{contains:q,mode:"insensitive"}},{slug:{contains:q,mode:"insensitive"}},{translations:{some:{name:{contains:q,mode:"insensitive"}}}}]}:{})}},include:{product:{select:{id:true,sku:true,slug:true,unit:true,status:true,draft:true,translations:{where:{locale:"en"},select:{name:true}},category:{select:{id:true,slug:true,translations:{where:{locale:"en"},select:{name:true}},parent:{select:{id:true,slug:true,translations:{where:{locale:"en"},select:{name:true}}}}}},stockMovements:{where:{demoScope:null},orderBy:{recordedAt:'desc'},take:20}}}},orderBy:[{product:{sortOrder:"asc"}},{productId:"asc"}],skip,take:20});break;
         case "media": {
           const images=url.searchParams.get("images");
           const publicImages=images==="public";
@@ -155,7 +155,7 @@ async function handle(request:Request,{params}:Context) {
         case "requests":result=await requestAction(actor,id,action,body);break;
         default:throw new HttpError(501,"WRITE_WORKFLOW_NOT_CONNECTED");
       }
-      if(["products","categories","services","company","content","projects"].includes(resource))revalidateTag("public-cms",{expire:0});
+      if(["products","categories","services","company","content","projects","inventory"].includes(resource))revalidateTag("public-cms",{expire:0});
     }
     if(resource==='sales'&&request.method==='GET'&&hasAccess(actor,'payments.view')&&Array.isArray(result)&&result.length){
       const saleIds=result.map(sale=>String((sale as {id:string}).id));

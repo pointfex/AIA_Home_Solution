@@ -9,9 +9,9 @@ import {categoryHierarchyError,readShowPublicPrice} from "@/lib/business/policy"
 import {productInput,categoryInput,productPublicSchema,priceVisibilitySettingsInput} from "@/lib/business/validation";
 import {HttpError,serializable,audit} from "./security";
 export async function listProducts(user:AccessProfile,page:number,query:string,filters:{status?:string;categoryId?:string}={}) {
-  const where:Prisma.ProductWhereInput={...(filters.status==='ARCHIVED'?{status:'ARCHIVED'}:{archivedAt:null,...(['DRAFT','PUBLISHED'].includes(filters.status||'')?{status:filters.status as 'DRAFT'|'PUBLISHED'}:{})}),...(filters.categoryId?{categoryId:filters.categoryId}:{}),...(query?{OR:[{sku:{contains:query,mode:"insensitive"}},{translations:{some:{name:{contains:query,mode:"insensitive"}}}}]}:{})};
+  const where:Prisma.ProductWhereInput={...(filters.status==='ARCHIVED'?{status:'ARCHIVED'}:{archivedAt:null,...(['DRAFT','PUBLISHED'].includes(filters.status||'')?{status:filters.status as 'DRAFT'|'PUBLISHED'}:{})}),...(filters.categoryId?{OR:[{categoryId:filters.categoryId},{category:{parentId:filters.categoryId}}]}:{}),...(query?{OR:[{sku:{contains:query,mode:"insensitive"}},{translations:{some:{name:{contains:query,mode:"insensitive"}}}}]}:{})};
   const canPrice=hasAccess(user,"pricing.view");
-  const [rows,total,settings]=await Promise.all([prisma.product.findMany({where,take:20,skip:(page-1)*20,orderBy:[{sortOrder:"asc"},{id:"asc"}],include:{translations:true,category:{include:{translations:true}},...(hasAccess(user,'inventory.view')?{inventory:true}:{}),...(canPrice?{privatePrice:true}:{})}}),prisma.product.count({where}),prisma.companySettings.findUnique({where:{id:"company"},select:{numberingPreferences:true}})]);
+  const [rows,total,settings]=await Promise.all([prisma.product.findMany({where,take:20,skip:(page-1)*20,orderBy:[{sortOrder:"asc"},{id:"asc"}],include:{translations:true,category:{include:{translations:true,parent:{select:{id:true,status:true}}}},...(hasAccess(user,'inventory.view')?{inventory:true}:{}),...(canPrice?{privatePrice:true}:{})}}),prisma.product.count({where}),prisma.companySettings.findUnique({where:{id:"company"},select:{numberingPreferences:true}})]);
   return {rows,total,page,pageSize:20,showPublicPrice:readShowPublicPrice(settings?.numberingPreferences)};
 }
 export async function saveProduct(user:AccessProfile,raw:unknown) {
@@ -48,6 +48,8 @@ export async function saveCategory(user:AccessProfile,raw:unknown) {
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
     if(old?.status==='ARCHIVED')throw new HttpError(409,'CATEGORY_ARCHIVED');
     if(old?.status==="PUBLISHED"&&!hasAccess(user,"categories.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");
+    const duplicateSlug=await tx.category.findFirst({where:{slug:input.slug,...(old?{id:{not:old.id}}:{})},select:{id:true}});
+    if(duplicateSlug)throw new HttpError(409,"SLUG_EXISTS");
     await assertPublicIdentitySafe(tx,input);
     let ancestor=input.parentId;const visited=new Set([input.id]);
     if(input.parentId){const parent=await tx.category.findUnique({where:{id:input.parentId},select:{parentId:true,status:true}});const activeChildren=old?await tx.category.count({where:{parentId:old.id,status:{not:"ARCHIVED"}}}):0;const hierarchyErr=categoryHierarchyError({hasParentId:true,parentFound:Boolean(parent&&parent.status!=="ARCHIVED"),parentHasParent:Boolean(parent?.parentId),parentPublished:parent?.status==="PUBLISHED",publishing:input.publish,hasActiveChildren:activeChildren>0});if(hierarchyErr)throw new HttpError(422,hierarchyErr);}

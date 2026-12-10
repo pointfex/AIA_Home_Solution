@@ -28,6 +28,18 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-11 — 2-Layer Categories & Sub-categories Hierarchy UI, Inventory/Stock UX & Admin↔Storefront Cache Sync (`feat/catalog-admin-cms-pdf`)
+
+- **Summary**: Audited end-to-end Parent/Child Category, Stock/Inventory, and Storefront sync (`publishedSite`), fixed backend/taxonomy/filter/fallback bugs, and redesigned Admin Categories & Storefront sub-category navigation without AI slop.
+- **Changes**:
+  - `lib/catalog-taxonomy.ts`, `lib/server/published.ts`, `lib/server/catalog.ts`, `app/api/admin/[[...path]]/route.ts`: Preserved Admin `sortOrder` for both Layer 1 and Layer 2 domains in `publishedCatalogDomains(categories, locale)`, added Bengali->English translation fallback in `publishedSite()` so `/bn` never renders blank category buttons, guarded public `Service` queries when a parent category is Draft, updated `listProducts` category filter to include sub-categories when filtering by a Parent category, returned `_count` metrics on `GET /api/admin/categories`, excluded archived products and added name/category/availability fields + name search on `GET /api/admin/inventory`, added `409 SLUG_EXISTS` conflict checks in `saveCategory`, and included `inventory` in `revalidateTag("public-cms", { expire: 0 })`.
+  - `lib/admin/format-error.ts`: Mapped category hierarchy and stock error codes (`CATEGORY_MAX_TWO_LAYERS`, `CATEGORY_HAS_CHILDREN`, `PUBLISH_PARENT_CATEGORY_FIRST`, `PUBLISH_CATEGORY_FIRST`, `ARCHIVE_OR_MOVE_CATEGORY_CONTENT_FIRST`, `INSUFFICIENT_STOCK`, `INVENTORY_NOT_FOUND`, etc.).
+  - `components/admin/live-catalog.tsx`, `components/admin/live-operations.tsx`, `app/admin.css`: Replaced the flat 52-row category table in `LiveCategories` with summary cards, instant search/state filters (`Attention needed` for published sub-categories under a Draft parent), collapsible Layer 1 Parent → Layer 2 Sub-category architectural tree cards, `+ Add sub` quick trigger, confirmation on unpublishing populated parents, and accessible Add/Edit modal dialog; added Draft-category visibility warnings & stock health badges in `LiveCatalog`; added readable product names, categories, storefront availability hints, and a dropdown product selector in `LiveOperations` Inventory.
+  - `components/site/category-filter.tsx`, `components/site/catalog.tsx`, `components/site/home-content.tsx`, `lib/storefront-content.ts`, `app/design-tokens.css`, `components/site/storefront.css`: Fixed `CategoryOption` branch auto-expansion on external URL navigation, showed category counts (`0` muted), added category breadcrumb + published description + interactive sub-category chip strip in `Catalog`, and localized Homepage `Top catalogs` domain/subcategory counts.
+  - `scripts/phase-b.test.mjs`: Added unit test verifying Admin `sortOrder` preservation and bilingual fallback in `publishedCatalogDomains`.
+- **Verification**:
+  - `pnpm lint`, `pnpm exec tsc --noEmit`, `NODE_OPTIONS="--experimental-strip-types" pnpm test` (`73/73` pass), `pnpm db:restore:check` (`7/7` pass), and `pnpm build` passed; live headless Chromium verification (`1440x900` light/dark & `375x812` mobile) verified Admin Category/Sub-category creation, Parent filtering in Products, Inventory stock adjustment & reorder threshold, live Homepage/Storefront sync, `/bn` fallback, Draft-parent visibility guard, zero console/page/5xx errors, and zero overflow.
+
 ### 2026-12-10 — Company-logo architectural preloader (`feat/brand-preloader`)
 
 - **Summary**: Added a full-viewport branded preloader displaying the official AIA Home Solutions BD light/dark logo and animated brass edge-light sweep on initial page loads.

@@ -130,6 +130,30 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     "Too many PDF archive requests. Please wait a few minutes and try again.",
   PROTECTED_DOCUMENT_REQUIRES_ROOT:
     "This document references a protected root identity and can only be archived by Root Admin.",
+  CATEGORY_MAX_TWO_LAYERS:
+    "Categories only allow 2 layers (Parent → Sub-category). Select a top-level Parent category.",
+  CATEGORY_HAS_CHILDREN:
+    "This category has sub-categories, so it must stay at top level (Layer 1).",
+  PUBLISH_PARENT_CATEGORY_FIRST:
+    "Publish the parent category first before publishing this sub-category.",
+  PUBLISH_CATEGORY_FIRST:
+    "Publish the product's category (and parent category) before publishing this product.",
+  ARCHIVE_OR_MOVE_CATEGORY_CONTENT_FIRST:
+    "Move or archive all sub-categories, products, and services in this category before archiving it.",
+  PARENT_NOT_FOUND:
+    "The selected parent category could not be found or has been archived.",
+  CATEGORY_CYCLE:
+    "A category cannot be placed inside itself.",
+  CATEGORY_ARCHIVED:
+    "This category has been archived and cannot be edited.",
+  CATEGORY_REQUIRED:
+    "Please select an active category.",
+  INSUFFICIENT_STOCK:
+    "Adjustment rejected: resulting stock cannot go below zero.",
+  INVENTORY_NOT_FOUND:
+    "Inventory record not found or the product has been archived.",
+  IDEMPOTENCY_CONFLICT:
+    "A conflicting adjustment was already submitted with this request key. Please reload and try again.",
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -139,6 +163,10 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Name",
   description: "Description",
   categoryId: "Category",
+  parentId: "Parent Category",
+  productId: "Product",
+  delta: "Stock Quantity Change",
+  reorderPoint: "Reorder Point",
   category: "Category",
   unit: "Unit",
   unitPrice: "Unit Price",
