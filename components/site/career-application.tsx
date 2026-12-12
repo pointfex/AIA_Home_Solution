@@ -1,6 +1,4 @@
-/** @jsxRuntime classic */
 "use client";
-import * as React from 'react';
 import {useRef,useState,type ChangeEvent,type FormEvent} from 'react';
 import type {Locale} from '@/lib/i18n';
 
@@ -17,14 +15,17 @@ export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
  const [message,setMessage]=useState('');
  const [done,setDone]=useState(false);
  const [saved,setSaved]=useState(false);
+ const [resumeUploaded,setResumeUploaded]=useState(false);
 
  async function getReceipt(){
   const response=await fetch('/api/careers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload.current)});
   const data=await response.json();
   if(!response.ok)throw Error(data.error);
-  receipt.current=data as Receipt;
+  const nextReceipt=data as Receipt;
+  receipt.current=nextReceipt;
+  setResumeUploaded(!!nextReceipt.resumeUploaded);
   setSaved(true);
-  return receipt.current;
+  return nextReceipt;
  }
 
  function chooseFile(event:ChangeEvent<HTMLInputElement>){
@@ -84,7 +85,7 @@ export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
    <label>{bn?'ইমেইল':'Email'}<input name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={254}/></label>
    <label><input name="consent" type="checkbox" required/>{bn?'নিয়োগের জন্য আমার আবেদন ও CV সংরক্ষণ ও পর্যালোচনায় AIA-কে সম্মতি দিচ্ছি।':'I consent to AIA storing and reviewing my application and CV for recruitment.'}</label>
   </fieldset>
-  <label>{bn?'CV (PDF, ঐচ্ছিক)':'CV (PDF, optional)'}<input name="resume" type="file" disabled={busy||done||saved&&!!receipt.current?.resumeUploaded} accept=".pdf,application/pdf" onChange={chooseFile}/></label>
+  <label>{bn?'CV (PDF, ঐচ্ছিক)':'CV (PDF, optional)'}<input name="resume" type="file" disabled={busy||done||(saved&&resumeUploaded)} accept=".pdf,application/pdf" onChange={chooseFile}/></label>
   <p className="content-note">{bn?'শুধুমাত্র PDF · সর্বোচ্চ ২ MB। নিরাপত্তা স্ক্যান সম্পন্ন না হওয়া পর্যন্ত CV কোয়ারেন্টাইনে থাকবে।':'PDF only · Maximum 2 MB. CV files remain quarantined until security scanning is enabled.'}</p>
   <button type="submit" disabled={busy||done} className="button button-gold">{busy?(bn?'জমা হচ্ছে…':'Submitting…'):saved?(bn?'CV পুনরায় আপলোড করুন':'Retry CV upload'):(bn?'আবেদন জমা দিন':'Submit application')}</button>
   {message&&<p role="status">{message}</p>}
