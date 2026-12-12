@@ -156,10 +156,10 @@ test("WBS 6.3 & 7.5: jobPublicSchema, CV upload rules, private storage, and RBAC
     resolve("lib/server/resume-upload.ts"),
     "utf8",
   );
-  assert.match(resumeUploadSrc, /3\*1024\*1024/);
-  assert.match(resumeUploadSrc, /'image\/jpeg','image\/png','image\/webp'/);
-  assert.match(resumeUploadSrc, /mime==='text\/plain'/);
-  assert.match(resumeUploadSrc, /mime==='application\/pdf'/);
+  assert.match(resumeUploadSrc, /2\*1024\*1024/);
+  assert.match(resumeUploadSrc, /file\.name\.toLowerCase\(\)\.endsWith\('\.pdf'\)/);
+  assert.match(resumeUploadSrc, /file\.type!=='application\/pdf'/);
+  assert.match(resumeUploadSrc, /PDF_RESUME_REQUIRED/);
   assert.match(resumeUploadSrc, /%PDF-/);
   assert.match(resumeUploadSrc, /%%EOF/);
   assert.match(resumeUploadSrc, /status='QUARANTINED'/);

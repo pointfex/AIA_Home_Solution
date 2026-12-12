@@ -466,11 +466,13 @@ function PageContent({
             <h2>{d.vacancies}</h2>
             {openJobs.length ? (
               openJobs.map((job) => (
-                <p key={job.slug}>
-                  <Link className="text-link" href={href(locale, `careers/${job.slug}`)}>
-                    {job.title[locale]} · {job.team[locale]} ({job.location[locale]})
-                  </Link>
-                </p>
+                <article className="career-vacancy" key={job.slug}>
+                  <div>
+                    <h3><Link className="text-link" href={href(locale, `careers/${job.slug}`)}>{job.title[locale]}</Link></h3>
+                    <p>{job.team[locale]} · {job.location[locale]}</p>
+                  </div>
+                  <Link className="button button-gold" href={`${href(locale, `careers/${job.slug}`)}#job-application-form`}>{locale === "bn" ? "আবেদন করুন" : "Apply now"}</Link>
+                </article>
               ))
             ) : (
               <>
@@ -499,7 +501,7 @@ function PageContent({
       <ul>{job.responsibilities.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
       <h2 className="subheading">{d.requirements}</h2>
       <ul>{job.requirements.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
-      {job.applicationsOpen?<CareerApplication slug={job.slug} locale={locale}/>:<p className="content-note">{locale==='bn'?'\u0986\u09ac\u09c7\u09a6\u09a8 \u09ac\u09a8\u09cd\u09a7\u0964':'Applications are closed.'}</p>}
+      {job.applicationsOpen?<><Link className="button button-gold career-apply-cta" href="#job-application-form">{d.applyNow}</Link><CareerApplication slug={job.slug} locale={locale}/></>:<p className="content-note">{locale==='bn'?'\u0986\u09ac\u09c7\u09a6\u09a8 \u09ac\u09a8\u09cd\u09a7\u0964':'Applications are closed.'}</p>}
     </div></section>:null;
   }
   if (page === "careers")

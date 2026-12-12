@@ -112,6 +112,7 @@ const en = {
   careersIntro:
     "Future opportunities across design, technology, operations, and customer support will be published here.",
   vacancies: "Current opportunities",
+  applyNow: "Apply now",
   noJobs: "No open positions are published at the moment.",
   noJobsDetail:
     "Check back for verified job descriptions and application details. We are not collecting applications yet.",
@@ -290,6 +291,7 @@ const bn: Dictionary = {
   careersIntro:
     "নকশা, প্রযুক্তি, পরিচালনা ও গ্রাহকসেবায় ভবিষ্যৎ সুযোগ এখানে প্রকাশ করা হবে।",
   vacancies: "বর্তমান সুযোগ",
+  applyNow: "এখনই আবেদন করুন",
   noJobs: "এই মুহূর্তে কোনো নিয়োগ বিজ্ঞপ্তি প্রকাশিত নেই।",
   noJobsDetail:
     "যাচাইকৃত পদের বিবরণ ও আবেদনের তথ্যের জন্য পরে দেখুন। এখন আবেদন গ্রহণ করা হচ্ছে না।",

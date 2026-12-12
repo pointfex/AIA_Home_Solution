@@ -1,7 +1,7 @@
 import 'server-only';
 import {z} from 'zod';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
-import {reviewSchema,navigationSchema} from '@/lib/business/editorial';
+import {reviewSchema,reviewSubmissionSchema,navigationSchema} from '@/lib/business/editorial';
 import {prisma} from '@/lib/prisma';
 import {saveContent,publishContent} from './cms';
 import {audit,HttpError,serializable} from './security';
@@ -17,6 +17,7 @@ export async function editorialAction(actor:AccessProfile,resource:string,raw:un
  }
  if(input.action!=='save'){need(actor,'content.publish');if(!existing)throw new HttpError(404,'CONTENT_NOT_FOUND');return publishContent(actor.id,existing.id,input.revision,input.action==='publish');}
  need(actor,existing?'content.update':'content.create');
- const data=resource==='reviews'?{review:reviewSchema.parse(input.review)}:{navigation:navigationSchema.parse(input.navigation)},title=resource==='reviews'?input.review!.name:'Navigation';
+ const savedReview=resource==='reviews'?reviewSubmissionSchema.parse(input.review):undefined;
+ const data=resource==='reviews'?{review:savedReview!}:{navigation:navigationSchema.parse(input.navigation)},title=resource==='reviews'?savedReview!.name:'Navigation';
  return saveContent(actor.id,{...(existing?{id:existing.id}:{}),revision:input.revision,slug:existing?.slug||(resource==='navigation'?'navigation':input.slug),kind,title:{en:title,bn:title},body:{en:{copy:{},hiddenSections:[],...data},bn:{copy:{},hiddenSections:[],...data}},seo:{en:{title:'',description:''},bn:{title:'',description:''}}});
 }

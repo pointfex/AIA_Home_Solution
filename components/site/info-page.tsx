@@ -6,6 +6,7 @@ import { infoContactLabel, infoDocument, infoNavigation } from "@/lib/info-conte
 import { infoGroups, infoPath, type InfoPageKey } from "@/lib/info-routes";
 import { publishedSite } from "@/lib/server/published";
 import { InfoImage, InfoSections } from "./info-document";
+import { ReviewPreview } from "./review-preview";
 import "./info-page.css";
 
 export async function infoMetadata(locale: Locale, page: InfoPageKey): Promise<Metadata> {
@@ -92,6 +93,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
               )}
               <InfoSections page={page} sections={sections} locale={locale} />
             </div>
+            {page === "about" && <ReviewPreview locale={locale} />}
             <nav className="info-related" aria-label={bangla ? "সংশ্লিষ্ট তথ্য" : "Related information"}>
               {navigation.groups.find(group => group.id === (policy ? "policies" : "company"))?.links
                 .filter(item => item.slug !== page)

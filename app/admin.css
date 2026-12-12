@@ -4495,3 +4495,17 @@ html[data-theme="dark"] .admin-toast.is-error .admin-toast-title {
   margin-top: 6px;
   color: var(--a-muted);
 }
+
+/* Customer review editor preview. */
+.a-review-editor { display: grid; gap: 14px; margin-top: 18px; }
+.a-review-preview {
+  border: 1px solid var(--a-border, var(--line));
+  border-radius: 14px;
+  padding: 18px;
+  background: var(--a-surface-muted, var(--surface));
+}
+.a-review-preview > .a-support { margin: 0 0 12px; }
+.a-review-preview article { border: 0; padding: 0; }
+.a-review-preview blockquote { margin: 0 0 12px; }
+.a-review-preview p { margin: 6px 0; }
+.a-review-preview .a-review-stars { letter-spacing: .12em; }
