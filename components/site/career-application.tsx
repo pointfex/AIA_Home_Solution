@@ -16,6 +16,7 @@ export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
  const [done,setDone]=useState(false);
  const [saved,setSaved]=useState(false);
  const [resumeUploaded,setResumeUploaded]=useState(false);
+ const [uploadAvailable,setUploadAvailable]=useState(false);
 
  async function getReceipt(){
   const response=await fetch('/api/careers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload.current)});
@@ -24,6 +25,7 @@ export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
   const nextReceipt=data as Receipt;
   receipt.current=nextReceipt;
   setResumeUploaded(!!nextReceipt.resumeUploaded);
+  setUploadAvailable(!!nextReceipt.uploadToken&&!nextReceipt.resumeUploaded);
   setSaved(true);
   return nextReceipt;
  }
@@ -68,6 +70,9 @@ export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
      const result=await response.json();
      if(!response.ok)throw Error(result.error);
      if(result.status==='QUARANTINED')note=bn?' CV নিরাপদে সংরক্ষিত হয়েছে; নিরাপত্তা স্ক্যান সম্পন্ন না হওয়া পর্যন্ত অ্যাডমিন থেকে ডাউনলোড করা যাবে না।':' Your CV was stored securely; it remains unavailable for admin download until security scanning is enabled.';
+     receipt.current={...current,resumeUploaded:true,uploadToken:undefined};
+     setResumeUploaded(true);
+     setUploadAvailable(false);
     }
    }
    setDone(true);
@@ -85,7 +90,7 @@ export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
    <label>{bn?'ইমেইল':'Email'}<input name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={254}/></label>
    <label><input name="consent" type="checkbox" required/>{bn?'নিয়োগের জন্য আমার আবেদন ও CV সংরক্ষণ ও পর্যালোচনায় AIA-কে সম্মতি দিচ্ছি।':'I consent to AIA storing and reviewing my application and CV for recruitment.'}</label>
   </fieldset>
-  <label>{bn?'CV (PDF, ঐচ্ছিক)':'CV (PDF, optional)'}<input name="resume" type="file" disabled={busy||done||(saved&&resumeUploaded)} accept=".pdf,application/pdf" onChange={chooseFile}/></label>
+  <label>{bn?'CV (PDF, ঐচ্ছিক)':'CV (PDF, optional)'}<input name="resume" type="file" disabled={busy||done||(saved&&(!uploadAvailable||resumeUploaded))} accept=".pdf,application/pdf" onChange={chooseFile}/></label>
   <p className="content-note">{bn?'শুধুমাত্র PDF · সর্বোচ্চ ২ MB। নিরাপত্তা স্ক্যান সম্পন্ন না হওয়া পর্যন্ত CV কোয়ারেন্টাইনে থাকবে।':'PDF only · Maximum 2 MB. CV files remain quarantined until security scanning is enabled.'}</p>
   <button type="submit" disabled={busy||done} className="button button-gold">{busy?(bn?'জমা হচ্ছে…':'Submitting…'):saved?(bn?'CV পুনরায় আপলোড করুন':'Retry CV upload'):(bn?'আবেদন জমা দিন':'Submit application')}</button>
   {message&&<p role="status">{message}</p>}
