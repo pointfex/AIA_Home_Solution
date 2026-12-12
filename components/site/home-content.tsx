@@ -353,17 +353,17 @@ export function HomeContent({ locale }: { locale: Locale }) {
       {!home?.hiddenSections.includes("reviews") && (
         <section className="storefront-section storefront-reviews" aria-labelledby="storefront-reviews-title">
           <div className="storefront-wrap">
-            <div className="storefront-section-head"><h2 id="storefront-reviews-title">Client reviews</h2></div>
+            <div className="storefront-section-head"><h2 id="storefront-reviews-title">{locale === "bn" ? "গ্রাহকদের মতামত" : "Client reviews"}</h2></div>
             {reviews.length ? (
               <div className="storefront-review-grid">
                 {reviews.map(({ id, quote, name, rating }) => (
                   <figure key={id}>
-                    <blockquote>{quote.en}</blockquote>
-                    <figcaption><strong>{name}</strong><span aria-label={`Rated ${rating} out of 5`}>{rating}/5</span></figcaption>
+                    <blockquote>{quote[locale]?.trim() || quote.en}</blockquote>
+                    <figcaption><strong>{name}</strong><span role="img" aria-label={locale === "bn" ? `৫ এর মধ্যে ${rating} রেটিং` : `Rated ${rating} out of 5`}>{"★".repeat(rating)}{"☆".repeat(5 - rating)}</span></figcaption>
                   </figure>
                 ))}
               </div>
-            ) : <p className="storefront-empty">No verified client reviews are currently published.</p>}
+            ) : <p className="storefront-empty">{locale === "bn" ? "এখনো কোনো যাচাইকৃত গ্রাহক রিভিউ প্রকাশিত হয়নি।" : "No verified client reviews are currently published."}</p>}
           </div>
         </section>
       )}

@@ -154,6 +154,16 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     "Inventory record not found or the product has been archived.",
   IDEMPOTENCY_CONFLICT:
     "A conflicting adjustment was already submitted with this request key. Please reload and try again.",
+  APPLICATION_NOT_FOUND:
+    "This application could not be found. It may already have been deleted — please refresh the list.",
+  APPLICATION_ARCHIVED:
+    "This application is archived. Restore it before making changes.",
+  APPLICATION_NOT_ARCHIVED:
+    "This application is not archived.",
+  GENUINE_CONSENT_EVIDENCE_REQUIRED:
+    "Confirm the customer's permission, confirm the review is genuine, and add where the permission came from (at least 5 characters).",
+  GENUINE_REVIEW_VERIFICATION_REQUIRED:
+    "This review must be verified (customer permission and genuine review) before it can be published.",
 };
 
 const FIELD_LABELS: Record<string, string> = {

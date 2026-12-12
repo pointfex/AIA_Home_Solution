@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {authConfiguration} from './config';
 import {serializable,audit,HttpError,trustedClientIp,enforceRateLimit} from './security';
 import {jobPublicSchema} from '@/lib/business/validation';
-export const applicationInput=z.object({jobSlug:z.string().min(1).max(160),name:z.string().trim().min(2).max(160),email:z.email().max(254),phone:z.string().trim().min(7).max(40),experience:z.string().trim().min(30).max(12000),consent:z.literal(true),website:z.literal('').optional(),resumeUpload:z.boolean().optional(),idempotencyKey:z.uuid()}).strict();
+export const applicationInput=z.object({jobSlug:z.string().min(1).max(160),name:z.string().trim().min(2).max(160),email:z.email().max(254),phone:z.string().trim().min(7).max(40),experience:z.string().trim().min(30).max(12000),consent:z.literal(true),website:z.literal('').optional(),resumeUpload:z.literal(true),idempotencyKey:z.uuid()}).strict();
 export async function submitApplication(request:Request,raw:unknown){
  const input=applicationInput.parse(raw),hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
  const client=trustedClientIp(request);

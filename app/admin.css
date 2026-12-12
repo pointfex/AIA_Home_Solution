@@ -4495,3 +4495,11 @@ html[data-theme="dark"] .admin-toast.is-error .admin-toast-title {
   margin-top: 6px;
   color: var(--a-muted);
 }
+
+/* Customer reviews: rating stars. */
+.a-stars { margin: 2px 0 6px; color: var(--sf-brass, #c89b3c); letter-spacing: 2px; }
+.a-stars-input { display: inline-flex; align-items: center; gap: 4px; }
+.a-stars-input button { border: 0; background: transparent; padding: 2px 3px; font-size: 26px; line-height: 1; color: var(--a-border); cursor: pointer; }
+.a-stars-input button.is-on { color: var(--sf-brass, #c89b3c); }
+.a-stars-input button:focus-visible { outline: 2px solid var(--sf-brass, #c89b3c); outline-offset: 2px; border-radius: 4px; }
+.a-stars-input .a-support { margin-left: 8px; }

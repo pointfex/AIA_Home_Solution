@@ -1147,9 +1147,11 @@ model CareerApplication {
   state String @default("RECEIVED")
   revision Int @default(1)
   consentAt DateTime
+  archivedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([jobId,state,createdAt])
+  @@index([archivedAt,createdAt])
 }
 
 model SaleReturn {

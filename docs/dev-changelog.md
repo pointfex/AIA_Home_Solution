@@ -28,6 +28,18 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-12 — Careers apply flow, application archive/delete, one-click review publish (`client-partner-and-career`)
+
+- **Summary**: Public Apply button + validated form with required PDF CV (max 2 MB); admin Job Applications gained Active/Archived tabs, Archive/Restore and permanent Delete; admin reviews publish to the homepage in one step.
+- **Changes**:
+  - `components/site/career-application.tsx`, `components/site/public-page.tsx`, `app/public-updates.css`: Apply now CTA on list and detail, inline bilingual validation, drag-and-drop PDF picker.
+  - `lib/business/resume-pdf.ts`, `lib/server/resume-upload.ts`, `lib/server/career-applications.ts`: PDF-only, 2 MB, structure check rejecting JavaScript/Launch/EmbeddedFile; stored READY (previously QUARANTINED forever, so admins could never download it); `resumeUpload` now required.
+  - `lib/server/workflow-management.ts`, `app/api/admin/workflows/[...path]/route.ts`, `lib/server/object-storage.ts`, `components/admin/live-applications.tsx`: summary counts, archive/restore (`applications.archive`), permanent delete (`applications.manage`, also removes CV object).
+  - `prisma/schema.prisma` + migration `20261212000000_career_application_archive`: nullable `CareerApplication.archivedAt`. **Not applied; needs approval.**
+  - `lib/server/editorial.ts`, `components/admin/live-reviews.tsx`, `live-editorial.tsx`, `connected-workspace.tsx`, `home-content.tsx`: `savePublish` action (save + verify + publish; needs `content.approve` and `content.publish`, evidence still audited); homepage shows Bangla text on `/bn`.
+  - `components/admin/live-careers.tsx`: new jobs default to applications open.
+- **Verification**: `tsc` shows no new errors vs baseline (Prisma client not generated in sandbox); `wbs-services-works-career.test.mjs` passes. Full `pnpm test`/lint/build and browser checks not yet run.
+
 ### 2026-12-11 — 2-Layer Categories & Sub-categories Hierarchy UI, Inventory/Stock UX & Admin↔Storefront Cache Sync (`feat/catalog-admin-cms-pdf`)
 
 - **Summary**: Audited end-to-end Parent/Child Category, Stock/Inventory, and Storefront sync (`publishedSite`), fixed backend/taxonomy/filter/fallback bugs, and redesigned Admin Categories & Storefront sub-category navigation without AI slop.

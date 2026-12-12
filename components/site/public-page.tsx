@@ -7,7 +7,7 @@ import { href, type Locale } from "@/lib/i18n";
 import { BrandedLoading } from "./branded-loading";
 import { Catalog } from "./catalog";
 import { MediaGallery } from "./media-gallery";
-import {CareerApplication} from './career-application';
+import CareerApplication from './career-application';
 import { ServiceCatalog } from "./service-catalog";
 
 import { flattenCategories } from "@/lib/category-tree";
@@ -442,9 +442,8 @@ function PageContent({
     );
   }
   if (page === "careers" && !slug) {
-    const openJobs = jobs.filter(
-      (job) => job.status === "published" && job.applicationsOpen,
-    );
+    const openJobs = jobs.filter((job) => job.status === "published");
+    const bn = locale === "bn";
     return (
       <section className="section-space">
         <div className="shell">
@@ -465,13 +464,27 @@ function PageContent({
           <div className="empty-state">
             <h2>{d.vacancies}</h2>
             {openJobs.length ? (
-              openJobs.map((job) => (
-                <p key={job.slug}>
-                  <Link className="text-link" href={href(locale, `careers/${job.slug}`)}>
-                    {job.title[locale]} · {job.team[locale]} ({job.location[locale]})
-                  </Link>
-                </p>
-              ))
+              <div className="career-list">
+                {openJobs.map((job) => (
+                  <article className="career-list-item" key={job.slug}>
+                    <div>
+                      <h3>
+                        <Link className="text-link" href={href(locale, `careers/${job.slug}`)}>
+                          {job.title[locale]}
+                        </Link>
+                      </h3>
+                      <p>{[job.team[locale], job.location[locale]].filter(Boolean).join(" · ")}</p>
+                    </div>
+                    {job.applicationsOpen ? (
+                      <Link className="button button-gold" href={`${href(locale, `careers/${job.slug}`)}#apply`}>
+                        {bn ? "এখনই আবেদন করুন" : "Apply now"}
+                      </Link>
+                    ) : (
+                      <span className="career-list-closed">{bn ? "আবেদন বন্ধ" : "Applications closed"}</span>
+                    )}
+                  </article>
+                ))}
+              </div>
             ) : (
               <>
                 <h3>{d.noJobs}</h3>
@@ -495,11 +508,12 @@ function PageContent({
       />
       <PageIntro label={d.careers} title={job.title[locale]} description={job.description[locale]}/>
       <p>{job.team[locale]} · {job.location[locale]}</p>
+      {job.applicationsOpen&&<div className="career-apply-cta"><a className="button button-gold" href="#apply">{locale==='bn'?'এখনই আবেদন করুন':'Apply now'}</a><p className="content-note">{locale==='bn'?'শুধু PDF আকারে CV (সর্বোচ্চ ২ MB) যুক্ত করতে হবে।':'Attach your CV as a PDF (maximum 2 MB).'}</p></div>}
       <h2 className="subheading">{d.responsibilities}</h2>
       <ul>{job.responsibilities.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
       <h2 className="subheading">{d.requirements}</h2>
       <ul>{job.requirements.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
-      {job.applicationsOpen?<CareerApplication slug={job.slug} locale={locale}/>:<p className="content-note">{locale==='bn'?'\u0986\u09ac\u09c7\u09a6\u09a8 \u09ac\u09a8\u09cd\u09a7\u0964':'Applications are closed.'}</p>}
+      {job.applicationsOpen?<CareerApplication slug={job.slug} locale={locale}/>:<p className="content-note">{locale==='bn'?'আবেদন বন্ধ।':'Applications are closed.'}</p>}
     </div></section>:null;
   }
   if (page === "careers")

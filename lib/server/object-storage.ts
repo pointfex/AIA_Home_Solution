@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
-import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,unlink} from 'node:fs/promises';
 import path from 'node:path';
-import {S3Client,PutObjectCommand,GetObjectCommand} from '@aws-sdk/client-s3';
+import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3';
 export const digest=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 export function storageConfiguration(){
  if(process.env.AIA_STORAGE_DRIVER==='local'){
@@ -16,3 +16,4 @@ function localPath(key:string){if(!/^(images|documents|resumes)\/[a-f0-9-]+\.(we
 function client(){return new S3Client({region:process.env.AIA_S3_REGION||'auto',...(process.env.AIA_S3_ENDPOINT?{endpoint:process.env.AIA_S3_ENDPOINT}:{}),forcePathStyle:process.env.AIA_S3_PATH_STYLE==='true',credentials:{accessKeyId:process.env.AIA_S3_ACCESS_KEY_ID!,secretAccessKey:process.env.AIA_S3_SECRET_ACCESS_KEY!}});}
 export async function putObject(key:string,bytes:Buffer,mime:string){const config=storageConfiguration();localPath(key);if(config.driver==='local'){const file=localPath(key);await mkdir(path.dirname(file),{recursive:true,mode:0o700});await writeFile(file,bytes,{flag:'wx',mode:0o600});}else await client().send(new PutObjectCommand({Bucket:config.bucket,Key:key,Body:bytes,ContentType:mime,IfNoneMatch:'*'}));return 'aia-private-v1';}
 export async function getObject(key:string,bucket:string){const config=storageConfiguration();localPath(key);if(config.bucket!==bucket&&bucket!=='aia-private-v1')throw Error('STORAGE_BUCKET_CHANGED');if(config.driver==='local')return readFile(localPath(key));const object=await client().send(new GetObjectCommand({Bucket:config.bucket,Key:key}));if(!object.Body)throw Error('OBJECT_UNAVAILABLE');return Buffer.from(await object.Body.transformToByteArray());}
+export async function deleteObject(key:string,bucket:string){const config=storageConfiguration();localPath(key);if(config.bucket!==bucket&&bucket!=='aia-private-v1')throw Error('STORAGE_BUCKET_CHANGED');if(config.driver==='local'){await unlink(localPath(key)).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='ENOENT')throw e;});return;}await client().send(new DeleteObjectCommand({Bucket:config.bucket,Key:key}));}

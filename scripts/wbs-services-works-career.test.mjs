@@ -10,6 +10,7 @@ import {
   servicePublicSchema,
 } from "../lib/business/validation.ts";
 import { hasAccess } from "../lib/business/access.ts";
+import { RESUME_MAX_BYTES, pdfRejection } from "../lib/business/resume-pdf.ts";
 
 const dummyImage = {
   src: "/images/home.jpg",
@@ -156,15 +157,32 @@ test("WBS 6.3 & 7.5: jobPublicSchema, CV upload rules, private storage, and RBAC
     resolve("lib/server/resume-upload.ts"),
     "utf8",
   );
-  assert.match(resumeUploadSrc, /3\*1024\*1024/);
-  assert.match(resumeUploadSrc, /'image\/jpeg','image\/png','image\/webp'/);
-  assert.match(resumeUploadSrc, /mime==='text\/plain'/);
-  assert.match(resumeUploadSrc, /mime==='application\/pdf'/);
-  assert.match(resumeUploadSrc, /%PDF-/);
-  assert.match(resumeUploadSrc, /%%EOF/);
-  assert.match(resumeUploadSrc, /status='QUARANTINED'/);
-  assert.match(resumeUploadSrc, /'resumes\/'\+randomUUID\(\)\+'\.'\+extension/);
+  // CVs are PDF-only, capped at 2 MB, structure-checked, and stored privately as READY so admins can download them.
+  assert.match(resumeUploadSrc, /RESUME_MAX_BYTES/);
+  assert.match(resumeUploadSrc, /pdfRejection\(bytes\)/);
+  assert.doesNotMatch(resumeUploadSrc, /text\/plain|image\/jpeg|QUARANTINED/);
+  assert.match(resumeUploadSrc, /status='READY'/);
+  assert.match(resumeUploadSrc, /'resumes\/'\+randomUUID\(\)\+'\.pdf'/);
   assert.match(resumeUploadSrc, /visibility:'PRIVATE'/);
+
+  const pdf = (body) => Buffer.from(`%PDF-1.7\n${body}\n%%EOF\n`);
+  assert.equal(RESUME_MAX_BYTES, 2 * 1024 * 1024);
+  assert.equal(pdfRejection(pdf("1 0 obj << /Type /Catalog >> endobj")), null);
+  assert.equal(pdfRejection(pdf("1 0 obj << /OpenAction [3 0 R /Fit] >> endobj")), null);
+  assert.equal(pdfRejection(Buffer.alloc(0)), "RESUME_FILE_REQUIRED");
+  assert.equal(pdfRejection(Buffer.from("plain text resume that is long enough")), "PDF_REQUIRED");
+  assert.equal(pdfRejection(Buffer.from("%PDF-1.7\nno trailer")), "PDF_CORRUPT");
+  assert.equal(pdfRejection(pdf("<< /S /JavaScript /JS (app.alert(1)) >>")), "PDF_ACTIVE_CONTENT_REJECTED");
+  assert.equal(pdfRejection(pdf("<< /Type /EmbeddedFile >>")), "PDF_ACTIVE_CONTENT_REJECTED");
+  assert.equal(pdfRejection(Buffer.concat([pdf("x"), Buffer.alloc(RESUME_MAX_BYTES)])), "UPLOAD_TOO_LARGE");
+
+  const careerFormSrc = readFileSync(resolve("components/site/career-application.tsx"), "utf8");
+  assert.match(careerFormSrc, /MAX_RESUME_BYTES=2\*1024\*1024/);
+  assert.match(careerFormSrc, /application\/pdf,\.pdf/);
+  assert.match(careerFormSrc, /noValidate/);
+  assert.match(careerFormSrc, /aria-invalid/);
+  const applicationSrc = readFileSync(resolve("lib/server/career-applications.ts"), "utf8");
+  assert.match(applicationSrc, /resumeUpload:z\.literal\(true\)/);
 
   const mediaRouteSrc = readFileSync(
     resolve("app/api/media/[id]/route.ts"),

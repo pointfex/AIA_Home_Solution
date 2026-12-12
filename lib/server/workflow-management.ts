@@ -33,5 +33,43 @@ export async function saveTask(actor:AccessProfile,id:string|undefined,raw:unkno
 export async function updateApplication(actor:AccessProfile,id:string,raw:unknown){
  if(!hasAccess(actor,'applications.update'))throw new HttpError(403,'PERMISSION_DENIED');
  const input=z.object({revision:z.number().int().positive(),state:z.enum(applicationStates),note:z.string().trim().min(1).max(4000)}).strict().parse(raw);
- return serializable(async tx=>{const old=await tx.careerApplication.findUnique({where:{id}});if(!old)throw new HttpError(404,'APPLICATION_NOT_FOUND');if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');const row=await tx.careerApplication.update({where:{id},data:{state:input.state,revision:{increment:1}}});await audit(tx,actor.id,'application.review','CareerApplication',id,{from:old.state,to:row.state,note:input.note});return row;});
+ return serializable(async tx=>{const old=await tx.careerApplication.findUnique({where:{id}});if(!old)throw new HttpError(404,'APPLICATION_NOT_FOUND');if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');if(old.archivedAt)throw new HttpError(409,'APPLICATION_ARCHIVED');const row=await tx.careerApplication.update({where:{id},data:{state:input.state,revision:{increment:1}}});await audit(tx,actor.id,'application.review','CareerApplication',id,{from:old.state,to:row.state,note:input.note});return row;});
+}
+export async function applicationSummary(){
+ const [grouped,archived]=await Promise.all([prisma.careerApplication.groupBy({by:['state'],where:{archivedAt:null},_count:{_all:true}}),prisma.careerApplication.count({where:{archivedAt:{not:null}}})]);
+ const byState:Record<string,number>={};let active=0;
+ for(const row of grouped){byState[row.state]=row._count._all;active+=row._count._all;}
+ return {active,archived,byState};
+}
+export async function archiveApplication(actor:AccessProfile,id:string,raw:unknown){
+ if(!hasAccess(actor,'applications.archive'))throw new HttpError(403,'PERMISSION_DENIED');
+ const input=z.object({revision:z.number().int().positive(),restore:z.boolean().optional()}).strict().parse(raw);
+ return serializable(async tx=>{
+  const old=await tx.careerApplication.findUnique({where:{id}});
+  if(!old)throw new HttpError(404,'APPLICATION_NOT_FOUND');
+  if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');
+  if(input.restore){
+   if(!old.archivedAt)throw new HttpError(409,'APPLICATION_NOT_ARCHIVED');
+   const row=await tx.careerApplication.update({where:{id},data:{archivedAt:null,revision:{increment:1}}});
+   await audit(tx,actor.id,'application.restore','CareerApplication',id,{state:old.state});return row;
+  }
+  if(old.archivedAt)throw new HttpError(409,'APPLICATION_ARCHIVED');
+  const row=await tx.careerApplication.update({where:{id},data:{archivedAt:new Date(),revision:{increment:1}}});
+  await audit(tx,actor.id,'application.archive','CareerApplication',id,{state:old.state});return row;
+ });
+}
+/** Permanent removal of an application and its private CV file. The audit entry keeps only the reference, never personal data. */
+export async function deleteApplication(actor:AccessProfile,id:string,raw:unknown){
+ if(!hasAccess(actor,'applications.manage'))throw new HttpError(403,'PERMISSION_DENIED');
+ const input=z.object({revision:z.number().int().positive(),confirm:z.literal(true)}).strict().parse(raw);
+ const removed=await serializable(async tx=>{
+  const old=await tx.careerApplication.findUnique({where:{id},include:{resumeAsset:{select:{id:true,objectKey:true,bucket:true}}}});
+  if(!old)throw new HttpError(404,'APPLICATION_NOT_FOUND');
+  if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');
+  await tx.careerApplication.delete({where:{id}});
+  if(old.resumeAsset)await tx.mediaAsset.delete({where:{id:old.resumeAsset.id}});
+  await audit(tx,actor.id,'application.delete','CareerApplication',id,{reference:old.reference,state:old.state,hadResume:!!old.resumeAsset});
+    return {id,reference:old.reference};
+ });
+ return {id:removed.id,reference:removed.reference,deleted:true};
 }
