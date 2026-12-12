@@ -471,7 +471,7 @@ function PageContent({
                     <h3><Link className="text-link" href={href(locale, `careers/${job.slug}`)}>{job.title[locale]}</Link></h3>
                     <p>{job.team[locale]} · {job.location[locale]}</p>
                   </div>
-                  <Link className="button button-gold" href={`${href(locale, `careers/${job.slug}`)}#job-application-form`}>{locale === "bn" ? "আবেদন করুন" : "Apply now"}</Link>
+                  <Link className="button button-gold" href={`${href(locale, `careers/${job.slug}`)}#job-application-form`}>{d.applyNow}</Link>
                 </article>
               ))
             ) : (

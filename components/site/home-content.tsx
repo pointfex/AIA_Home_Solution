@@ -1,11 +1,8 @@
 "use client";
 
-/** @jsxRuntime classic */
-/** @jsx React.createElement */
-
-import * as React from "react";
-import type { ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { flattenCategories } from "@/lib/category-tree";
 import { type CatalogDomainId } from "@/lib/catalog-taxonomy";
@@ -15,64 +12,42 @@ import { homepageCollections } from "@/lib/storefront-content";
 import { Hero } from "./hero";
 import { usePublished, useSiteCopy } from "./published-provider";
 
-function Link({ href, ...props }: React.ComponentProps<"a">) {
-  return React.createElement("a", { href, ...props });
-}
-
 export function ClosingCTA({ locale }: { locale: Locale }) {
   const c = requestCopy(locale),
     d = useSiteCopy(locale);
-  return React.createElement(
-    "section",
-    { className: "quotation-strip closing-cta" },
-    React.createElement(
-      "div",
-      { className: "shell" },
-      React.createElement(
-        "div",
-        null,
-        React.createElement(
-          "p",
-          { className: "section-label" },
-          locale === "bn" ? "আপনার পরবর্তী পদক্ষেপ" : "Your next step",
-        ),
-        React.createElement("h2", null, d.footerContact),
-        React.createElement(
-          "p",
-          null,
-          locale === "bn"
-            ? "একটি ভাবনা, একটি ঘর, অথবা পুরো প্রকল্প—আলোচনা দিয়ে শুরু করুন।"
-            : "One idea, one room, or an entire project. Start with a conversation.",
-        ),
-      ),
-      React.createElement(
-        "div",
-        { className: "closing-actions" },
-        React.createElement(
-          Link,
-          {
-            className: "button button-gold",
-            href: `${href(locale, "request")}?entry=direct&type=consultation`,
-          },
-          c.consultation,
-        ),
-        React.createElement(
-          Link,
-          { className: "text-link", href: href(locale, "services") },
-          c.book,
-        ),
-        React.createElement(
-          Link,
-          { className: "text-link", href: href(locale, "products") },
-          d.products,
-        ),
-        React.createElement(
-          Link,
-          { className: "text-link", href: href(locale, "contact") },
-          d.contact,
-        ),
-      ),
-    ),
+  return (
+    <section className="quotation-strip closing-cta">
+      <div className="shell">
+        <div>
+          <p className="section-label">
+            {locale === "bn" ? "আপনার পরবর্তী পদক্ষেপ" : "Your next step"}
+          </p>
+          <h2>{d.footerContact}</h2>
+          <p>
+            {locale === "bn"
+              ? "একটি ভাবনা, একটি ঘর, অথবা পুরো প্রকল্প—আলোচনা দিয়ে শুরু করুন।"
+              : "One idea, one room, or an entire project. Start with a conversation."}
+          </p>
+        </div>
+        <div className="closing-actions">
+          <Link
+            className="button button-gold"
+            href={`${href(locale, "request")}?entry=direct&type=consultation`}
+          >
+            {c.consultation}
+          </Link>
+          <Link className="text-link" href={href(locale, "services")}>
+            {c.book}
+          </Link>
+          <Link className="text-link" href={href(locale, "products")}>
+            {d.products}
+          </Link>
+          <Link className="text-link" href={href(locale, "contact")}>
+            {d.contact}
+          </Link>
+        </div>
+      </div>
+    </section>
   );
 }
 const catalogArtwork = {
@@ -171,8 +146,8 @@ export function HomeContent({ locale }: { locale: Locale }) {
     return page?.title.trim() ? [{ slug, ...page }] : [];
   });
   const spacePages = new Map(entries.filter(({ slug }) => slug.startsWith("space-")).map((page) => [page.slug.slice(6), page]));
-  const spaceCategory = categories.find((category: { id: string }) => category.id === "spaces");
-  const spaceIds = new Set(spaceCategory?.children?.map(({ id }: { id: string }) => id));
+  const spaceCategory = categories.find(({ id }) => id === "spaces");
+  const spaceIds = new Set(spaceCategory?.children?.map(({ id }) => id));
   const spaces = connected && !home?.hiddenSections.includes("categories") ? flattenCategories(categories).flatMap((category) => {
     const page = spacePages.get(category.id);
     const title = page?.title.trim() || category.name.en.trim();
@@ -381,10 +356,10 @@ export function HomeContent({ locale }: { locale: Locale }) {
             <div className="storefront-section-head"><h2 id="storefront-reviews-title">Client reviews</h2></div>
             {reviews.length ? (
               <div className="storefront-review-grid">
-                {reviews.map(({ id, quote, name, rating }) => (
+                {reviews.map(({ id, quote, name, companyName, rating }) => (
                   <figure key={id}>
                     <blockquote>{quote.en}</blockquote>
-                    <figcaption><strong>{name}</strong><span aria-label={`Rated ${rating} out of 5`}>{rating}/5</span></figcaption>
+                    <figcaption><strong>{name}</strong>{companyName&&<span>{companyName}</span>}<span aria-label={`Rated ${rating} out of 5`}>{rating}/5</span></figcaption>
                   </figure>
                 ))}
               </div>
