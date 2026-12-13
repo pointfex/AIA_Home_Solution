@@ -89,7 +89,7 @@ export function eligibleClaim(input: {
   );
 }
 
-export type AvailabilityStatus = "in-stock" | "pre-order";
+export type AvailabilityStatus = "in-stock" | "pre-order" | "out-of-stock";
 export type PriceVisibility = "inherit" | "show" | "hide";
 
 // Global toggle defaults OFF; per-product "show"/"hide" overrides it explicitly.
@@ -134,10 +134,20 @@ export function categoryHierarchyError(input: {
 
 export function formatPublicPrice(amount: string, currency = "BDT"): string {
   if (!amount.trim()) return "";
+  const exact=amount.trim().match(/^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/);
+  if(exact){
+    const fraction=exact[2]&&/[1-9]/.test(exact[2])?'.'+exact[2].padEnd(2,'0'):'';
+    return `${currency} ${exact[1].replace(/\B(?=(\d{3})+(?!\d))/g,',')}${fraction}`;
+  }
   const num = Number(amount);
   if (!Number.isFinite(num)) return `${currency} ${amount}`;
   return `${currency} ${new Intl.NumberFormat("en-US", {
     minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(num)}`;
+}
+
+export function hasRequestStock(quantity:string|number|null|undefined,requested=1):boolean {
+  const available=Number(quantity??0);
+  return Number.isFinite(available)&&Number.isInteger(requested)&&requested>0&&available>=requested;
 }

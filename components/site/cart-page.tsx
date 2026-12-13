@@ -1,6 +1,8 @@
 "use client";
 import Image from "@/components/ui/image";
 import Link from "next/link";
+import { formatPublicPrice } from "@/lib/business/policy";
+import { publicLinePrice } from "@/lib/business/public-pricing";
 import { Icon } from "@/components/ui/icon";
 import { clearCart, setCartQuantity, useCart } from "@/lib/cart";
 import { flattenCategories } from "@/lib/category-tree";
@@ -32,7 +34,8 @@ export function CartPage({ locale }: { locale: Locale }) {
   );
   const totalUnits = visibleItems.reduce((sum, entry) => sum + entry.line.quantity, 0);
   const inStockCount = visibleItems.filter((e) => (e.product.availabilityStatus || "in-stock") === "in-stock").length;
-  const preOrderCount = visibleItems.length - inStockCount;
+  const preOrderCount = visibleItems.filter(entry=>entry.product.availabilityStatus==='pre-order').length;
+  const unavailable=visibleItems.some(entry=>entry.product.availabilityStatus==='out-of-stock');
   const fmt = (n: number) => new Intl.NumberFormat(locale).format(n);
 
   return (
@@ -103,12 +106,16 @@ export function CartPage({ locale }: { locale: Locale }) {
                             {categoryLabel && <span className="cart-item-category">{categoryLabel}</span>}
                           </div>
                           <span className="availability-badge" data-status={availability}>
-                            {availability === "pre-order" ? "Pre Order" : "In Stock"}
+                            {availability === "out-of-stock" ? "Out of stock" : availability === "pre-order" ? "Pre Order" : "In Stock"}
                           </span>
                         </div>
                         <h2 className="cart-item-title">
                           <Link href={productUrl}>{product.name[locale]}</Link>
                         </h2>
+                        {product.publicPrice && <p className="product-price">
+                          {formatPublicPrice(product.publicPrice.amount,product.publicPrice.currency)} {locale==='bn'?'প্রতি পিস':'each'}
+                          <small> · {locale==='bn'?'মোট':'Line total'}: {formatPublicPrice(publicLinePrice(product.publicPrice,line.quantity)?.lineTotal||"0.00",product.publicPrice.currency)}</small>
+                        </p>}
                         {product.description[locale] && (
                           <p className="cart-item-desc">{product.description[locale]}</p>
                         )}
@@ -223,6 +230,7 @@ export function CartPage({ locale }: { locale: Locale }) {
                   : "Submit your selection for an official quotation with verified pricing, availability, and installation scope."}
               </p>
               <div className="cart-summary-actions">
+                {unavailable?<><p role="status">{locale==='bn'?'অনুরোধ পাঠাতে স্টকে নেই এমন পণ্য সরিয়ে দিন।':'Remove out-of-stock products to continue with a request.'}</p><Link className="button button-outline" href={href(locale,'products')}>{c.browse}</Link></>:<>
                 <Link
                   className="button button-gold"
                   href={`${href(locale, "request")}?entry=cart&type=quotation`}
@@ -246,6 +254,7 @@ export function CartPage({ locale }: { locale: Locale }) {
                     {c.book}
                   </Link>
                 </div>
+                </>}
               </div>
             </aside>
           </div>

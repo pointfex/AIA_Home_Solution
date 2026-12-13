@@ -557,3 +557,13 @@ html[data-theme="dark"] .product-actions .action-feedback[data-visible="true"] {
   .product-card:hover, .product-consultation:hover { transform: none !important; }
 }
 .card-copy .manufacturer-source { margin-inline-end: 14px; }
+
+/* Request confirmations keep the reference visible until dismissed. */
+.request-success-toast .cart-toast-badge { position: static; flex: 0 0 32px; width: 32px; height: 32px; align-self: flex-start; }
+.request-success-toast .cart-toast-actions { grid-template-columns: 1fr; }
+
+/* Long catalog text must wrap inside cards, dialogs and cart rows. */
+:is(.product-card,.quick-view-content,.cart-item-body) :is(h2,p,dt,dd) { overflow-wrap:anywhere; }
+.product-price small { display:block; font-size:12px; font-weight:500; color:var(--ui-secondary); }
+.availability-badge[data-status="out-of-stock"] { color:var(--ui-secondary); background:var(--ui-tint); border-color:var(--ui-border); }
+.product-actions button:disabled { opacity:.55; cursor:not-allowed; animation:none; }

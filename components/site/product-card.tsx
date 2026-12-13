@@ -10,7 +10,7 @@ import { MediaGallery } from "./media-gallery";
 import { ProductActions } from "./product-actions";
 
 function availabilityLabel(status: ProductConcept["availabilityStatus"]) {
-  return status === "pre-order" ? "Pre Order" : "In Stock";
+  return status === "out-of-stock" ? "Out of stock" : status === "pre-order" ? "Pre Order" : "In Stock";
 }
 
 export function ProductCard({ product, locale, onQuickView }: {
@@ -54,11 +54,12 @@ export function ProductQuickView({ product, locale, onClose }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cleanupClosing = useRef(false);
+  const productSlug=product?.slug;
   const titleId = useId();
   const d = dictionaries[locale];
   useEffect(() => {
     const node = dialog.current;
-    if (!product || !node) return;
+    if (!productSlug || !node) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
     cleanupClosing.current = false;
@@ -71,7 +72,7 @@ export function ProductQuickView({ product, locale, onClose }: {
       document.body.style.overflow = overflow;
       previous?.focus({ preventScroll: true });
     };
-  }, [product]);
+  }, [productSlug]);
   return (
     <dialog ref={dialog} className="product-quick-view" aria-labelledby={titleId}
       {...({ closedby: "any" } as Record<string, string>)}

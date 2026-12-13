@@ -1,5 +1,9 @@
 "use client";
+import Link from "next/link";
+import {usePathname} from "next/navigation";
 import { useEffect, useState } from "react";
+import { parseRequestRequirements } from "@/lib/business/request-inbox";
+import { contactModes, requestPurposes, timeWindows } from "@/lib/request-copy";
 import { Icon } from "@/components/ui/icon";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
@@ -30,7 +34,7 @@ export type RequestRow = {
   updatedAt: string;
   customerId: string | null;
   guest: { name: string; email: string | null; phone: string | null } | null;
-  contactSnapshot: { address?: string; preferredCommunication?: string };
+  contactSnapshot: { name?: string; phone?: string; email?: string; address?: string; preferredCommunication?: string };
   preferredAt: string | null;
   items: { id: string; quantity: string; descriptionSnapshot: { name?: { en: string } } }[];
   notes: { id: string; body: string; createdAt: string }[];
@@ -86,10 +90,13 @@ export function LiveRequests({
   notify: (s: string) => void;
   section: string;
 }) {
+  const locale=usePathname().startsWith("/bn/")?"bn":"en";
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [locationConsent, setLocationConsent] = useState(false);
   const [page, setPage] = useState(1);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [q, setQ] = useState("");
   const [kindFilter, setKindFilter] = useState("");
   const [selected, setSelected] = useState("");
@@ -124,9 +131,10 @@ export function LiveRequests({
           ? "VISIT"
           : null;
   const filter = lockedFilter ?? kindFilter;
-  const records = useRemote<RequestRow[]>(
-    `requests?page=${page}&q=${encodeURIComponent(q)}&kind=${encodeURIComponent(filter)}`,
-  );
+  const invalidRange = Boolean(from && to && from > to);
+  const filters = `q=${encodeURIComponent(q)}&kind=${encodeURIComponent(filter)}&from=${from}&to=${to}`;
+  const records = useRemote<RequestRow[]>(invalidRange ? null : `requests?page=${page}&${filters}`);
+  const summary = useRemote<{total:number;today:number;week:number;pending:number}>(invalidRange ? null : `requests?summary=true&${filters}`);
   const customers = useRemote<{ id: string; name: string }[]>(
     hasAccess(actor, "customers.view") ? "customers" : null,
   );
@@ -140,6 +148,7 @@ export function LiveRequests({
         ...body,
       });
       records.reload();
+      summary.reload();
       setNote("");
       notify("Request saved with audit history.");
     } catch (e) {
@@ -164,11 +173,7 @@ export function LiveRequests({
       <div className="a-inbox-head">
         <div>
           <h2>{heading}</h2>
-          <p className="a-support">
-            {canUpdate
-              ? "Contact Us inquiries, consultation requests, and bookings appear here for review and follow-up."
-              : "Read-only inbox view of Contact Us inquiries and customer requests assigned to your workspace."}
-          </p>
+
         </div>
         {!lockedFilter && (
           <div className="a-tabs" role="group" aria-label="Filter inbox by message type">
@@ -189,10 +194,15 @@ export function LiveRequests({
         )}
       </div>
 
-      <div className="a-inbox-search">
+      <div className="a-inbox-summary" aria-label="Request activity summary">
+        {[["Matching requests",summary.data?.total],["Received today",summary.data?.today],["Last 7 days",summary.data?.week],["Awaiting review",summary.data?.pending]].map(([label,value])=><div key={label}><span>{label}</span><strong>{value??"—"}</strong></div>)}
+      </div>
+
+      <div className="a-inbox-search a-inbox-filter-grid">
         <Field label="Search reference, customer name, or phone">
           <input
             name="requestSearch"
+            maxLength={120}
             placeholder="e.g. REQ-2026 or 017..."
             value={q}
             onChange={(e) => {
@@ -201,21 +211,28 @@ export function LiveRequests({
             }}
           />
         </Field>
+        <Field label="Received from"><input name="requestFrom" type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPage(1);}} /></Field>
+        <Field label="Received through"><input name="requestTo" type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPage(1);}} /></Field>
+        {(from||to)&&<Button secondary onClick={()=>{setFrom("");setTo("");setPage(1);}}>Clear dates</Button>}
       </div>
 
       {records.error && <p role="alert">{records.error}</p>}
+      {invalidRange && <p role="alert" className="a-validation">Choose an end date on or after the start date.</p>}
+      {summary.error && <p role="alert">{summary.error}</p>}
       {records.loading && <p role="status">Loading messages and requests…</p>}
 
       <div className="a-inbox-list">
         {records.data?.map((row) => {
           const parsed =
-            row.kind === "ENQUIRY" ? parseContactRequirements(row.requirements) : { message: row.requirements };
-          const email = readableEmail(row.guest?.email);
-          const tel = row.guest?.phone ? phoneHref(row.guest.phone) : null;
-          const wa = row.guest?.phone
+            row.kind === "ENQUIRY" ? parseContactRequirements(row.requirements) : parseRequestRequirements(row.requirements);
+          const email = readableEmail(row.contactSnapshot.email || row.guest?.email);
+          const customerName=row.contactSnapshot.name || row.guest?.name || "Customer";
+          const phone=row.contactSnapshot.phone || row.guest?.phone;
+          const tel = phone ? phoneHref(phone) : null;
+          const wa = phone
             ? whatsappUrl(
-                row.guest.phone,
-                `Hello ${row.guest.name || ""}, following up on ${row.reference} from AIA Home Solutions BD.`,
+                phone,
+                `Hello ${customerName}, following up on ${row.reference} from AIA Home Solutions BD.`,
               )
             : null;
           const expanded = selected === row.id;
@@ -224,19 +241,17 @@ export function LiveRequests({
             <article key={row.id} className="a-inbox-card" data-kind={row.kind}>
               <header className="a-inbox-card-header">
                 <div className="a-inbox-card-title">
-                  <h3>{row.reference}</h3>
-                  <span className="a-inbox-kind-pill">{kindLabels[row.kind] || row.kind}</span>
-                  <span className={statusClass(row.status)}>{statusLabels[row.status] || row.status}</span>
+                  <span className="a-request-avatar" aria-hidden="true">{customerName.slice(0,1).toUpperCase()}</span>
+                  <div><h3>{customerName}</h3><p className="a-request-reference">{row.reference} · {kindLabels[row.kind] || row.kind}</p></div>
                 </div>
-                <span className="a-activity-meta">{new Date(row.createdAt).toLocaleString()}</span>
+                <div className="a-request-received"><span className={statusClass(row.status)}>{statusLabels[row.status] || row.status}</span><time className="a-activity-meta">{new Date(row.createdAt).toLocaleString("en-GB", {timeZone:"Asia/Dhaka",dateStyle:"medium",timeStyle:"short"})}</time></div>
               </header>
 
               <div className="a-inbox-sender">
-                <strong>{row.guest?.name || "Customer"}</strong>
                 {tel && (
                   <a href={tel} className="a-inbox-contact-chip">
                     <Icon name="phone" />
-                    <span>{row.guest?.phone}</span>
+                    <span>{phone}</span>
                   </a>
                 )}
                 {wa && (
@@ -253,7 +268,7 @@ export function LiveRequests({
                 )}
                 {row.contactSnapshot.preferredCommunication && (
                   <span className="a-activity-meta">
-                    Preferred reply: {row.contactSnapshot.preferredCommunication}
+                    Reply: {row.contactSnapshot.preferredCommunication}
                   </span>
                 )}
               </div>
@@ -269,24 +284,30 @@ export function LiveRequests({
                 </p>
               )}
 
-              {row.items.length > 0 && (
-                <ul className="a-inbox-items">
+              <div className="a-request-content">
+              <section className="a-request-selection" aria-label="Requested items">
+              {row.items.length > 0 ? (
+                <div className="a-table-wrap"><table className="a-table a-request-items"><thead><tr><th>Requested product / service</th><th>Qty</th></tr></thead><tbody>
                   {row.items.map((item) => (
-                    <li key={item.id}>
-                      {item.descriptionSnapshot.name?.en || "Selected item"} × {item.quantity}
-                    </li>
+                    <tr key={item.id}><td>{item.descriptionSnapshot.name?.en || "Selected item"}</td><td>{item.quantity}</td></tr>
                   ))}
-                </ul>
-              )}
+                </tbody></table></div>
+              ) : <p className="a-support">No products selected</p>}
 
-              <div className="a-inbox-body">
-                {parsed.topic && <p className="a-inbox-topic">{parsed.topic}</p>}
-                <p style={{ whiteSpace: "pre-wrap" }}>{parsed.message || row.requirements}</p>
+              </section>
+              {"preferences" in parsed && parsed.preferences.length>0 && <dl className="a-request-preferences">{parsed.preferences.map(pref=>{
+                const labels:Record<string,{en:string}>={...requestPurposes,...contactModes,...timeWindows};
+                return <div key={pref.label}><dt>{pref.label}</dt><dd>{labels[pref.value]?.en||pref.value}</dd></div>;
+              })}</dl>}
               </div>
+              {(parsed.message || ("topic" in parsed && parsed.topic)) && <div className="a-inbox-body">
+                {"topic" in parsed && parsed.topic && <p className="a-inbox-topic">{parsed.topic}</p>}
+                {parsed.message && <><h4>Customer requirements</h4><p>{parsed.message}</p></>}
+              </div>}
 
               <div className="a-inbox-controls">
                 {canUpdate && (
-                  <Field label={`Status for ${row.reference}`}>
+                  <Field label="Status">
                     <select
                       name={`request-status-${row.id}`}
                       value={row.status}
@@ -304,6 +325,8 @@ export function LiveRequests({
                   </Field>
                 )}
                 <div className="a-register-actions">
+                  {hasAccess(actor,'quotations.create')&&<Link className="a-button a-button-secondary" href={`/${locale}/admin/quotation-register?request=${encodeURIComponent(row.id)}`}>Add to quotation</Link>}
+                  {hasAccess(actor,'documents.create')&&<Link className="a-button a-button-secondary" href={`/${locale}/admin/sales-memos?request=${encodeURIComponent(row.id)}`}>Add to sales memo</Link>}
                   <Button
                     secondary
                     onClick={() => {
@@ -382,9 +405,7 @@ export function LiveRequests({
                               Save customer link
                             </Button>
                           </div>
-                          <p className="a-support">
-                            Linking a record does not grant portal access or verify ownership.
-                          </p>
+
                         </>
                       )}
                     </>

@@ -23,6 +23,8 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
     const old=input.id?await tx.product.findUnique({where:{id:input.id}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
     if(old?.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
+    const previousVisibility=(old?.draft as Prisma.JsonObject|null)?.priceVisibility||'inherit';
+    if(input.editorial.priceVisibility!==previousVisibility&&!hasAccess(user,'pricing.update'))throw new HttpError(403,'PRIVATE_PRICE_PERMISSION_REQUIRED');
     const data={slug:old?.slug||input.editorial.slug,sku:input.sku,categoryId:input.categoryId,unit:input.unit,draft:{...input.editorial,category:category.slug} as Prisma.InputJsonValue,sortOrder:input.sortOrder,revision:(old?.revision||0)+1,contentKind:input.editorial.contentKind};
     const product=old?await tx.product.update({where:{id:old.id},data}):await tx.product.create({data:{...data,status:"DRAFT",translations:{create:[{locale:"en",name:input.editorial.name.en,description:input.editorial.description.en,specifications:input.editorial.specifications as Prisma.InputJsonValue},{locale:"bn",name:input.editorial.name.bn,description:input.editorial.description.bn,specifications:input.editorial.specifications as Prisma.InputJsonValue}]},inventory:{create:{quantity:0,reorderPoint:0}}}});
     if(input.unitPrice!==undefined)await tx.privateProductPrice.upsert({where:{productId:product.id},create:{productId:product.id,unitPrice:input.unitPrice},update:{unitPrice:input.unitPrice}});
@@ -91,5 +93,19 @@ export async function savePublicPriceVisibility(user:AccessProfile,raw:unknown) 
     else{await tx.companySettings.create({data:{id:"company",name:companySettings.name,contact:companySettings.contact,branches:[],logoVariants:{document:companySettings.logos.header.light.src},socialLinks:companySettings.socialLinks,businessHours:{},quotationTerms:{},documentFooter:{},emailFooter:{},numberingPreferences:nextPrefs}});}
     await audit(tx,user.id,"product.price_visibility.update","CompanySettings","company",{previous:current,showPublicPrice:input.showPublicPrice});
     return {showPublicPrice:input.showPublicPrice};
+  });
+}
+
+export async function saveProductPriceVisibility(user:AccessProfile,id:string,raw:unknown) {
+  if(!hasAccess(user,'products.publish')||!hasAccess(user,'pricing.update'))throw new HttpError(403,'PERMISSION_DENIED');
+  const {z}=await import('zod');
+  const input=z.object({revision:z.number().int().nonnegative(),visibility:z.enum(['inherit','show','hide'])}).strict().parse(raw);
+  return serializable(async tx=>{
+    const old=await tx.product.findUnique({where:{id}});
+    if(!old||old.archivedAt)throw new HttpError(404,'PRODUCT_NOT_FOUND');
+    if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');
+    const row=await tx.product.update({where:{id},data:{revision:{increment:1},draft:{...old.draft as Prisma.JsonObject,priceVisibility:input.visibility},...(old.publicData?{publicData:{...old.publicData as Prisma.JsonObject,priceVisibility:input.visibility}}:{})}});
+    await audit(tx,user.id,'product.price_visibility.update','Product',id,{visibility:input.visibility});
+    return {id:row.id,revision:row.revision};
   });
 }

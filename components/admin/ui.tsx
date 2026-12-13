@@ -14,16 +14,18 @@ export function Button({
   onClick,
   secondary = false,
   disabled = false,
+  danger = false,
 }: {
   children: ReactNode;
   onClick?: () => void;
   secondary?: boolean;
   disabled?: boolean;
+  danger?: boolean;
 }) {
   return (
     <button
       type="button"
-      className={`a-button ${secondary ? "a-button-secondary" : ""}`}
+      className={`a-button ${secondary ? "a-button-secondary" : ""} ${danger ? "a-button-danger-outline" : ""}`}
       disabled={disabled}
       onClick={onClick}
     >
