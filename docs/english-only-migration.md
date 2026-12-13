@@ -9,6 +9,8 @@
 - Existing database protections, referential integrity, backups, and restoration must be verified. A new installation and an existing installation must both work with the replacement migration history.
 - Node 24 lint, type checking, tests, and build pass. Real browser checks cover root and legacy URLs, public and authenticated workflows, Admin publication, and private document access. Document any checks that cannot run.
 
+`AIA_TEST_BASE=http://localhost:3000 node scripts/verify-english-routing.mjs` checks representative legacy redirects against a running local server without database writes. It does not replace authenticated browser checks. The older `scripts/phase-b-portal-test.mjs` still asserts Bengali UI and prefixed links; update and review it before using it to verify this migration, and run its database-writing workflow only with the required isolated-database approval.
+
 ## Data inventory and deletion gate
 
 `node scripts/english-data-inventory.mjs` produces counts of rows containing Bengali code points in readable text, JSON, and text-array columns in the public schema. It runs a read-only repeatable-read transaction and fails if the current role cannot read a table or is restricted by row-level security. Run it only against the intended database. Results can overlap across columns and do not contain record values.
