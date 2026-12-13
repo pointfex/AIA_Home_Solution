@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { dictionaries, href, type Locale } from "@/lib/i18n";
