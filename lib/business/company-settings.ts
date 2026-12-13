@@ -39,17 +39,15 @@ export type CompanySnapshot = {
   quote?: {
     website?: string;
     preparedBy?: string;
-    note?: { en: string; bn: string };
-    badge?: { en: string; bn: string };
+    note?: { en: string };
+    badge?: { en: string };
   };
 };
 
-export function currentCompanySnapshot(
-  locale: "en" | "bn" = "en",
-): CompanySnapshot {
+export function currentCompanySnapshot(): CompanySnapshot {
   return {
     name: companySettings.name,
-    address: companySettings.contact.address[locale],
+    address: companySettings.contact.address.en,
     phone: companySettings.contact.phone,
     email: companySettings.contact.email,
     logo: companySettings.logos.header.light.src,

@@ -136,7 +136,6 @@ function badge(presentation: DocumentPresentation) {
 function frame(
   content: string,
   company: CompanySnapshot,
-  locale: "en" | "bn",
   fontCss: string,
   title: string,
   quote = false,
@@ -146,11 +145,10 @@ function frame(
     : "";
   const website = quote ? company.quote?.website?.trim() || (company.email.includes("@") ? `www.${company.email.split("@")[1]}` : "") : "";
   const contact = [company.phone, company.email, website].filter(Boolean).map(e).join(quote ? " &nbsp;•&nbsp; " : " · ");
-  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote ? `<div class="topbar"><span></span><span></span></div>${logo ? `<img class="watermark" src="${logo}" alt="">` : ""}` : ""}<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote ? `<div class="topbar"><span></span><span></span></div>${logo ? `<img class="watermark" src="${logo}" alt="">` : ""}` : ""}<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
 }
 function clientBlock(
   draft: QuotationDraft,
-  locale: "en" | "bn",
   pairs: [string, string][],
 ) {
   return `<section class="meta"><div><h2>${("Prepared for")}</h2><strong>${e(draft.client || "Client name")}</strong>${[
@@ -193,21 +191,20 @@ function termsBlock(draft: QuotationDraft, asList = false) {
     .map(([k, v]) => `<section><h2>${k}</h2>${asList ? list(v) : `<p>${e(v)}</p>`}</section>`)
     .join("")}</div>`;
 }
-function summaryBlock(draft: QuotationDraft, locale: "en" | "bn", company: CompanySnapshot) {
+function summaryBlock(draft: QuotationDraft, company: CompanySnapshot) {
   const words = amountInWords(calculateQuote(draft).total);
-  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.[locale]?.trim() || "")||(("Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation."))}</p></div>${totalsBlock(draft)}</section>`;
+  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.en?.trim() || "")||(("Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation."))}</p></div>${totalsBlock(draft)}</section>`;
 }
 export function renderQuotation(
   draft: QuotationDraft,
   company: CompanySnapshot,
-  locale: "en" | "bn" = "en",
   fontCss = "",
   presentation: DocumentPresentation = { mode: "draft" },
 ): string {
   calculateQuote(draft);
   if (draft.date && draft.validUntil && draft.validUntil < draft.date)
     throw new Error("Validity cannot end before the document date.");
-  const badgeText = (company.quote?.badge?.[locale]?.trim() || company.quote?.badge?.en?.trim() || "OFFICIAL ESTIMATE").toUpperCase(),
+  const badgeText = (company.quote?.badge?.en?.trim() || "OFFICIAL ESTIMATE").toUpperCase(),
     marker = badge(presentation).replace(">ISSUED<", () => `>${e(badgeText)}<`);
   const pairs: [string, string][] = [
     [
@@ -224,9 +221,8 @@ export function renderQuotation(
   const preparedBy = presentation.mode !== "draft" ? (presentation.issuer || company.quote?.preparedBy || "") : "";
   if (preparedBy) pairs.push([("Prepared by"), preparedBy]);
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${("Commercial proposal")}</p><h1>${("Quotation")}</h1></div>${marker}</div>${clientBlock(draft, locale, pairs)}${itemTable(draft.items)}${summaryBlock(draft, locale, company)}${termsBlock(draft, true)}`,
+    `<div class="title-row"><div><p class="eyebrow">${("Commercial proposal")}</p><h1>${("Quotation")}</h1></div>${marker}</div>${clientBlock(draft, pairs)}${itemTable(draft.items)}${summaryBlock(draft, company)}${termsBlock(draft, true)}`,
     company,
-    locale,
     fontCss,
     "AIA quotation",
     true,
@@ -235,7 +231,6 @@ export function renderQuotation(
 export function renderSalesDocument(
   draft: SalesDraft,
   company: CompanySnapshot,
-  locale: "en" | "bn" = "en",
   fontCss = "",
   presentation: DocumentPresentation = { mode: "draft" },
 ) {
@@ -277,9 +272,8 @@ export function renderSalesDocument(
       totalsBlock(draft) +
       `<div class="payment-summary"><span>${("Paid amount")}<strong>BDT ${money(payment.paid)}</strong></span><span>${("Balance due")}<strong>BDT ${money(payment.balance)}</strong></span><span>${("Payment status")}<strong>${payment.status === "PARTIAL" ? "Partially paid" : payment.status === "PAID" ? "Paid" : "Unpaid"}</strong></span></div>`;
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${("Commercial document")}</p><h1>${names[draft.kind]}</h1></div>${badge(presentation)}</div>${clientBlock(draft, locale, pairs)}${content}${termsBlock(draft)}${draft.issuer ? `<div class="signature"><span>${("Prepared by")}: ${e(draft.issuer)}</span><span>${e(company.name)}</span></div>` : ""}`,
+    `<div class="title-row"><div><p class="eyebrow">${("Commercial document")}</p><h1>${names[draft.kind]}</h1></div>${badge(presentation)}</div>${clientBlock(draft, pairs)}${content}${termsBlock(draft)}${draft.issuer ? `<div class="signature"><span>${("Prepared by")}: ${e(draft.issuer)}</span><span>${e(company.name)}</span></div>` : ""}`,
     company,
-    locale,
     fontCss,
     names[draft.kind],
   );
@@ -298,14 +292,12 @@ export type LetterDraft = {
 export function renderLetter(
   draft: LetterDraft,
   company: CompanySnapshot,
-  locale: "en" | "bn" = "en",
   fontCss = "",
   presentation: DocumentPresentation = { mode: "draft" },
 ) {
   return frame(
     `<div class="title-row"><p class="eyebrow">${("Company correspondence")}</p>${badge(presentation)}</div><p>${dateText(draft.date)}${presentation.mode === "demo-issued" ? `<br>${e(presentation.number)}` : ""}</p><p>${[draft.recipient, draft.designation, draft.organization, draft.address].filter(Boolean).map(paragraphs).join("<br>")}</p><h2 class="letter-subject">${("Subject")}: ${e(draft.subject)}</h2><div class="letter-body">${e(draft.body)}</div>${draft.sender ? `<div class="signature"><span>${e(draft.sender)}${draft.senderDesignation ? `<br>${e(draft.senderDesignation)}` : ""}</span></div>` : ""}`,
     company,
-    locale,
     fontCss,
     "AIA company letter",
   );

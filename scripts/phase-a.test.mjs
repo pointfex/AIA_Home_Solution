@@ -58,7 +58,7 @@ test('documents escape hostile text, reject arbitrary logo URLs, and retain snap
   assert.ok(html.includes('Original company') && !html.includes('Updated company'));
   assert.ok(html.includes('class="document-badge">DRAFT') && html.includes('Not issued'));
   assert.ok(!html.includes('Approval pending'));
-  assert.ok(renderLetter({ recipient: '', designation: '', organization: '', address: '', subject: '<img>', body: 'বাংলা', date: '', sender: '', senderDesignation: '' }, company, 'bn').includes('&lt;img&gt;'));
+  assert.ok(renderLetter({ recipient: '', designation: '', organization: '', address: '', subject: '<img>', body: 'বাংলা', date: '', sender: '', senderDesignation: '' }, company).includes('&lt;img&gt;'));
 });
 test('templates and reviewed emails reject missing variables or stale reviews', () => {
   assert.equal(renderVariables('Hello {{client_name}}', { client_name: 'Test' }), 'Hello Test');
@@ -96,9 +96,9 @@ test('admin quotation settings override website, tag, note and prepared-by, with
   const { renderQuotation, emptyQuotation } = await import('../lib/business/documents.ts');
   const base = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '' };
   const issued = { mode: 'issued', number: 'QUO-2026-000001' };
-  const def = renderQuotation(emptyQuotation(), base, 'en', '', issued);
+  const def = renderQuotation(emptyQuotation(), base, '', issued);
   assert.ok(def.includes('www.example.com') && def.includes('OFFICIAL ESTIMATE') && def.includes('Sales Memo') && !def.includes('Prepared by'));
-  const custom = renderQuotation(emptyQuotation(), { ...base, quote: { website: 'aia.test', preparedBy: 'Sales <Desk>', note: { en: 'Custom note', bn: '' }, badge: { en: 'Formal offer', bn: '' } } }, 'en', '', issued);
+  const custom = renderQuotation(emptyQuotation(), { ...base, quote: { website: 'aia.test', preparedBy: 'Sales <Desk>', note: { en: 'Custom note', bn: '' }, badge: { en: 'Formal offer', bn: '' } } }, '', issued);
   assert.ok(custom.includes('aia.test') && custom.includes('FORMAL OFFER') && custom.includes('Custom note') && custom.includes('Sales &lt;Desk&gt;') && !custom.includes('Sales Memo'));
 });
 
@@ -113,7 +113,7 @@ test('phone search normalises Bangladesh number formats to the same digits', asy
 test('quotation tag treats $ literally and memos keep their compact terms layout', async () => {
   const { renderQuotation, renderSalesDocument, emptyQuotation } = await import('../lib/business/documents.ts');
   const company = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '', quote: { badge: { en: '$$ $1 offer', bn: '' } } };
-  const quote = renderQuotation({ ...emptyQuotation(), terms: 'Valid 14 days' }, company, 'en', '', { mode: 'issued', number: 'QUO-2026-000001' });
+  const quote = renderQuotation({ ...emptyQuotation(), terms: 'Valid 14 days' }, company, '', { mode: 'issued', number: 'QUO-2026-000001' });
   assert.ok(quote.includes('>$$ $1 OFFER<') && quote.includes('<ul><li>Valid 14 days</li></ul>') && quote.includes('<h2>Terms & Conditions</h2>'));
   const memo = renderSalesDocument({ ...emptyQuotation(), kind: 'MEMO', payments: [], issuer: '', demo: false, terms: 'Valid 14 days' }, company);
   assert.ok(memo.includes('<h2>Terms</h2><p>Valid 14 days</p>') && !memo.includes('<ul><li>'));
@@ -132,6 +132,6 @@ test('quotation draft supports client phone validation and prints phone in prepa
     items: [line('1', '500')],
   });
   assert.equal(parsed.phone, '01712-345678');
-  const html = renderQuotation(parsed, company, 'en', '');
+  const html = renderQuotation(parsed, company, '');
   assert.ok(html.includes('01712-345678'));
 });

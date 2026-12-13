@@ -11,7 +11,7 @@ export async function POST(request:Request,{params}:{params:Promise<{resource:st
  const headers={'Cache-Control':'private, no-store'};
  try{requireOrigin(request);const {resource,version}=await params;if(!['quotations','documents'].includes(resource))throw new HttpError(404,'DOCUMENT_TYPE_REJECTED');const actor=await authorize(`${resource}.view`,request.headers);await authorize(`${resource}.export`,request.headers);const body=z.object({confirm:z.literal(true),locale:z.literal('en').default('en')}).strict().parse(await jsonBody(request));storageConfiguration();
   const reference=resource==='quotations'?{quotationVersionId:version}:{documentVersionId:version},rendererVersion=`aia-a4-v2-${body.locale}`;
-  const preview=await issuedPreview(resource,version,body.locale),rootOnly=containsPrivateIdentity(preview.html,await privateIdentityEmails(prisma));if(rootOnly&&!actor.root)throw new HttpError(403,'PROTECTED_DOCUMENT_REQUIRES_ROOT');
+  const preview=await issuedPreview(resource,version),rootOnly=containsPrivateIdentity(preview.html,await privateIdentityEmails(prisma));if(rootOnly&&!actor.root)throw new HttpError(403,'PROTECTED_DOCUMENT_REQUIRES_ROOT');
   const prior=await prisma.generatedDocument.findFirst({where:{...reference,rendererVersion,contentHash:preview.hash},include:{asset:true}});if(prior)return Response.json({id:prior.assetId,url:`/api/media/${prior.assetId}`},{headers});
   await serializable(tx=>enforceRateLimit(tx,`archive:${actor.id}`,10,900000,'ARCHIVE_LIMIT_REACHED'));
   const bytes=await pdfBytes(preview.html),objectKey=`documents/${randomUUID()}.pdf`,bucket=await putObject(objectKey,bytes,'application/pdf');

@@ -118,9 +118,9 @@ export function LiveCommercial({actor,section,notify,locale}:{actor:AccessProfil
   const v=row.versions[0];
   if(!context.data)return '';
   try{
-   if(quotation&&v?.termsSnapshot?.draft)return renderQuotation(v.termsSnapshot.draft,context.data,locale,'');
+   if(quotation&&v?.termsSnapshot?.draft)return renderQuotation(v.termsSnapshot.draft,context.data,'');
    const docDraft=parseVersionDraft(v) as SalesDraft|null;
-   if(!quotation&&docDraft)return renderSalesDocument({...docDraft,payments:docDraft.payments||[]},context.data,locale,'');
+   if(!quotation&&docDraft)return renderSalesDocument({...docDraft,payments:docDraft.payments||[]},context.data,'');
   }catch{return '';}
   return '';
  }
@@ -441,7 +441,7 @@ export function LiveCommercial({actor,section,notify,locale}:{actor:AccessProfil
   </div>
  </div>}
 
- {view==='prepare'&&editorVisible&&(quotation?<QuotationEditor quote={draft} setQuote={setDraft} company={context.data!} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel}}/>:<MemoStudio draft={memo} setDraft={setMemo} company={context.data!} locale={locale} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,save:()=>void save(),onNew:reset}}/>)}
+ {view==='prepare'&&editorVisible&&(quotation?<QuotationEditor quote={draft} setQuote={setDraft} company={context.data!} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel}}/>:<MemoStudio draft={memo} setDraft={setMemo} company={context.data!} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,save:()=>void save(),onNew:reset}}/>)}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>
   <section {...savedDialog} className="a-modal a-confirm-dialog a-saved-dialog" role="dialog" aria-modal="true" aria-labelledby="quote-saved-title">

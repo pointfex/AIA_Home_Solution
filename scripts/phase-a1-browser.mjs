@@ -551,7 +551,7 @@ try {
   pdfs.push(
     await print(
       "quotation-official-layout",
-      renderQuotation(quote.draft, company, "en", fontCss, spec(quote.id)),
+      renderQuotation(quote.draft, company, fontCss, spec(quote.id)),
     ),
   );
   pdfs.push(
@@ -560,7 +560,6 @@ try {
       renderSalesDocument(
         custom,
         company,
-        "en",
         fontCss,
         spec("DEMO-MEM-2026-001"),
       ),
@@ -572,7 +571,6 @@ try {
       renderSalesDocument(
         memo,
         company,
-        "en",
         fontCss,
         spec("DEMO-MEM-2026-002"),
       ),
@@ -590,7 +588,6 @@ try {
       renderSalesDocument(
         demoSaleDraft(partial, "INVOICE"),
         company,
-        "en",
         fontCss,
         spec("DEMO-INV-2026-001"),
       ),
@@ -602,7 +599,6 @@ try {
       renderSalesDocument(
         demoSaleDraft(partial, "RECEIPT"),
         company,
-        "en",
         fontCss,
         spec("DEMO-RCT-2026-001"),
       ),
@@ -614,7 +610,6 @@ try {
       renderSalesDocument(
         { ...custom, kind: "CHALLAN" },
         company,
-        "en",
         fontCss,
         spec("DEMO-CHL-2026-001"),
       ),
@@ -631,7 +626,6 @@ try {
           senderDesignation: "নমুনা প্রস্তুতকারী",
         },
         company,
-        "bn",
         fontCss,
         spec("DEMO-LTR-2026-001"),
       ),
@@ -655,7 +649,6 @@ try {
           paymentTerms: "পরিশোধের শর্ত পরে নির্ধারিত হবে।",
         },
         company,
-        "bn",
         fontCss,
         spec("DEMO-MEM-2026-003"),
       ),
@@ -664,7 +657,7 @@ try {
   pdfs.push(
     await print(
       "memo-draft",
-      renderSalesDocument(custom, company, "en", fontCss),
+      renderSalesDocument(custom, company, fontCss),
     ),
   );
   for (const target of [2, 5]) {
@@ -684,7 +677,6 @@ try {
         renderSalesDocument(
           long,
           company,
-          "en",
           fontCss,
           spec(`DEMO-MEM-2026-LONG${target}`),
         ),

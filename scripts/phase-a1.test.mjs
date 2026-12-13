@@ -223,7 +223,7 @@ test("Root Admin matrix denies non-root changes, root elevation and unknown scop
   assert(!staff.scopes.includes("company.edit"));
 });
 test("issued-layout specimens have one DEMO badge, a number, white paper and no draft clutter", () => {
-  const html = renderQuotation(data.quotations[0].draft, company, "en", "", {
+  const html = renderQuotation(data.quotations[0].draft, company, "", {
     mode: "demo-issued",
     number: "DEMO-QUO-2026-001",
   });
@@ -233,7 +233,7 @@ test("issued-layout specimens have one DEMO badge, a number, white paper and no 
   assert(!html.includes("Approval Pending"));
   assert(html.includes("DEMO-QUO-2026-001"));
   assert.throws(() =>
-    renderQuotation(data.quotations[0].draft, company, "en", "", {
+    renderQuotation(data.quotations[0].draft, company, "", {
       mode: "demo-issued",
       number: "QUO-REAL-1",
     }),
@@ -259,11 +259,11 @@ test("receipts require a payment and challans contain quantities without pricing
 test("sales and Bengali correspondence escape hostile text and retain independent snapshots", () => {
   const memo = demoSaleDraft(data.sales[3]);
   memo.client = "<script>alert(1)</script>";
-  const html = renderSalesDocument(memo, company, "bn", "", {
+  const html = renderSalesDocument(memo, company, "", {
     mode: "demo-issued",
     number: "DEMO-MEM-2026-001",
   });
-  assert(html.includes('lang="bn"'));
+  assert(html.includes('lang="en"'));
   assert(!html.includes("<script>"));
   assert(html.includes("&lt;script&gt;"));
   const letter = renderLetter(
@@ -279,10 +279,10 @@ test("sales and Bengali correspondence escape hostile text and retain independen
       senderDesignation: "",
     },
     company,
-    "bn",
     "",
     { mode: "demo-issued", number: "DEMO-LTR-2026-001" },
   );
+  assert(letter.includes('lang="en"'));
   assert(letter.includes("যুক্তাক্ষর"));
   assert(!letter.includes("DRAFT"));
 });

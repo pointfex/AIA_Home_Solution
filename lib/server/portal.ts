@@ -18,7 +18,7 @@ export async function grantQuotation(actor:AccessProfile,versionId:string,revoke
 export async function portalQuotations(actor:AccessProfile){
  return prisma.portalGrant.findMany({where:{userId:actor.id,revokedAt:null,quotationVersion:{issuedAt:{not:null},status:{in:['ISSUED','SENT','VIEWED','ACCEPTED']}}},select:{id:true,grantedAt:true,quotationVersion:{select:{id:true,status:true,documentDate:true,total:true,quotation:{select:{number:true}}}}},orderBy:{grantedAt:'desc'},take:100});
 }
-export async function portalPreview(actor:AccessProfile,versionId:string,locale:'en'){
+export async function portalPreview(actor:AccessProfile,versionId:string){
  const grant=await prisma.portalGrant.findFirst({where:{userId:actor.id,quotationVersionId:versionId,revokedAt:null,quotationVersion:{issuedAt:{not:null},status:{in:['ISSUED','SENT','VIEWED','ACCEPTED']}}}});if(!grant)throw new HttpError(404,'QUOTATION_NOT_AVAILABLE');
- const preview=await issuedPreview('quotations',versionId,locale);const identities=await privateIdentityEmails(prisma);if(containsPrivateIdentity(preview.html,identities))throw new HttpError(403,'PRIVATE_IDENTITY_DOCUMENT_RESTRICTED');return preview;
+ const preview=await issuedPreview('quotations',versionId);const identities=await privateIdentityEmails(prisma);if(containsPrivateIdentity(preview.html,identities))throw new HttpError(403,'PRIVATE_IDENTITY_DOCUMENT_RESTRICTED');return preview;
 }

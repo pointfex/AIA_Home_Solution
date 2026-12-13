@@ -94,7 +94,7 @@ export function Workspace({
     );
   });
   const [settings, setSettings] = useState(() =>
-      currentCompanySnapshot(locale),
+      currentCompanySnapshot(),
     ),
     [fontCss, setFontCss] = useState("");
   const [dataset] = useState(() => actor ? {sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]} : createDemoDataset()),
@@ -629,7 +629,6 @@ export function Workspace({
                     draft={memo}
                     setDraft={setMemo}
                     company={settings}
-                    locale={locale}
                     fontCss={fontCss}
                     dataset={dataset}
                     products={products}
@@ -702,7 +701,6 @@ export function Workspace({
                 {section === "documents" && (
                   <DocumentStudio
                     company={settings}
-                    locale={locale}
                     fontCss={fontCss}
                     notify={setNotice}
                   />
