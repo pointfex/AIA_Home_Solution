@@ -9,7 +9,7 @@
 - Existing database protections, referential integrity, backups, and restoration must be verified. A new installation and an existing installation must both work with the replacement migration history.
 - Node 24 lint, type checking, tests, and build pass. Real browser checks cover root and legacy URLs, public and authenticated workflows, Admin publication, and private document access. Document any checks that cannot run.
 
-`AIA_TEST_BASE=http://localhost:3000 node scripts/verify-english-routing.mjs` checks representative legacy redirects against a running local server without database writes. It does not replace authenticated browser checks. The older `scripts/phase-b-portal-test.mjs` still asserts Bengali UI and prefixed links; update and review it before using it to verify this migration, and run its database-writing workflow only with the required isolated-database approval.
+`AIA_TEST_BASE=http://localhost:3000 node scripts/verify-english-routing.mjs` checks representative legacy redirects against a running local server without database writes. It does not replace authenticated browser checks. `scripts/phase-b-portal-test.mjs` has been updated for English-only routes but has not been run against the migrated application; its database-writing workflow requires the separately approved isolated-database setup and clean English-only fixture data.
 
 ## Data inventory and deletion gate
 
