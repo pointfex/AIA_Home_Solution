@@ -90,7 +90,6 @@ function TotpQrSvg({ uri }: { uri: string }) {
 export function AdminProfileSecurity({
   actor,
   notify,
-  locale = "en",
 }: {
   actor: AccessProfile;
   notify: (message: string) => void;
@@ -297,7 +296,7 @@ export function AdminProfileSecurity({
       setStagedRotation(null);
       setNewMfaCode("");
       notify("Authenticator rotated. Redirecting to sign in…");
-      location.replace(new URL(`/${locale}/login`, location.origin).href);
+      location.replace(new URL(`/login`, location.origin).href);
     } catch {
       setMfaError("Network error while confirming new authenticator.");
     } finally {
@@ -435,7 +434,7 @@ export function AdminProfileSecurity({
         {data && !data.mfaEnrolled ? (
           <div className="a-profile-alert" role="alert">
             <p>Set up your authenticator app before changing your password.</p>
-            <Link className="a-button" href={`/${locale}/security/mfa-setup`}>
+            <Link className="a-button" href={`/security/mfa-setup`}>
               Set up authenticator
             </Link>
           </div>
@@ -549,7 +548,7 @@ export function AdminProfileSecurity({
         {data && !data.mfaEnrolled ? (
           <div className="a-profile-alert" role="alert">
             <p>No authenticator is currently enrolled on your account.</p>
-            <Link className="a-button" href={`/${locale}/security/mfa-setup`}>
+            <Link className="a-button" href={`/security/mfa-setup`}>
               Enroll authenticator
             </Link>
           </div>

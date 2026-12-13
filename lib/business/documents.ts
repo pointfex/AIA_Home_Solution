@@ -75,7 +75,7 @@ export function amountInWords(total: string): string {
   const text = `${parts.join(" ") || "Zero"}${paisa ? ` and ${under100(paisa)} Paisa` : ""}`;
   return `BDT ${text} Only.`;
 }
-export function dateText(date: string, locale: "en" | "bn") {
+export function dateText(date: string) {
   if (!date) return "—";
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
@@ -83,7 +83,7 @@ export function dateText(date: string, locale: "en" | "bn") {
     new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date
   )
     throw new Error("Enter a valid document date.");
-  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
+  return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -136,7 +136,6 @@ function badge(presentation: DocumentPresentation) {
 function frame(
   content: string,
   company: CompanySnapshot,
-  locale: "en" | "bn",
   fontCss: string,
   title: string,
   quote = false,
@@ -148,14 +147,13 @@ function frame(
   const contact = [company.phone, company.email, website].filter(Boolean).map(e).join(quote ? " &nbsp;•&nbsp; " : " · ");
   const footerName=JSON.stringify(company.name).replaceAll('<','\\3c ').replaceAll('>','\\3e ');
   const letterhead=`<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>`;
-  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}\n@page{@bottom-left{content:${footerName};font:8pt Arial;color:#666}}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote?'<div class="topbar"><span></span><span></span></div>':''}${quote&&logo?`<img class="watermark" src="${logo}" alt="">`:''}${letterhead}${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}\n@page{@bottom-left{content:${footerName};font:8pt Arial;color:#666}}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote?'<div class="topbar"><span></span><span></span></div>':''}${quote&&logo?`<img class="watermark" src="${logo}" alt="">`:''}${letterhead}${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
 }
 function clientBlock(
   draft: QuotationDraft,
-  locale: "en" | "bn",
   pairs: [string, string][],
 ) {
-  return `<section class="meta"><div><h2>${locale === "bn" ? "প্রাপক" : "Prepared for"}</h2><strong>${e(draft.client || "Client name")}</strong>${[
+  return `<section class="meta"><div><h2>${("Prepared for")}</h2><strong>${e(draft.client || "Client name")}</strong>${[
     draft.attention,
     draft.address,
     draft.phone,
@@ -165,76 +163,69 @@ function clientBlock(
     .map((v) => `<p>${paragraphs(v)}</p>`)
     .join(
       "",
-    )}</div><div class="dates">${pairs.map(([k, v]) => `<div><span>${e(k)}</span><b>${e(v)}</b></div>`).join("")}</div></section>${draft.project ? `<p class="project"><b>${locale === "bn" ? "প্রকল্প / সাইট:" : "Project / Site:"}</b> &nbsp; ${e(draft.project)}</p>` : ""}`;
+    )}</div><div class="dates">${pairs.map(([k, v]) => `<div><span>${e(k)}</span><b>${e(v)}</b></div>`).join("")}</div></section>${draft.project ? `<p class="project"><b>${("Project / Site:")}</b> &nbsp; ${e(draft.project)}</p>` : ""}`;
 }
-function itemTable(items: QuoteLine[], locale: "en" | "bn", prices = true) {
-  const bn = locale === "bn";
+function itemTable(items: QuoteLine[], prices = true) {
   const rows = items
     .flatMap((item, i) =>
       descriptionParts(item.description).map(
         (part, n) =>
-          `<tr><td>${n === 0 ? i + 1 : ""}</td><td>${n ? `<small>${bn ? "বিবরণের পরবর্তী অংশ" : `Item ${i + 1} · description continued`}</small>` : ""}${paragraphs(part)}${!n && item.code ? `<small>${e(item.code)}</small>` : ""}</td><td>${n ? "" : e(item.unit)}</td><td class="num">${n ? "" : e(item.quantity)}</td>${prices ? `<td class="num">${n ? "" : money(item.unitPrice)}</td><td class="num">${n ? "" : money(lineTotal(item))}</td>` : ""}</tr>`,
+          `<tr><td>${n === 0 ? i + 1 : ""}</td><td>${n ? `<small>${(`Item ${i + 1} · description continued`)}</small>` : ""}${paragraphs(part)}${!n && item.code ? `<small>${e(item.code)}</small>` : ""}</td><td>${n ? "" : e(item.unit)}</td><td class="num">${n ? "" : e(item.quantity)}</td>${prices ? `<td class="num">${n ? "" : money(item.unitPrice)}</td><td class="num">${n ? "" : money(lineTotal(item))}</td>` : ""}</tr>`,
       ),
     )
     .join("");
-  return `<table><colgroup><col style="width:5%"><col style="width:${prices ? 41 : 67}%"><col style="width:8%"><col style="width:${prices ? 8 : 20}%">${prices ? '<col style="width:18%"><col style="width:20%">' : ""}</colgroup><thead><tr><th>#</th><th>${bn ? "পণ্য / সেবার বিবরণ" : "Product / service description"}</th><th>${bn ? "একক" : "Unit"}</th><th class="num">${bn ? "পরিমাণ" : "Qty"}</th>${prices ? `<th class="num">${bn ? "একক মূল্য" : "Unit price"}</th><th class="num">${bn ? "মোট (BDT)" : "Amount (BDT)"}</th>` : ""}</tr></thead><tbody>${rows || `<tr><td colspan="${prices ? 6 : 4}">${bn ? "পণ্য বা সেবা যোগ করুন।" : "Add items to this document."}</td></tr>`}</tbody></table>`;
+  return `<table><colgroup><col style="width:5%"><col style="width:${prices ? 41 : 67}%"><col style="width:8%"><col style="width:${prices ? 8 : 20}%">${prices ? '<col style="width:18%"><col style="width:20%">' : ""}</colgroup><thead><tr><th>#</th><th>${("Product / service description")}</th><th>${("Unit")}</th><th class="num">${("Qty")}</th>${prices ? `<th class="num">${("Unit price")}</th><th class="num">${("Amount (BDT)")}</th>` : ""}</tr></thead><tbody>${rows || `<tr><td colspan="${prices ? 6 : 4}">${("Add items to this document.")}</td></tr>`}</tbody></table>`;
 }
-function totalsBlock(draft: QuotationDraft, locale: "en" | "bn") {
-  const t = calculateQuote(draft),
-    bn = locale === "bn";
-  return `<section class="totals">${[[bn ? "উপমোট" : "Subtotal", t.subtotal], ...(t.discount !== "0.00" ? [[bn ? "ছাড়" : "Discount", t.discount]] : []), ...(t.tax !== "0.00" ? [[`${bn ? "কর" : "Tax"} (${draft.taxPercent}%)`, t.tax]] : []), ...(t.charges !== "0.00" ? [[bn ? "সেবা / ডেলিভারি" : "Service / delivery", t.charges]] : [])].map(([k, v]) => `<div><span>${e(k)}</span><span>${money(v)}</span></div>`).join("")}<div class="grand"><span>${bn ? "সর্বমোট" : "Grand total"}</span><span>BDT ${money(t.total)}</span></div></section>`;
+function totalsBlock(draft: QuotationDraft) {
+  const t = calculateQuote(draft);
+  return `<section class="totals">${[[("Subtotal"), t.subtotal], ...(t.discount !== "0.00" ? [[("Discount"), t.discount]] : []), ...(t.tax !== "0.00" ? [[`${("Tax")} (${draft.taxPercent}%)`, t.tax]] : []), ...(t.charges !== "0.00" ? [[("Service / delivery"), t.charges]] : [])].map(([k, v]) => `<div><span>${e(k)}</span><span>${money(v)}</span></div>`).join("")}<div class="grand"><span>${("Grand total")}</span><span>BDT ${money(t.total)}</span></div></section>`;
 }
-function termsBlock(draft: QuotationDraft, locale: "en" | "bn", asList = false) {
-  const bn = locale === "bn";
+function termsBlock(draft: QuotationDraft, asList = false) {
   const list = (v: string) =>
     `<ul>${v.split(/\r?\n/).map((l) => l.replace(/^\s*[•*-]\s*/, "").trim()).filter(Boolean).map((l) => `<li>${e(l)}</li>`).join("")}</ul>`;
   return `<div class="terms">${[
-    [bn ? "শর্তাবলি" : asList ? "Terms & Conditions" : "Terms", draft.terms],
-    [bn ? "পরিশোধের শর্ত" : asList ? "Payment Terms" : "Payment terms", draft.paymentTerms],
-    [bn ? "ডেলিভারি ও স্থাপন" : asList ? "Delivery & Installation" : "Delivery & installation", draft.deliveryTerms],
-    [bn ? "মন্তব্য" : "Notes", draft.notes],
+    [(asList ? "Terms & Conditions" : "Terms"), draft.terms],
+    [(asList ? "Payment Terms" : "Payment terms"), draft.paymentTerms],
+    [(asList ? "Delivery & Installation" : "Delivery & installation"), draft.deliveryTerms],
+    [("Notes"), draft.notes],
   ]
     .filter(([, v]) => v)
     .map(([k, v]) => `<section><h2>${k}</h2>${asList ? list(v) : `<p>${e(v)}</p>`}</section>`)
     .join("")}</div>`;
 }
-function summaryBlock(draft: QuotationDraft, locale: "en" | "bn", company: CompanySnapshot) {
-  const bn = locale === "bn",
-    words = bn ? "" : amountInWords(calculateQuote(draft).total);
-  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.[locale]?.trim() || "")||(bn ? "এটি একটি বাণিজ্যিক কোটেশন। অর্ডার নিশ্চিত হলে সেলস মেমোর মাধ্যমে চূড়ান্ত ইনভয়েস ও পেমেন্ট রসিদ ইস্যু করা হয়।" : "Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation.")}</p></div>${totalsBlock(draft, locale)}</section>`;
+function summaryBlock(draft: QuotationDraft, company: CompanySnapshot) {
+  const words = amountInWords(calculateQuote(draft).total);
+  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.en?.trim() || "")||(("Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation."))}</p></div>${totalsBlock(draft)}</section>`;
 }
 export function renderQuotation(
   draft: QuotationDraft,
   company: CompanySnapshot,
-  locale: "en" | "bn" = "en",
   fontCss = "",
   presentation: DocumentPresentation = { mode: "draft" },
 ): string {
   calculateQuote(draft);
   if (draft.date && draft.validUntil && draft.validUntil < draft.date)
     throw new Error("Validity cannot end before the document date.");
-  const bn = locale === "bn",
-    badgeText = (company.quote?.badge?.[locale]?.trim() || company.quote?.badge?.en?.trim() || "OFFICIAL ESTIMATE").toUpperCase(),
+  const badgeText = (company.quote?.badge?.en?.trim() || "OFFICIAL ESTIMATE").toUpperCase(),
     marker = badge(presentation).replace(">ISSUED<", () => `>${e(badgeText)}<`);
   const pairs: [string, string][] = [
     [
-      bn ? "কোটেশন নং" : "Quotation no.",
+      ("Quotation no."),
       presentation.mode === "draft" ? "Not issued" : presentation.number,
     ],
-    [bn ? "তারিখ" : "Issue date", dateText(draft.date, locale)],
+    [("Issue date"), dateText(draft.date)],
   ];
   if(presentation.mode==='draft')pairs.shift();
   if (draft.validUntil)
     pairs.push([
-      bn ? "মেয়াদ" : "Valid until",
-      dateText(draft.validUntil, locale),
+      ("Valid until"),
+      dateText(draft.validUntil),
     ]);
   const preparedBy = presentation.mode !== "draft" ? (presentation.issuer || company.quote?.preparedBy || "") : "";
-  if (preparedBy) pairs.push([bn ? "প্রস্তুতকারক" : "Prepared by", preparedBy]);
+  if (preparedBy) pairs.push([("Prepared by"), preparedBy]);
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${bn ? "ব্যবসায়িক প্রস্তাব" : "Commercial proposal"}</p><h1>${bn ? "কোটেশন" : "Quotation"}</h1></div>${marker}</div>${clientBlock(draft, locale, pairs)}${itemTable(draft.items, locale)}${summaryBlock(draft, locale, company)}${termsBlock(draft, locale, true)}`,
+    `<div class="title-row"><div><p class="eyebrow">${("Commercial proposal")}</p><h1>${("Quotation")}</h1></div>${marker}</div>${clientBlock(draft, pairs)}${itemTable(draft.items)}${summaryBlock(draft, company)}${termsBlock(draft, true)}`,
     company,
-    locale,
     fontCss,
     "AIA quotation",
     true,
@@ -243,53 +234,50 @@ export function renderQuotation(
 export function renderSalesDocument(
   draft: SalesDraft,
   company: CompanySnapshot,
-  locale: "en" | "bn" = "en",
   fontCss = "",
   presentation: DocumentPresentation = { mode: "draft" },
 ) {
   const totals = calculateQuote(draft),
-    payment = paymentSummary(totals.total, draft.payments),
-    bn = locale === "bn";
+    payment = paymentSummary(totals.total, draft.payments);
   if (
     draft.kind === "RECEIPT" &&
     !draft.payments.some((p) => p.state === "POSTED")
   )
     throw new Error("Choose a recorded demo payment to preview its receipt.");
   const names = {
-    MEMO: !draft.demo&&payment.status==='PAID'&&draft.payments.every(p=>p.method==='CASH')?(bn?'ক্যাশ মেমো':'Cash memo'):(bn ? "বিক্রয় মেমো" : "Sales memo"),
-    INVOICE: bn ? "চালান / ইনভয়েস" : "Invoice",
-    RECEIPT: bn ? "অর্থপ্রাপ্তির রসিদ" : "Payment receipt",
-    CHALLAN: bn ? "ডেলিভারি চালান" : "Delivery challan",
+    MEMO: !draft.demo&&payment.status==='PAID'&&draft.payments.every(p=>p.method==='CASH')?(('Cash memo')):(("Sales memo")),
+    INVOICE: ("Invoice"),
+    RECEIPT: ("Payment receipt"),
+    CHALLAN: ("Delivery challan"),
   };
   const pairs: [string, string][] = [
     [
-      bn ? "নথি নং" : "Document no.",
+      ("Document no."),
       presentation.mode === "draft" ? "Not issued" : presentation.number,
     ],
-    [bn ? "তারিখ" : "Date", dateText(draft.date, locale)],
+    [("Date"), dateText(draft.date)],
   ];
   if(presentation.mode==='draft')pairs.shift();
   if (draft.sourceQuotation)
-    pairs.push([bn ? "মূল কোটেশন" : "Source quotation", draft.sourceQuotation]);
-  let content = itemTable(draft.items, locale, draft.kind !== "CHALLAN");
+    pairs.push([("Source quotation"), draft.sourceQuotation]);
+  let content = itemTable(draft.items, draft.kind !== "CHALLAN");
   if (draft.kind === "RECEIPT")
     content = `<table><thead><tr><th>Date</th><th>Method / reference</th><th class="num">Received · BDT</th></tr></thead><tbody>${draft.payments
       .filter((p) => p.state === "POSTED")
       .map(
         (p) =>
-          `<tr><td>${dateText(p.date, locale)}</td><td>${e(p.method.replaceAll("_", " "))}<small>${e(p.reference)}</small></td><td class="num">${money(p.amount)}</td></tr>`,
+          `<tr><td>${dateText(p.date)}</td><td>${e(p.method.replaceAll("_", " "))}<small>${e(p.reference)}</small></td><td class="num">${money(p.amount)}</td></tr>`,
       )
       .join(
         "",
-      )}</tbody></table><section class="totals"><div class="grand"><span>${bn ? "প্রাপ্ত অর্থ" : "Amount received"}</span><span>BDT ${money(payment.paid)}</span></div></section>`;
+      )}</tbody></table><section class="totals"><div class="grand"><span>${("Amount received")}</span><span>BDT ${money(payment.paid)}</span></div></section>`;
   else if (draft.kind !== "CHALLAN")
     content +=
-      totalsBlock(draft, locale) +
-      `<div class="payment-summary"><span>${bn ? "পরিশোধিত" : "Paid amount"}<strong>BDT ${money(payment.paid)}</strong></span><span>${bn ? "বকেয়া" : "Balance due"}<strong>BDT ${money(payment.balance)}</strong></span><span>${bn ? "পরিশোধের অবস্থা" : "Payment status"}<strong>${payment.status === "PARTIAL" ? "Partially paid" : payment.status === "PAID" ? "Paid" : "Unpaid"}</strong></span></div>`;
+      totalsBlock(draft) +
+      `<div class="payment-summary"><span>${("Paid amount")}<strong>BDT ${money(payment.paid)}</strong></span><span>${("Balance due")}<strong>BDT ${money(payment.balance)}</strong></span><span>${("Payment status")}<strong>${payment.status === "PARTIAL" ? "Partially paid" : payment.status === "PAID" ? "Paid" : "Unpaid"}</strong></span></div>`;
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${bn ? "বাণিজ্যিক নথি" : "Commercial document"}</p><h1>${names[draft.kind]}</h1></div>${badge(presentation)}</div>${clientBlock(draft, locale, pairs)}${content}${termsBlock(draft, locale)}${draft.issuer ? `<div class="signature"><span>${bn ? "ইস্যুকারী" : "Prepared by"}: ${e(draft.issuer)}</span><span>${e(company.name)}</span></div>` : ""}`,
+    `<div class="title-row"><div><p class="eyebrow">${("Commercial document")}</p><h1>${names[draft.kind]}</h1></div>${badge(presentation)}</div>${clientBlock(draft, pairs)}${content}${termsBlock(draft)}${draft.issuer ? `<div class="signature"><span>${("Prepared by")}: ${e(draft.issuer)}</span><span>${e(company.name)}</span></div>` : ""}`,
     company,
-    locale,
     fontCss,
     names[draft.kind],
     draft.kind==='MEMO',
@@ -309,15 +297,12 @@ export type LetterDraft = {
 export function renderLetter(
   draft: LetterDraft,
   company: CompanySnapshot,
-  locale: "en" | "bn" = "en",
   fontCss = "",
   presentation: DocumentPresentation = { mode: "draft" },
 ) {
-  const bn = locale === "bn";
   return frame(
-    `<div class="title-row"><p class="eyebrow">${bn ? "কোম্পানির পত্র" : "Company correspondence"}</p>${badge(presentation)}</div><p>${dateText(draft.date, locale)}${presentation.mode === "demo-issued" ? `<br>${e(presentation.number)}` : ""}</p><p>${[draft.recipient, draft.designation, draft.organization, draft.address].filter(Boolean).map(paragraphs).join("<br>")}</p><h2 class="letter-subject">${bn ? "বিষয়" : "Subject"}: ${e(draft.subject)}</h2><div class="letter-body">${e(draft.body)}</div>${draft.sender ? `<div class="signature"><span>${e(draft.sender)}${draft.senderDesignation ? `<br>${e(draft.senderDesignation)}` : ""}</span></div>` : ""}`,
+    `<div class="title-row"><p class="eyebrow">${("Company correspondence")}</p>${badge(presentation)}</div><p>${dateText(draft.date)}${presentation.mode === "demo-issued" ? `<br>${e(presentation.number)}` : ""}</p><p>${[draft.recipient, draft.designation, draft.organization, draft.address].filter(Boolean).map(paragraphs).join("<br>")}</p><h2 class="letter-subject">${("Subject")}: ${e(draft.subject)}</h2><div class="letter-body">${e(draft.body)}</div>${draft.sender ? `<div class="signature"><span>${e(draft.sender)}${draft.senderDesignation ? `<br>${e(draft.senderDesignation)}` : ""}</span></div>` : ""}`,
     company,
-    locale,
     fontCss,
     "AIA company letter",
   );

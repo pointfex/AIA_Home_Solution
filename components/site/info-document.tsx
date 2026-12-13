@@ -2,7 +2,6 @@ import Image from "@/components/ui/image";
 import { Icon } from "@/components/ui/icon";
 import type { InfoContent } from "@/lib/business/validation";
 import type { InfoPageKey } from "@/lib/info-routes";
-import type { Locale } from "@/lib/i18n";
 
 export function InfoImage({ image, primary = false }: {
   image: NonNullable<InfoContent["image"]>;
@@ -15,10 +14,9 @@ export function InfoImage({ image, primary = false }: {
   </div>;
 }
 
-export function InfoSections({ page, sections, locale }: {
+export function InfoSections({ page, sections }: {
   page: InfoPageKey;
   sections: InfoContent["sections"];
-  locale: Locale;
 }) {
   if (!sections.length) return null;
   return <div className="info-sections" data-layout={page === "our-team" || page === "certificate" ? "grid" : "reading"}>
@@ -28,7 +26,7 @@ export function InfoSections({ page, sections, locale }: {
         {detail && <p className="info-section-detail">{detail}</p>}
         {image && (page === "certificate" ? (
           <a href={image.src} className="info-certificate-link"
-            aria-label={locale === "bn" ? `সনদটি দেখুন: ${heading || image.alt}` : `View certificate: ${heading || image.alt}`}>
+            aria-label={(`View certificate: ${heading || image.alt}`)}>
             <InfoImage image={image} />
             <span className="info-certificate-action"><Icon name="diagonal" /></span>
           </a>

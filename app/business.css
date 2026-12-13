@@ -68,8 +68,7 @@ main [id],
     opacity: 0;
   }
 }
-.hero #hero-heading,
-html[lang="bn"] .hero #hero-heading {
+.hero #hero-heading {
   font-family: var(--font-geist-sans), Arial, sans-serif;
   font-weight: 600;
   font-size: clamp(48px, 5.8vw, 84px);
@@ -86,8 +85,7 @@ html[lang="bn"] .hero #hero-heading {
   mix-blend-mode: normal;
   -webkit-text-fill-color: currentColor;
 }
-.hero #hero-heading em,
-html[lang="bn"] .hero #hero-heading em {
+.hero #hero-heading em {
   font-family: inherit;
   font-size: inherit;
   font-style: normal;
@@ -730,8 +728,7 @@ html[data-theme="light"] .request-form .form-error {
     padding-top: 65px;
     padding-bottom: 45px;
   }
-  .hero #hero-heading,
-  html[lang="bn"] .hero #hero-heading {
+  .hero #hero-heading {
     font-size: clamp(34px, 8.8vw, 61px);
     line-height: 1.13;
     letter-spacing: -0.035em;
@@ -1101,7 +1098,7 @@ html[data-theme="dark"] .availability-badge[data-status="pre-order"] { backgroun
 @media (max-width: 767px) {
   .hero { min-height: 0; }
   .hero-content { flex-grow: 0; padding-top: 40px; padding-bottom: 24px; }
-  .hero #hero-heading, html[lang="bn"] .hero #hero-heading { margin: 18px 0; }
+  .hero #hero-heading { margin: 18px 0; }
   .hero-description { font-size: 13px; line-height: 1.75; }
   .hero-actions { flex-direction: row; flex-wrap: wrap; gap: 12px 20px; margin-top: 22px; align-items: center; }
   .hero-actions .button { flex-basis: 100%; width: fit-content; }
@@ -1135,7 +1132,7 @@ html[data-theme="dark"] .availability-badge[data-status="pre-order"] { backgroun
   .footer-link-group nav { padding-block: 12px; }
   .footer-main nav a { min-height: 40px; }
   .footer-main nav h2 { font-size: 13px; margin-bottom: 10px; }
-  .footer-main nav[aria-label="Services"], .footer-main nav[aria-label="সেবা"] { grid-column: 1 / -1; }
+  .footer-main nav[aria-label="Services"] { grid-column: 1 / -1; }
   .footer-contact .business-contact { max-width: 350px; }
   .social-links .social-icon { width: 44px; height: 44px; }
   .footer-bottom { gap: 20px; padding-bottom: 24px; }

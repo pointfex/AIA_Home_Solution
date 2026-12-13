@@ -106,7 +106,7 @@ export function QuotationEditor({
     ? connected.linkedLabel || "Client quotation with live A4 preview"
     : "Manual quotation · No customer request required";
   const { html, error, totals } = safePreviewRender(q, (safe) =>
-    renderQuotation(safe, company, locale, fontCss),
+    renderQuotation(safe, company, fontCss),
   );
   return (
     <>

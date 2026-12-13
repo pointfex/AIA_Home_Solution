@@ -19,12 +19,11 @@ export async function infoMetadata(locale: Locale, page: InfoPageKey): Promise<M
     description,
     alternates: {
       canonical: href(locale, path),
-      languages: { en: href("en", path), bn: href("bn", path) },
     },
     openGraph: {
       title: seo.title?.trim() || title,
       description,
-      locale: locale === "bn" ? "bn_BD" : "en_BD",
+      locale: "en_BD",
       siteName: company.name,
       ...(image && { images: [image.src] }),
     },
@@ -36,16 +35,13 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
   const { title, intro, image, sections, contactLabel = infoContactLabel[locale] } = infoDocument(pages, page, locale);
   const navigation = infoNavigation(pages, locale);
   const path = infoPath(page);
-  const bangla = locale === "bn";
   const policy = infoGroups.policies.some(slug => slug === page);
   const sectionLinks = policy ? sections.flatMap(({ heading }, index) => heading ? [{ heading, id: `info-section-${index + 1}` }] : []) : [];
   return (
     <main id="main-content" className="info-page" data-page-path={href(locale, path)} data-info-page={page} lang={locale}>
       <div className="storefront-wrap">
-        <nav className="info-context" aria-label={bangla ? "তথ্যপাতার নেভিগেশন" : "Information navigation"}>
+        <nav className="info-context" aria-label={("Information navigation")}>
           {page !== "info" && <Link className="info-back" href={navigation.href}><Icon name="chevron" />{navigation.label}</Link>}
-          <Link className="info-language" href={href(bangla ? "en" : "bn", path)}
-            hrefLang={bangla ? "en" : "bn"} lang={bangla ? "en" : "bn"}><Icon name="globe" />{bangla ? "English" : "বাংলা"}</Link>
         </nav>
         <header className="info-hero" data-enter data-image={Boolean(image)}>
           <div>
@@ -56,7 +52,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
         </header>
         {page === "info" ? (
           <>
-            <InfoSections page={page} sections={sections} locale={locale} />
+            <InfoSections page={page} sections={sections} />
             <div className="info-directory">
               {navigation.groups.map(group => (
                 <section className="info-directory-group" key={group.id} aria-labelledby={`info-group-${group.id}`}>
@@ -82,7 +78,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
             <div className={sectionLinks.length > 1 ? "info-policy-layout" : undefined}>
               {sectionLinks.length > 1 && (
                 <nav className="info-jump" aria-labelledby="info-jump-title">
-                  <h2 id="info-jump-title">{bangla ? "এই পাতায়" : "On this page"}</h2>
+                  <h2 id="info-jump-title">{("On this page")}</h2>
                   <ul>
                     {sectionLinks.map(({ heading, id }) => (
                       <li key={id}><a href={`#${id}`}><Icon name="down" />{heading}</a></li>
@@ -90,9 +86,9 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
                   </ul>
                 </nav>
               )}
-              <InfoSections page={page} sections={sections} locale={locale} />
+              <InfoSections page={page} sections={sections} />
             </div>
-            <nav className="info-related" aria-label={bangla ? "সংশ্লিষ্ট তথ্য" : "Related information"}>
+            <nav className="info-related" aria-label={("Related information")}>
               {navigation.groups.find(group => group.id === (policy ? "policies" : "company"))?.links
                 .filter(item => item.slug !== page)
                 .map(item => <Link key={item.slug} href={item.href}>{item.label}<Icon name="arrow" /></Link>)}

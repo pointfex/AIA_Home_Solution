@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import type { Locale } from "@/lib/i18n";
 import { Icon } from "@/components/ui/icon";
 
 const storageKey = "aia-onboarding-token";
@@ -22,7 +21,7 @@ function extractToken(raw: string): string {
   return trimmed.replace(/^#?token=/, "");
 }
 
-export function OnboardingPanel({ locale }: { locale: Locale }) {
+export function OnboardingPanel() {
   const [token, setToken] = useState("");
   const [manualToken, setManualToken] = useState("");
   const [name, setName] = useState("");
@@ -225,7 +224,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
           </section>
         )}
         <div className="security-links">
-          <Link className="text-link" href={`/${locale}/login`}>
+          <Link className="text-link" href={`/login`}>
             Sign in
           </Link>
         </div>

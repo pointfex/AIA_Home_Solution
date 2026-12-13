@@ -122,7 +122,7 @@ function ContactDock() {
         {chat ? (
           <a className="site-chat-action" href={chat} target="_blank" rel="noopener noreferrer">Start WhatsApp Chat</a>
         ) : (
-          <><p>WhatsApp contact is currently unavailable.</p><Link className="site-chat-action" href="/en/contact" onNavigate={() => dismiss(false)}>Contact Us</Link></>
+          <><p>WhatsApp contact is currently unavailable.</p><Link className="site-chat-action" href="/contact" onNavigate={() => dismiss(false)}>Contact Us</Link></>
         )}
       </section>
     </aside>

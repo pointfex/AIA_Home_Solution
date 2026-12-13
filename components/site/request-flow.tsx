@@ -64,7 +64,7 @@ export function RequestFlow({ locale }: { locale: Locale }) {
     () => languageDraftRevision(locale),
     () => 0,
   );
-  if (!hydrated) return <BrandedLoading locale={locale} compact />;
+  if (!hydrated) return <BrandedLoading compact />;
   const entry = requestParams.get("entry") || "direct";
   const selectedService = services.find(
     (s) => s.slug === requestParams.get("service"),
@@ -207,17 +207,15 @@ function RequestForm({
         requirements:[draft.notes,draft.customDescription,'Purpose: '+draft.purpose,'Meeting: '+draft.mode,'Time: '+draft.time,'Alternative: '+draft.alternative,'Services: '+draft.services.join(', ')].join('\n'),
         preferredCommunication,...(draft.date?{preferredDate:draft.date}:{}),items:draft.lines.map(l=>({slug:l.id,quantity:l.quantity})),serviceSlugs:draft.services,consent:true
       })});
-      const data=await response.json();if(!response.ok)throw new Error(data.error==='PRODUCT_OUT_OF_STOCK'?(locale==='bn'?'পণ্যটি এখন স্টকে নেই।':'This product is now out of stock.'):data.error==='INSUFFICIENT_STOCK'?(locale==='bn'?'চাওয়া পরিমাণ স্টকে নেই। পরিমাণ কমিয়ে আবার চেষ্টা করুন।':'Requested quantity exceeds available stock. Reduce the quantity and retry.'):data.error||'Submission failed. Please retry.');
+      const data=await response.json();if(!response.ok)throw new Error(data.error==='PRODUCT_OUT_OF_STOCK'?'This product is now out of stock.':data.error==='INSUFFICIENT_STOCK'?'Requested quantity exceeds available stock. Reduce the quantity and retry.':data.error||'Submission failed. Please retry.');
       setRecordedReference(data.reference);
       setSuccessReference(data.reference);
-      setResult(locale === "bn"
-        ? "অনুরোধ জমা হয়েছে: " + data.reference + ". AIA পর্যালোচনা করে যোগাযোগ করবে। এটি অ্যাপয়েন্টমেন্টের নিশ্চয়তা নয়।"
-        : 'Request recorded: '+data.reference+'. AIA will review it; this does not confirm an appointment.');
+      setResult('Request recorded: ' + data.reference + '. AIA will review it; this does not confirm an appointment.');
     }catch(error){setResult((error as Error).message);}finally{setSending(false);}
   }
   function validate() {
     if(draft.lines.some(line=>products.find(product=>product.slug===line.id)?.availabilityStatus==='out-of-stock')){
-      setResult(locale==='bn'?'স্টকে নেই এমন পণ্য সরিয়ে আবার চেষ্টা করুন।':'Remove out-of-stock products before submitting or downloading this request.');return false;
+      setResult('Remove out-of-stock products before submitting or downloading this request.');return false;
     }
     if (!form.current?.reportValidity() || !finalValid()) {
       setError(true);
@@ -311,7 +309,7 @@ function RequestForm({
       setDocumentData(documentSnapshot(latest.products));
     } catch {
       setPrinting(false);
-      setResult(locale==='bn'?'সর্বশেষ প্রকাশিত তথ্য যাচাই করা যায়নি। আবার PDF ডাউনলোড করুন।':'Could not verify the latest public prices. Please retry the PDF download.');
+      setResult('Could not verify the latest public prices. Please retry the PDF download.');
       return;
     }
     // Wait for the portal and letterhead image before opening the print dialog.
@@ -361,9 +359,7 @@ function RequestForm({
         onChange={(e) => patch({ customDescription: e.target.value })}
       />
       <small>
-        {locale === "bn"
-          ? "অন্তত ১০ অক্ষরে কাজের চাহিদা জানান।"
-          : "Describe the requirement in at least 10 characters."}
+        {("Describe the requirement in at least 10 characters.")}
       </small>
     </label>
   );
@@ -385,7 +381,7 @@ function RequestForm({
   );
   return (
     <div className="request-flow">
-      {successReference && <RequestSuccessToast reference={successReference} quotation={draft.purpose==='quotation'} locale={locale} onDismiss={()=>setSuccessReference("")} />}
+      {successReference && <RequestSuccessToast reference={successReference} quotation={draft.purpose==='quotation'} onDismiss={()=>setSuccessReference("")} />}
       {(draft.lines.length!==draftState.lines.length||draft.services.length!==draftState.services.length)&&<p role="status">Unavailable products or services have been removed from this request.</p>}
       <p className="notice" id="request-boundary" hidden={connected}>
         {c.localOnly}
@@ -482,7 +478,7 @@ function RequestForm({
             </label>
             {connected && (
               <label>
-                {locale === "bn" ? "যোগাযোগের মাধ্যম" : "Preferred follow-up method"}
+                {("Preferred follow-up method")}
                 <select
                   className="branded-select"
                   name="preferredCommunication"
@@ -492,8 +488,8 @@ function RequestForm({
                     submissionKey.current = null;
                   }}
                 >
-                  <option value="phone">{locale === "bn" ? "ফোন" : "Phone"}</option>
-                  <option value="email">{locale === "bn" ? "ইমেইল" : "Email"}</option>
+                  <option value="phone">{("Phone")}</option>
+                  <option value="email">{("Email")}</option>
                   <option value="whatsapp">WhatsApp</option>
                 </select>
               </label>
@@ -545,7 +541,7 @@ function RequestForm({
                         <button
                           type="button"
                           className="qty-step-btn"
-                          aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
+                          aria-label={("Decrease quantity")}
                           disabled={line.quantity <= 1}
                           onClick={() => updateLineQty(line.quantity - 1)}
                         >
@@ -565,7 +561,7 @@ function RequestForm({
                         <button
                           type="button"
                           className="qty-step-btn"
-                          aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
+                          aria-label={("Increase quantity")}
                           disabled={line.quantity >= 99}
                           onClick={() => updateLineQty(line.quantity + 1)}
                         >
@@ -617,7 +613,7 @@ function RequestForm({
                       }
                     />
                     <span>
-                      {product.name[locale]}{product.availabilityStatus==='out-of-stock'?' · '+(locale==='bn'?'স্টকে নেই':'Out of stock'):''}
+                      {product.name[locale]}{product.availabilityStatus==='out-of-stock'?' · '+'Out of stock':''}
                       <small>
                         {product.contentKind === "concept"
                           ? d.illustration
@@ -675,10 +671,10 @@ function RequestForm({
         {connected && (
           <label className="request-consent-box">
             <input name="consent" type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-            <span>{locale === "bn" ? "অনুরোধ পর্যালোচনা ও ফলো-আপের জন্য AIA-এর কাছে আমার যোগাযোগের তথ্য সংরক্ষণে সম্মতি দিচ্ছি।" : "I consent to AIA storing my contact details and request for follow-up."}</span>
+            <span>{("I consent to AIA storing my contact details and request for follow-up.")}</span>
           </label>
         )}
-        {hasUnavailable&&<p role="alert" className="request-result-notice">{locale==='bn'?'স্টকে নেই এমন পণ্য সরিয়ে অনুরোধ চালিয়ে যান।':'Remove out-of-stock products to continue.'}</p>}
+        {hasUnavailable&&<p role="alert" className="request-result-notice">Remove out-of-stock products to continue.</p>}
         {result && <p role="status" className="request-result-notice">{result}</p>}
         <div className="request-download-actions">
           <p id="pdf-instructions" className="request-actions-note">{c.pdfNote}</p>
@@ -689,7 +685,7 @@ function RequestForm({
               className="button button-gold"
               aria-describedby="request-boundary"
             >
-              {locale === "bn" ? "অনুরোধ জমা দিন" : "Submit Request"}
+              {("Submit Request")}
             </button>
             <button
               type="button"
@@ -698,7 +694,7 @@ function RequestForm({
               disabled={printing||hasUnavailable}
               aria-describedby="pdf-instructions"
             >
-              {printing ? (locale==='bn'?'PDF তৈরি হচ্ছে…':'Preparing PDF…') : c.printPdf}
+              {printing ? 'Preparing PDF…' : c.printPdf}
             </button>
             <button
               type="button"
@@ -729,7 +725,7 @@ function RequestForm({
           </div>
         </div>
         {submissionNotice && <p role="alert" className="notice" data-submission-unavailable>
-          {locale === "bn" ? "অনলাইনে জমা দেওয়া এখনো চালু হয়নি। আপনার অনুরোধ পাঠানো হয়নি। PDF সংরক্ষণ করে AIA-এর সঙ্গে যোগাযোগ করুন।" : "Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly."}
+          {("Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly.")}
         </p>}
         {error && <p role="alert" className="form-error">{c.validation}</p>}
       </form>

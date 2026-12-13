@@ -52,7 +52,7 @@ export function CartPage({ locale }: { locale: Locale }) {
             <span className="cart-empty-icon" aria-hidden="true">
               <Icon name="clipboard" />
             </span>
-            <h2>{locale === "bn" ? "আপনার তালিকাটি খালি" : "Your quotation cart is empty"}</h2>
+            <h2>{("Your quotation cart is empty")}</h2>
             <p>{c.empty}</p>
             <div className="cart-empty-actions">
               <Link className="button button-gold" href={href(locale, "products")}>
@@ -71,9 +71,7 @@ export function CartPage({ locale }: { locale: Locale }) {
             <div className="cart-items-pane">
               <div className="cart-pane-bar">
                 <p role="status">
-                  {locale === "bn"
-                    ? `${fmt(visibleItems.length)}টি পণ্য · মোট ${fmt(totalUnits)}টি ইউনিট`
-                    : `${fmt(visibleItems.length)} ${visibleItems.length === 1 ? "product" : "products"} · ${fmt(totalUnits)} total ${totalUnits === 1 ? "unit" : "units"}`}
+                  {(`${fmt(visibleItems.length)} ${visibleItems.length === 1 ? "product" : "products"} · ${fmt(totalUnits)} total ${totalUnits === 1 ? "unit" : "units"}`)}
                 </p>
                 <button type="button" className="filter-reset-link" onClick={clearCart}>
                   {c.clear}
@@ -113,8 +111,8 @@ export function CartPage({ locale }: { locale: Locale }) {
                           <Link href={productUrl}>{product.name[locale]}</Link>
                         </h2>
                         {product.publicPrice && <p className="product-price">
-                          {formatPublicPrice(product.publicPrice.amount,product.publicPrice.currency)} {locale==='bn'?'প্রতি পিস':'each'}
-                          <small> · {locale==='bn'?'মোট':'Line total'}: {formatPublicPrice(publicLinePrice(product.publicPrice,line.quantity)?.lineTotal||"0.00",product.publicPrice.currency)}</small>
+                          {formatPublicPrice(product.publicPrice.amount,product.publicPrice.currency)} each
+                          <small> · Line total: {formatPublicPrice(publicLinePrice(product.publicPrice,line.quantity)?.lineTotal||"0.00",product.publicPrice.currency)}</small>
                         </p>}
                         {product.description[locale] && (
                           <p className="cart-item-desc">{product.description[locale]}</p>
@@ -135,7 +133,7 @@ export function CartPage({ locale }: { locale: Locale }) {
                         <div className="cart-item-footer">
                           <div className="cart-item-price-slot">
                             <span className="cart-price-quote-note">
-                              {locale === "bn" ? "অফিশিয়াল কোটেশনে মূল্য নির্ধারিত হবে" : "Pricing provided via official quotation"}
+                              {("Pricing provided via official quotation")}
                             </span>
                             {product.manufacturerUrl && (
                               <a
@@ -144,7 +142,7 @@ export function CartPage({ locale }: { locale: Locale }) {
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
-                                {locale === "bn" ? "প্রস্তুতকারকের তথ্য" : "Manufacturer spec"}
+                                {("Manufacturer spec")}
                               </a>
                             )}
                           </div>
@@ -154,7 +152,7 @@ export function CartPage({ locale }: { locale: Locale }) {
                                 type="button"
                                 className="qty-step-btn"
                                 disabled={line.quantity <= 1}
-                                aria-label={`${locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}: ${product.name[locale]}`}
+                                aria-label={`${("Decrease quantity")}: ${product.name[locale]}`}
                                 onClick={() => setCartQuantity(line.id, line.quantity - 1)}
                               >
                                 <Icon name="minus" />
@@ -178,7 +176,7 @@ export function CartPage({ locale }: { locale: Locale }) {
                                 type="button"
                                 className="qty-step-btn"
                                 disabled={line.quantity >= 99}
-                                aria-label={`${locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}: ${product.name[locale]}`}
+                                aria-label={`${("Increase quantity")}: ${product.name[locale]}`}
                                 onClick={() => setCartQuantity(line.id, line.quantity + 1)}
                               >
                                 <Icon name="plus" />
@@ -202,35 +200,33 @@ export function CartPage({ locale }: { locale: Locale }) {
               </ul>
             </div>
 
-            <aside className="cart-summary-card" aria-label={locale === "bn" ? "কোটেশন সারসংক্ষেপ" : "Quotation summary"}>
-              <h2>{locale === "bn" ? "কোটেশন সারসংক্ষেপ" : "Quotation Summary"}</h2>
+            <aside className="cart-summary-card" aria-label={("Quotation summary")}>
+              <h2>{("Quotation Summary")}</h2>
               <dl className="cart-summary-rows">
                 <div>
-                  <dt>{locale === "bn" ? "নির্বাচিত পণ্য" : "Selected products"}</dt>
+                  <dt>{("Selected products")}</dt>
                   <dd>{fmt(visibleItems.length)}</dd>
                 </div>
                 <div>
-                  <dt>{locale === "bn" ? "মোট পরিমাণ" : "Total units"}</dt>
+                  <dt>{("Total units")}</dt>
                   <dd>{fmt(totalUnits)}</dd>
                 </div>
                 <div>
-                  <dt>{locale === "bn" ? "স্টকে আছে" : "In Stock"}</dt>
+                  <dt>{("In Stock")}</dt>
                   <dd>{fmt(inStockCount)}</dd>
                 </div>
                 {preOrderCount > 0 && (
                   <div>
-                    <dt>{locale === "bn" ? "প্রি-অর্ডার" : "Pre Order"}</dt>
+                    <dt>{("Pre Order")}</dt>
                     <dd>{fmt(preOrderCount)}</dd>
                   </div>
                 )}
               </dl>
               <p className="cart-summary-note">
-                {locale === "bn"
-                  ? "কোটেশন অনুরোধ জমা দিলে আমাদের টিম যাচাই করে চূড়ান্ত মূল্য ও ইনস্টলেশন বিস্তারিত পাঠাবে।"
-                  : "Submit your selection for an official quotation with verified pricing, availability, and installation scope."}
+                {("Submit your selection for an official quotation with verified pricing, availability, and installation scope.")}
               </p>
               <div className="cart-summary-actions">
-                {unavailable?<><p role="status">{locale==='bn'?'অনুরোধ পাঠাতে স্টকে নেই এমন পণ্য সরিয়ে দিন।':'Remove out-of-stock products to continue with a request.'}</p><Link className="button button-outline" href={href(locale,'products')}>{c.browse}</Link></>:<>
+                {unavailable?<><p role="status">Remove out-of-stock products to continue with a request.</p><Link className="button button-outline" href={href(locale,'products')}>{c.browse}</Link></>:<>
                 <Link
                   className="button button-gold"
                   href={`${href(locale, "request")}?entry=cart&type=quotation`}

@@ -2,20 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/icon";
-import type { Locale } from "@/lib/i18n";
 
-export function RequestSuccessToast({ reference, quotation, locale, onDismiss }: {
+export function RequestSuccessToast({ reference, quotation, onDismiss }: {
   reference: string;
   quotation: boolean;
-  locale: Locale;
   onDismiss: () => void;
 }) {
   const region = useRef<HTMLDivElement>(null);
-  const bn = locale === "bn";
-  const title = quotation
-    ? (bn ? "কোটেশনের অনুরোধ পাঠানো হয়েছে" : "Quotation request sent")
-    : (bn ? "আপনার অনুরোধ পাঠানো হয়েছে" : "Your request has been sent");
-  const close = bn ? "বন্ধ করুন" : "Dismiss";
+  const title = quotation ? "Quotation request sent" : "Your request has been sent";
+  const close = "Dismiss";
 
   useEffect(() => {
     const el = region.current;
@@ -34,13 +29,13 @@ export function RequestSuccessToast({ reference, quotation, locale, onDismiss }:
         <span className="cart-toast-badge" aria-hidden="true"><Icon name="check" /></span>
         <div className="cart-toast-body">
           <p className="cart-toast-title">{title}</p>
-          <p className="cart-toast-name">{bn ? "রেফারেন্স" : "Reference"}: {reference}</p>
-          <p className="cart-toast-note">{bn ? "AIA আপনার অনুরোধ পর্যালোচনা করে যোগাযোগ করবে। এটি অ্যাপয়েন্টমেন্টের নিশ্চয়তা নয়।" : "AIA will review your request and follow up. This does not confirm an appointment."}</p>
+          <p className="cart-toast-name">Reference: {reference}</p>
+          <p className="cart-toast-note">AIA will review your request and follow up. This does not confirm an appointment.</p>
         </div>
         <button type="button" className="cart-toast-close" aria-label={close} onClick={onDismiss}><Icon name="close" /></button>
       </div>
       <div className="cart-toast-actions">
-        <button type="button" className="cart-toast-primary" onClick={onDismiss}>{bn ? "ঠিক আছে" : "Got it"}<Icon name="check" /></button>
+        <button type="button" className="cart-toast-primary" onClick={onDismiss}>Got it<Icon name="check" /></button>
       </div>
     </div>
   </div>;

@@ -9,7 +9,7 @@ import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { contentInput, infoLimits } from "@/lib/business/validation";
-import { href, locales, type Locale } from "@/lib/i18n";
+import { href, type Locale } from "@/lib/i18n";
 import { infoContactLabel, infoDocument, infoLabels, type InfoDocument } from "@/lib/info-content";
 import { infoGroups, infoPath, type InfoPageKey } from "@/lib/info-routes";
 import type { PublicSnapshot } from "@/lib/public-snapshot";
@@ -182,14 +182,12 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
   const confirm = useConfirm();
   const { pages } = usePublished();
   const [row, setRow] = useState(initialRow);
-  const [locale, setLocale] = useState<Locale>("en");
+  const locale: Locale = "en";
   const [documents, setDocuments] = useState(() => ({
     en: initialDocument(pages, page, "en", stored),
-    bn: initialDocument(pages, page, "bn", stored),
   }));
   const [legacyLeadership, setLegacyLeadership] = useState(() => ({
     en: stored?.body.en.leadership ?? pages.about?.en?.body.leadership,
-    bn: stored?.body.bn.leadership ?? pages.about?.bn?.body.leadership,
   }));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -224,13 +222,11 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
     });
     const result = contentInput.safeParse({
       id: row?.id, revision: row?.revision ?? 0, kind: "PAGE", slug: page,
-      title: { en: documents.en.title, bn: documents.bn.title },
-      body: { en: body("en"), bn: body("bn") }, seo: { en: seo("en"), bn: seo("bn") },
+      title: { en: documents.en.title },
+      body: { en: body("en") }, seo: { en: seo("en") },
     });
     if (!result.success) {
       const issue = result.error.issues[0];
-      const language = issue.path[1];
-      if (language === "en" || language === "bn") setLocale(language);
       const section = issue.path[4];
       const location = typeof section === "number" ? `Section ${section + 1}. ` : "";
       setError(location + issue.message);
@@ -258,7 +254,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
 
     if (publish) confirm({
       title: "Publish this Info page?",
-      message: "The English and Bengali changes will appear on the public website.",
+      message: "The changes will appear on the public website.",
       confirmLabel: "Publish",
       onConfirm: write,
     });
@@ -304,14 +300,6 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
           </p>
         </div>
         <div className="a-info-active-controls">
-          <div className="a-tabs" role="group" aria-label="Editing language">
-            {locales.map(language => (
-              <button key={language} type="button" aria-pressed={language === locale} disabled={busy || uploading}
-                onClick={() => setLocale(language)}>
-                {language === "en" ? "English" : "Bengali"}
-              </button>
-            ))}
-          </div>
           <Link className="a-button a-button-secondary" href={href(locale, infoPath(page))} target="_blank" rel="noopener">
             Open public page <Icon name="diagonal" />
           </Link>
@@ -342,7 +330,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
           <h2>{document.title}</h2>
           {document.intro && <p>{document.intro}</p>}
           {document.image && <InfoImage image={document.image} primary />}
-          <InfoSections page={page} sections={document.sections} locale={locale} />
+          <InfoSections page={page} sections={document.sections} />
         </div>
       </details>
       {error && <p role="alert" className="a-validation">{error}</p>}
@@ -418,7 +406,7 @@ export function InfoEditor({ actor, notify }: EditorProps) {
       <div className="a-info-directory-head">
         <div>
           <h2>Select an Info page to edit</h2>
-          <p className="a-support">Choose any company or policy page below to edit its English and Bengali content, images, team profiles, or SEO.</p>
+          <p className="a-support">Choose any company or policy page below to edit its content, images, team profiles, or SEO.</p>
         </div>
       </div>
       <div className="a-info-groups">

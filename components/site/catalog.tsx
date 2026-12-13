@@ -221,7 +221,7 @@ export function Catalog({
             <h2>{activeCategoryNode.name[locale]}</h2>
             {activeCategoryDescription && <p>{activeCategoryDescription}</p>}
             {activeSubcategories.length > 0 && (
-              <div className="catalog-subcat-strip" role="group" aria-label={locale === "bn" ? "উপ-ক্যাটাগরি" : "Subcategories"}>
+              <div className="catalog-subcat-strip" role="group" aria-label={("Subcategories")}>
                 {activeParentNode && (
                   <button
                     type="button"
@@ -286,14 +286,14 @@ export function Catalog({
           </search>
 
           <div className="catalog-controls-bar">
-            <div className="catalog-segmented" role="group" aria-label={locale === "bn" ? "প্রাপ্যতা" : "Availability"}>
+            <div className="catalog-segmented" role="group" aria-label={("Availability")}>
               <span className="catalog-control-label">{d.availability}</span>
               <div className="segmented-pills">
                 {[
-                  { id: "", label: locale === "bn" ? "সব" : "All" },
-                  { id: "out-of-stock", label: locale === "bn" ? "স্টকে নেই" : "Out of stock" },
-                  { id: "in-stock", label: locale === "bn" ? "স্টকে আছে" : "In Stock" },
-                  { id: "pre-order", label: locale === "bn" ? "প্রি-অর্ডার" : "Pre Order" },
+                  { id: "", label: "All" },
+                  { id: "out-of-stock", label: "Out of stock" },
+                  { id: "in-stock", label: "In Stock" },
+                  { id: "pre-order", label: "Pre Order" },
                 ].map((opt) => (
                   <button
                     key={opt.id || "all"}
@@ -322,16 +322,16 @@ export function Catalog({
               {isCctv && (
                 <>
                   <div className="catalog-select-field">
-                    <label htmlFor={brandId}>{locale === "bn" ? "ব্র্যান্ড" : "Brand"}</label>
+                    <label htmlFor={brandId}>{("Brand")}</label>
                     <select id={brandId} className="branded-select" name="brand" value={brand} onChange={(event) => update("brand", event.target.value)}>
-                      <option value="">{locale === "bn" ? "সব ব্র্যান্ড" : "All brands"}</option>
+                      <option value="">{("All brands")}</option>
                       {cameraBrands.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
                   </div>
                   <div className="catalog-select-field">
-                    <label htmlFor={typeId}>{locale === "bn" ? "ধরন" : "Type"}</label>
+                    <label htmlFor={typeId}>{("Type")}</label>
                     <select id={typeId} className="branded-select" name="type" value={cameraType} onChange={(event) => update("type", event.target.value)}>
-                      <option value="">{locale === "bn" ? "সব ধরন" : "All types"}</option>
+                      <option value="">{("All types")}</option>
                       {cameraTypes.map((item) => <option key={item} value={item.toLowerCase()}>{item}</option>)}
                     </select>
                   </div>
@@ -343,9 +343,7 @@ export function Catalog({
           <div className="catalog-status-bar">
             <p className="results-count" role="status">
               {visible.length
-                ? locale === "bn"
-                  ? `${fmt(pageStart + 1)}–${fmt(pageStart + paged.length)} / মোট ${fmt(visible.length)}টি পণ্য`
-                  : `Showing ${fmt(pageStart + 1)}–${fmt(pageStart + paged.length)} of ${fmt(visible.length)} products`
+                ? (`Showing ${fmt(pageStart + 1)}–${fmt(pageStart + paged.length)} of ${fmt(visible.length)} products`)
                 : `${d.results}: ${fmt(0)}`}
             </p>
             {hasFilters && (
@@ -393,14 +391,14 @@ export function Catalog({
         </div>
 
         {totalPages > 1 && (
-          <nav className="catalog-pagination" aria-label={locale === "bn" ? "পণ্য পাতা" : "Catalog pagination"}>
+          <nav className="catalog-pagination" aria-label={("Catalog pagination")}>
             <button
               type="button"
               className="pagination-btn"
               disabled={currentPage <= 1}
               onClick={() => goToPage(currentPage - 1)}
             >
-              {locale === "bn" ? "পূর্ববর্তী" : "Previous"}
+              {("Previous")}
             </button>
             <div className="pagination-pages">
               {pageNumbers.map((item, idx) =>
@@ -425,7 +423,7 @@ export function Catalog({
               disabled={currentPage >= totalPages}
               onClick={() => goToPage(currentPage + 1)}
             >
-              {locale === "bn" ? "পরবর্তী" : "Next"}
+              {("Next")}
             </button>
           </nav>
         )}

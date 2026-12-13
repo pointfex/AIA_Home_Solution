@@ -14,19 +14,19 @@ export async function publishedSite():Promise<PublicSnapshot> {
   cacheTag("public-cms");cacheLife("minutes");
   const trustBadges=verifiedMetrics.filter(m=>m.status==="published"&&m.approved&&m.sourceUrl&&m.verifiedAt).map(m=>({id:m.id,label:m.label,value:m.value}));
   if(!businessEnabled())return {...staticSnapshot,trustBadges};
-  const contentSelect = {id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,translations:{select:{locale:true,title:true,body:true,seo:true}}} as const;
+  const contentSelect = {id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,translations:{where:{locale:'en'},select:{locale:true,title:true,body:true,seo:true}}} as const;
   const infoEntries = { kind: "PAGE" as const, slug: { in: [...infoPageKeys] } };
   const [products,services,categories,otherContent,infoContent,settings]=await Promise.all([
     prisma.product.findMany({where:{status:"PUBLISHED",archivedAt:null,category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true,inventory:{select:{quantity:true}},category:{select:{slug:true}},privatePrice:{select:{unitPrice:true,currency:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.service.findMany({where:{status:"PUBLISHED",category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:100}),
-    prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{select:{locale:true,name:true,description:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
+    prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{where:{locale:'en'},select:{locale:true,name:true,description:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.contentEntry.findMany({where:{status:"PUBLISHED",NOT:infoEntries},select:contentSelect,take:100}),
     prisma.contentEntry.findMany({where:{status:"PUBLISHED",...infoEntries},select:contentSelect}),
     prisma.companySettings.findUnique({where:{id:"company"},select:{name:true,contact:true,logoVariants:true,socialLinks:true,numberingPreferences:true}}),
   ]);
   const content = [...otherContent, ...infoContent];
   const showPublicPrice=readShowPublicPrice(settings?.numberingPreferences);
-  const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);const enName=t('en')?.name?.trim()||c.slug;const enDesc=t('en')?.description?.trim()||'';map.set(c.id,{id:c.slug,name:{en:enName,bn:t('bn')?.name?.trim()||enName},description:{en:enDesc,bn:t('bn')?.description?.trim()||enDesc},children:[]});}
+  const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);const enName=t('en')?.name?.trim()||c.slug;const enDesc=t('en')?.description?.trim()||'';map.set(c.id,{id:c.slug,name:{en:enName,bn:''},description:{en:enDesc,bn:''},children:[]});}
   const byId=new Map(categories.map(c=>[c.id,c]));
   const roots:SolutionCategory[]=[];for(const c of categories){const node=map.get(c.id)!;if(c.parentId&&map.has(c.parentId)&&!byId.get(c.parentId)?.parentId){map.get(c.parentId)!.children?.push(node);}else if(!c.parentId)roots.push(node);}
   const portfolio:PublicSnapshot["portfolio"]=content.filter(c=>c.kind==="PROJECT").flatMap(c=>{const english=c.translations.find(t=>t.locale==="en");const body=contentBodySchema.safeParse(english?.body);const project=projectPublicSchema.safeParse(body.success?body.data.project:null);return project.success&&project.data.contentKind==="completed-project"?[{...project.data,status:"published" as const}]:[];});
@@ -34,7 +34,7 @@ export async function publishedSite():Promise<PublicSnapshot> {
   const navigation=navBody.success&&navBody.data.navigation?navBody.data.navigation.filter(n=>n.visible).map(({key,label})=>({key,label})):staticSnapshot.navigation;
   const reviews=content.filter(c=>c.kind==='REVIEW'&&c.verifiedAt&&c.consentAt).flatMap(c=>{const parsed=contentBodySchema.safeParse(c.translations.find(t=>t.locale==='en')?.body);return parsed.success&&parsed.data.review?[{id:c.id,...parsed.data.review}]:[];});
   const jobs=content.filter(c=>c.kind==='CAREER').flatMap(c=>{const body=contentBodySchema.safeParse(c.translations.find(t=>t.locale==='en')?.body);const job=jobPublicSchema.safeParse(body.success?body.data.job:null);return job.success?[{...job.data,status:'published' as const}]:[];});
-  const pages:PublicSnapshot['pages']={};for(const c of content){if(c.kind!=="PAGE")continue;pages[c.slug]={};for(const t of c.translations)if(t.locale==='en'||t.locale==='bn'){const parsedBody=publishedContentBodySchema.safeParse(t.body);if(parsedBody.success)pages[c.slug][t.locale]={title:t.title,body:parsedBody.data,seo:t.seo as {title?:string;description?:string}};}}
+  const pages:PublicSnapshot['pages']={};for(const c of content){if(c.kind!=="PAGE")continue;pages[c.slug]={};for(const t of c.translations)if(t.locale==='en'){const parsedBody=publishedContentBodySchema.safeParse(t.body);if(parsedBody.success)pages[c.slug][t.locale]={title:t.title,body:parsedBody.data,seo:t.seo as {title?:string;description?:string}};}}
   const homeVideo=pages.home?.en?.body.homepage?.heroYoutubeUrl;
   const heroYoutubeId=youtubeVideoId(homeVideo===undefined?readHeroYoutubeUrl(settings?.logoVariants):homeVideo);
   let company=staticSnapshot.company;

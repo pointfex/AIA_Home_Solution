@@ -60,7 +60,7 @@ function createAuth() {
       mapProfileToUser:profile=>({image:googleAvatarUrl(profile.picture)??undefined}),
     }}:{},
     account:{accountLinking:{enabled:false},encryptOAuthTokens:true},
-    onAPIError:{errorURL:`${config.baseURL}/en/login?oauth=failed`},
+    onAPIError:{errorURL:`${config.baseURL}/login?oauth=failed`},
     session:{freshAge:300,expiresIn:60*60*12,updateAge:60*30,cookieCache:{enabled:false}},
     rateLimit:{enabled:true,storage:"database",window:60,max:30,customRules:{"/sign-in/email":{window:60,max:5}}},
     advanced:{useSecureCookies:!localHttp,defaultCookieAttributes:{httpOnly:true,sameSite:"lax"},ipAddress:{ipAddressHeaders:process.env.AIA_TRUSTED_IP_HEADER?[process.env.AIA_TRUSTED_IP_HEADER]:[]}},

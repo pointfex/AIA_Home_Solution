@@ -85,7 +85,7 @@ export function LiveAccess({actor,notify,locale="en"}:{actor:AccessProfile;notif
 
   return <div className="a-administration-stack">
     <div className="a-administration-toolbar">
-      <AdministrationTabs label="User directory views" base={`/${locale}/admin/users`} active={tabId} tabs={tabs}
+      <AdministrationTabs label="User directory views" base={`/admin/users`} active={tabId} tabs={tabs}
         onSelect={selectTab}/>
     </div>
     {link&&<div className="a-panel a-panel-pad a-administration-private-link" role="status">
@@ -97,7 +97,7 @@ export function LiveAccess({actor,notify,locale="en"}:{actor:AccessProfile;notif
   </div>;
 }
 
-function Directory({actor,locale,notify,view,showLink}:{
+function Directory({actor,notify,view,showLink}:{
   actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;showLink:(link:string)=>void;
 }){
   const confirm=useAdministrationConfirmation();
@@ -131,7 +131,7 @@ function Directory({actor,locale,notify,view,showLink}:{
         confirm({summary:action.summary,run:async mfaCode=>{
           if(action.endpoint==="invitations"){
             const result=await api<{token:string}>(action.endpoint,"POST",{...action.body,mfaCode});
-            showLink(`${location.origin}/${locale}/onboarding#token=${result.token}`);
+            showLink(`${location.origin}/onboarding#token=${result.token}`);
             notify("Password reset link created.");
           }else{
             await api(action.endpoint,"POST",{...action.body,mfaCode});

@@ -2,13 +2,13 @@ import {reviewSchema,navigationSchema} from './editorial.ts';
 import {isInfoSlug} from "../info-routes.ts";
 import {z} from "zod";
 import {youtubeVideoId} from "./youtube.ts";
-export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000)}).strict();
+export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000).optional()}).strict().transform(({en})=>({en,bn:""}));
 export const slug=z.string().regex(/^[a-z0-9][a-z0-9-]{0,100}$/);
 export const imagePath=z.string().max(1000).regex(/^\/(?:api\/media\/[a-zA-Z0-9_-]+|(?:images|branding)\/[a-zA-Z0-9/_.-]+)$/).refine(v=>!v.includes(".."));
 export const mediaSchema=z.object({src:imagePath,alt:localized,kind:z.enum(["concept","verified"])}).strict();
 export const moneyInput=z.string().regex(/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/);
-const boundedLocalized=(max:number)=>localized.extend({en:z.string().trim().max(max),bn:z.string().trim().max(max)});
-export const productPublicSchema=z.object({slug,category:slug,name:boundedLocalized(160).extend({en:z.string().trim().min(1).max(160)}),description:boundedLocalized(3000),illustration:z.enum(["linear","halo","lock","switch","sensor","camera","speaker","outdoor","network"]),images:z.array(mediaSchema.extend({alt:boundedLocalized(500)})).max(12),specifications:z.array(z.object({label:boundedLocalized(120),value:boundedLocalized(300)}).strict()).max(50),status:z.enum(["draft","published"]),contentKind:z.enum(["concept","verified-product"]),brand:z.string().trim().max(120).optional(),cameraType:z.string().trim().max(120).optional(),manufacturerUrl:z.url().max(2048).refine(s=>s.startsWith("https://")).optional(),collections:z.array(z.enum(["featured","new-arrivals","new-designs","hikvision"])).max(4).optional(),availabilityStatus:z.enum(["in-stock","pre-order","out-of-stock"]).default("in-stock"),priceVisibility:z.enum(["inherit","show","hide"]).default("inherit")}).strict();
+const boundedLocalized=(max:number)=>z.object({en:z.string().trim().max(max),bn:z.string().trim().max(max).optional()}).strict().transform(({en})=>({en,bn:""}));
+export const productPublicSchema=z.object({slug,category:slug,name:z.object({en:z.string().trim().min(1).max(160),bn:z.string().trim().max(160).optional()}).strict().transform(({en})=>({en,bn:""})),description:boundedLocalized(3000),illustration:z.enum(["linear","halo","lock","switch","sensor","camera","speaker","outdoor","network"]),images:z.array(mediaSchema.extend({alt:boundedLocalized(500)})).max(12),specifications:z.array(z.object({label:boundedLocalized(120),value:boundedLocalized(300)}).strict()).max(50),status:z.enum(["draft","published"]),contentKind:z.enum(["concept","verified-product"]),brand:z.string().trim().max(120).optional(),cameraType:z.string().trim().max(120).optional(),manufacturerUrl:z.url().max(2048).refine(s=>s.startsWith("https://")).optional(),collections:z.array(z.enum(["featured","new-arrivals","new-designs","hikvision"])).max(4).optional(),availabilityStatus:z.enum(["in-stock","pre-order","out-of-stock"]).default("in-stock"),priceVisibility:z.enum(["inherit","show","hide"]).default("inherit")}).strict();
 export const priceVisibilitySettingsInput=z.object({showPublicPrice:z.boolean(),expected:z.boolean()}).strict();
 export const productInput=z.object({id:z.string().optional(),revision:z.number().int().nonnegative(),sku:z.string().trim().min(1).max(80).refine(s=>!s.startsWith("DEMO-"),"Demo records cannot be saved as business products."),categoryId:z.string().min(1),unit:z.string().trim().min(1).max(20),editorial:productPublicSchema,unitPrice:moneyInput.optional(),sortOrder:z.number().int().min(0).max(100000).default(0)}).strict();
 export const categoryInput=z.object({id:z.string().optional(),slug,name:localized,description:localized,parentId:z.string().nullable(),revision:z.number().int().nonnegative(),publish:z.boolean(),sortOrder:z.number().int().nonnegative().default(0)}).strict();
@@ -93,20 +93,20 @@ export const publishedContentBodySchema=z.preprocess(raw=>{
 export const contentInput=z.object({
   id:z.string().optional(),slug,kind:z.enum(["PAGE","PROJECT","REVIEW","CAREER"]),
   revision:z.number().int().nonnegative(),title:localized,
-  body:z.object({en:contentBodySchema,bn:contentBodySchema}).strict(),
-  seo:z.object({en:z.object({title:z.string().max(160),description:z.string().max(320)}),bn:z.object({title:z.string().max(160),description:z.string().max(320)})}).strict(),
+  body:z.object({en:contentBodySchema,bn:contentBodySchema.optional()}).strict().transform(({en})=>({en,bn:contentBodySchema.parse({})})),
+  seo:z.object({en:z.object({title:z.string().max(160),description:z.string().max(320)}),bn:z.object({title:z.string().max(160),description:z.string().max(320)}).optional()}).strict().transform(({en})=>({en,bn:{title:"",description:""}})),
 }).strict().superRefine((input,ctx)=>{
-  const isInfoDraft = Boolean(input.body.en.infoPage || input.body.bn.infoPage);
+  const isInfoDraft = Boolean(input.body.en.infoPage);
   if (isInfoDraft && new TextEncoder().encode(JSON.stringify(input)).length > maxJsonBodyBytes) {
-    ctx.addIssue({code:"custom",message:"This page is too large to save. Shorten the page copy in English or Bengali."});
+    ctx.addIssue({code:"custom",message:"This page is too large to save. Shorten the page copy."});
   }
-  for(const locale of ["en","bn"] as const){
+  for(const locale of ["en"] as const){
     const body=input.body[locale];
     if (body.infoPage && (input.kind !== "PAGE" || (input.slug !== "info" && !isInfoSlug(input.slug)))) {
       ctx.addIssue({code:"custom",path:["body",locale,"infoPage"],message:"Info content belongs on an Info page."});
     }
-    if (isInfoDraft && (!body.infoPage || !input.title[locale] || input.title[locale].length > infoLimits.title)) {
-      ctx.addIssue({code:"custom",path:["title",locale],message:"Enter an Info page title and content in both languages."});
+    if (locale === "en" && isInfoDraft && (!body.infoPage || !input.title[locale] || input.title[locale].length > infoLimits.title)) {
+      ctx.addIssue({code:"custom",path:["title",locale],message:"Enter an Info page title and content."});
     }
     if(body.homepage&&(input.kind!=="PAGE"||input.slug!=="home"))ctx.addIssue({code:"custom",path:["body",locale,"homepage"],message:"Homepage settings belong on the homepage."});
     if(body.officeLocation&&(input.kind!=="PAGE"||input.slug!=="contact"))ctx.addIssue({code:"custom",path:["body",locale,"officeLocation"],message:"Office details belong on the contact page."});

@@ -47,7 +47,7 @@ try{
     const file=`.onboarding/root-${result.id}.txt`;
     try{
       mkdirSync(".onboarding",{recursive:true,mode:0o700});
-      writeFileSync(file,`${origin.origin}/en/onboarding#token=${token}\nExpires: ${result.expiresAt.toISOString()}\n`,{flag:"wx",mode:0o600});
+      writeFileSync(file,`${origin.origin}/onboarding#token=${token}\nExpires: ${result.expiresAt.toISOString()}\n`,{flag:"wx",mode:0o600});
     }catch(error){
       await prisma.staffInvitation.update({where:{id:result.id},data:{consumedAt:new Date()}});
       throw error;

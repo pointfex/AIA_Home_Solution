@@ -1,14 +1,15 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
 import {AdminApiError,formatAdminError} from "@/lib/admin/format-error";
+import {englishContent} from "@/lib/business/english-content";
 
 export async function api<T>(path:string,method="GET",body?:unknown,signal?:AbortSignal):Promise<T> {
-  const response=await fetch(`/api/admin/${path}`,{method,cache:"no-store",signal,headers:body===undefined?{}:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const contentWrite=method!=="GET"&&/^(?:content|projects|products|categories|services|company|editorial)(?:\/|\?|$)/.test(path);
+  const response=await fetch(`/api/admin/${path}`,{method,cache:"no-store",signal,headers:body===undefined?{}:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(contentWrite?englishContent(body):body)})});
   const result=await response.json().catch(()=>({})) as {error?:string;issues?:{path?:(string|number)[];message?:string;code?:string}[]};
   if(!response.ok){
     if(response.status===401){
-      const lang=location.pathname.startsWith('/bn/')?'bn':'en';
-      location.replace(new URL(`/${lang}/login`,location.origin).href);
+      location.replace(new URL(`/login`,location.origin).href);
     }
     const message=formatAdminError({status:response.status,error:result.error,issues:result.issues});
     throw new AdminApiError(message,typeof result.error==="string"?result.error:undefined,response.status);

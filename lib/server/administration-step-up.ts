@@ -6,7 +6,7 @@ import {authenticatorStep} from "@/lib/business/totp";
 import {getAuth} from "./auth";
 import {enforceRateLimit,HttpError,serializable} from "./security";
 
-export const MFA_SETUP_PATH="/en/security/mfa-setup";
+export const MFA_SETUP_PATH="/security/mfa-setup";
 
 export async function verifyAndConsumeAdminTotp(
   tx:Prisma.TransactionClient,

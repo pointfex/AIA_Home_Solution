@@ -121,16 +121,16 @@ try {
   }
   for (const [pages, initialCount] of [[1, 3], [2, 18], [5, 65]]) {
     let count = initialCount, result;
-    for (let attempt = 0; attempt < 40; attempt++) { result = await print(`quotation-${pages}-page`, renderQuotation(quotationFixture(count), company, 'en', fontCss)); if (result.pages === pages) break; const next = Math.max(1, count + (result.pages < pages ? 1 : -1)); if (count === next) break; count = next; }
+    for (let attempt = 0; attempt < 40; attempt++) { result = await print(`quotation-${pages}-page`, renderQuotation(quotationFixture(count), company, fontCss)); if (result.pages === pages) break; const next = Math.max(1, count + (result.pages < pages ? 1 : -1)); if (count === next) break; count = next; }
     check(`Real quotation PDF has exactly ${pages} A4 page(s)`, result.pages === pages, { ...result, lineCount: count }); pdfs.push({ ...result, lineCount: count });
   }
-  for (const [name, draft, locale] of [
+  for (const [name, draft] of [
     ['quotation-bengali', quotationFixture(4, 'bn'), 'bn'],
     ['quotation-long-description', quotationFixture(3, 'en', { items: [{ ...quotationFixture(1).items[0], description: 'TEST ONLY · ' + 'Long product description with installation scope and layout requirements. '.repeat(18) }] }), 'en'],
     ['quotation-large-amount', quotationFixture(1, 'en', { discount: '0', taxPercent: '0', charges: '0', items: [{ ...quotationFixture(1).items[0], quantity: '1', unitPrice: '999999999999.99' }] }), 'en'],
     ['quotation-empty-optional', quotationFixture(1, 'en', { address: '', attention: '', email: '', project: '', validUntil: '', terms: '', paymentTerms: '', deliveryTerms: '', notes: '' }), 'en'],
-  ]) pdfs.push(await print(name, renderQuotation(draft, company, locale, fontCss)));
-  for (const locale of ['en', 'bn']) pdfs.push(await print(`letter-${locale}`, renderLetter(letterFixture(locale), company, locale, fontCss)));
+  ]) pdfs.push(await print(name, renderQuotation(draft, company, fontCss)));
+  for (const locale of ['en', 'bn']) pdfs.push(await print(`letter-${locale}`, renderLetter(letterFixture(locale), company, fontCss)));
   pdfs.push(await print('email-preview', renderEmail('TEST ONLY · Branded email review', 'This is a local fixture. No email has been sent.', company)));
   for (const pdf of pdfs) {
     check(`${pdf.name} has A4 portrait dimensions`, Math.abs(pdf.widthPt - 595.28) < 2 && Math.abs(pdf.heightPt - 841.89) < 2, { widthPt: pdf.widthPt, heightPt: pdf.heightPt });

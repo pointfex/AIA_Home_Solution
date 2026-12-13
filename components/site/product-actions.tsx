@@ -73,7 +73,6 @@ export function ProductActions({
         name: product?.name[locale] || id,
         image: product?.images[0]?.src ?? null,
         quantity,
-        locale,
         storageNote: !storageAvailable,
       });
     }
@@ -92,8 +91,8 @@ export function ProductActions({
             <button
               type="button"
               className="qty-step-btn"
-              aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
-              disabled={unavailable||quantity <= 1}
+              aria-label="Decrease quantity"
+              disabled={unavailable || quantity <= 1}
               onClick={() => updateQuantity(quantity - 1)}
             >
               <Icon name="minus" />
@@ -113,8 +112,8 @@ export function ProductActions({
             <button
               type="button"
               className="qty-step-btn"
-              aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
-              disabled={unavailable||quantity >= 99}
+              aria-label="Increase quantity"
+              disabled={unavailable || quantity >= 99}
               onClick={() => updateQuantity(quantity + 1)}
             >
               <Icon name="plus" />
@@ -135,13 +134,13 @@ export function ProductActions({
               <span className="cart-add-check" aria-hidden="true">
                 <Icon name="check" />
               </span>
-              <span className="cart-add-label">{locale === "bn" ? "কার্টে যুক্ত হয়েছে" : "Added to Cart"}</span>
+              <span className="cart-add-label">{("Added to Cart")}</span>
             </>
           ) : (
-            <span className="cart-add-label">{unavailable?(locale==='bn'?'স্টকে নেই':'Out of stock'):c.add}</span>
+            <span className="cart-add-label">{unavailable ? "Out of stock" : c.add}</span>
           )}
         </button>
-        {unavailable?<button type="button" className="product-action-secondary" disabled>{locale==='bn'?'কোটেশন অনুরোধ':'Request Quotation'}</button>:<Link
+        {unavailable ? <button type="button" className="product-action-secondary" disabled>Request Quotation</button> : <Link
           className="product-action-secondary"
           href={`${href(locale, "request")}?entry=product&type=quotation&product=${encodeURIComponent(id)}&quantity=${quantity}`}
         >
@@ -149,7 +148,7 @@ export function ProductActions({
         </Link>}
         <div className="product-contact">
           <p className="product-contact-label">
-            <span>{locale === "bn" ? "সরাসরি জিজ্ঞাসা করুন" : "Ask us directly"}</span>
+            <span>{("Ask us directly")}</span>
           </p>
           <div className="product-contact-row">
             <a
@@ -178,7 +177,7 @@ export function ProductActions({
             {!storageAvailable ? ` ${c.storageNote}` : ""}
           </span>
           <Link className="action-feedback-link" href={href(locale, "cart")}>
-            {locale === "bn" ? "কার্ট দেখুন" : "View cart"} →
+            {("View cart")} →
           </Link>
         </div>
       )}

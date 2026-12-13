@@ -30,7 +30,6 @@ export function MemoStudio({
   draft,
   setDraft,
   company,
-  locale,
   fontCss,
   dataset,
   products,
@@ -42,7 +41,6 @@ export function MemoStudio({
   draft: SalesDraft;
   setDraft: (d: SalesDraft) => void;
   company: CompanySnapshot;
-  locale: "en" | "bn";
   fontCss: string;
   dataset: DemoDataset;
   products: DemoProduct[];
@@ -92,7 +90,6 @@ export function MemoStudio({
     renderSalesDocument(
       safe,
       company,
-      locale,
       fontCss,
       previewMode === "draft"
         ? { mode: "draft" }
