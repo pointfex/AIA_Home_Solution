@@ -10,6 +10,7 @@ export function authConfiguration() {
   if(process.env.VERCEL_ENV==='production'||(process.env.NODE_ENV==='production'&&process.env.VERCEL_ENV!=='preview'&&!localOnly)){
     if(url.protocol!=='https:'||process.env.AIA_MFA_ENABLED!=='true'||process.env.AIA_PRODUCTION_AUTH_VERIFIED!=='true'||!process.env.AIA_TRUSTED_IP_HEADER?.trim())throw new Error('PRODUCTION_SECURITY_NOT_VERIFIED');
   }
-  if(process.env.NODE_ENV==="production"&&url.protocol!=="https:"&&!loopback.includes(url.hostname))throw new Error("HTTPS_REQUIRED");
+  if(url.username||url.password||url.pathname!=="/"||url.search||url.hash)throw new Error("INVALID_AUTH_ORIGIN");
+  if(url.protocol!=="https:"&&(url.protocol!=="http:"||!loopback.includes(url.hostname)))throw new Error("HTTPS_REQUIRED");
   return {secret,baseURL:url.origin};
 }

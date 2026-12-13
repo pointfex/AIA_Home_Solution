@@ -4,6 +4,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !next.config.ts
+!instrumentation.ts
 !tsconfig.json
 !eslint.config.mjs
 !proxy.ts
