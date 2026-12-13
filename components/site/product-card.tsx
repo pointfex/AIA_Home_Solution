@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useEffect, useId, useRef } from "react";
 import { dictionaries, type Locale } from "@/lib/i18n";
 import { formatPublicPrice } from "@/lib/business/policy";

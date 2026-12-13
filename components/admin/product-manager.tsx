@@ -1,6 +1,6 @@
 "use client";
 import { useLocalDraft } from "./local-drafts";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { amount, money } from "@/lib/business/finance";

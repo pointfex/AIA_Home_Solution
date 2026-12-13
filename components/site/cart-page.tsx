@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { clearCart, setCartQuantity, useCart } from "@/lib/cart";

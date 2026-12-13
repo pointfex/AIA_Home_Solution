@@ -1,7 +1,7 @@
 "use client";
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState } from "react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { company } from "@/lib/public-content";
 import type { Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";

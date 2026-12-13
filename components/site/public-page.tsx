@@ -1,6 +1,6 @@
 "use client";
 import {usePublished,useSiteCopy} from "./published-provider";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { href, type Locale } from "@/lib/i18n";

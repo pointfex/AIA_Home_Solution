@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import {useId,useState,type FormEvent} from "react";
 import {Icon} from "@/components/ui/icon";
