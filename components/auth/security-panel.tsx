@@ -102,8 +102,8 @@ function TotpQrSvg({ uri }: { uri: string }) {
       aria-label="Authenticator setup QR code"
       shapeRendering="crispEdges"
     >
-      <rect width="100%" height="100%" fill="#ffffff" />
-      <path d={qr.path} fill="#141814" />
+      <rect width="100%" height="100%" fill="var(--sf-qr-paper)" />
+      <path d={qr.path} fill="var(--sf-qr-ink)" />
     </svg>
   );
 }
