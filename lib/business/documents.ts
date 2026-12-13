@@ -103,7 +103,7 @@ function descriptionParts(text: string): string[] {
   return parts;
 }
 export const documentCss = `
-@page{size:A4 portrait;margin:14mm 15mm 17mm;@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Arial;color:#666}}
+@page{size:A4 portrait;margin:14mm 15mm 17mm;@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Arial;color:#666}}
 *{box-sizing:border-box}html,body{background:#fff!important;color:#222a25}body{margin:0;font:10pt "Geist","Hind Siliguri","Nirmala UI",Arial,sans-serif;line-height:1.5;font-synthesis:none}
 .paper{padding:14mm 15mm 17mm;max-width:210mm;min-height:297mm;margin:auto;background:#fff}.letterhead{display:flex;align-items:center;justify-content:space-between;gap:8mm;border-bottom:1.5pt solid #9d814b;padding-bottom:4mm;margin-bottom:6mm}.logo{width:31mm;height:19mm;object-fit:contain}.company{text-align:right;max-width:125mm;font-size:9pt;line-height:1.6}.company strong{display:block;font-size:12pt;font-weight:600}
 .title-row{display:flex;justify-content:space-between;align-items:center;gap:5mm;margin-bottom:6mm}.title-row h1{font-size:26pt;font-weight:500;letter-spacing:-.8pt;line-height:1.2;margin:0}.eyebrow{font-size:8pt;color:#786039;text-transform:uppercase;letter-spacing:1.2pt;margin:0 0 1mm}.document-badge{font:8pt Arial;letter-spacing:1pt;border:1pt solid #b7a37b;color:#69552e;padding:2mm 3mm}
@@ -121,7 +121,7 @@ table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9pt}thead
 .quote-doc .sum{display:grid;grid-template-columns:1fr 78mm;gap:9mm;margin:4mm 0 3mm;align-items:start;break-inside:avoid}.quote-doc .words h2{font-size:8pt;text-transform:uppercase;letter-spacing:1.2pt;color:#a67c2e;margin:0 0 1.5mm}.quote-doc .words p{margin:0 0 2mm;font-size:9pt}.quote-doc .words .note{font-style:italic;color:#5e685e;font-size:8.4pt}
 .quote-doc .totals{width:auto;margin:0}.quote-doc .totals>div{padding:1.6mm 3mm}.quote-doc .totals .grand{background:#efe8d7;border-top:1.2pt solid #b98f45;border-bottom:1.2pt solid #b98f45;padding:3mm;font-size:11pt;font-weight:700;color:#14201a}
 .quote-doc .terms{margin-top:3mm;gap:3mm 10mm}.quote-doc .footer{margin-top:2mm;padding-top:1.5mm}.quote-doc .terms h2{color:#a67c2e;font-size:9.5pt;font-weight:700;margin:0 0 1.5mm}.quote-doc .terms ul{margin:0;padding-left:4mm}.quote-doc .terms li{font-size:8.4pt;line-height:1.4;margin-bottom:.6mm;color:#37423a}
-@media print{html,body{background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.paper{padding:0;min-height:0;max-width:none}.letterhead,.title-row,.meta{break-inside:avoid}}`;
+@media print{html,body{background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.paper{padding:30mm 0 0;box-decoration-break:clone;-webkit-box-decoration-break:clone;min-height:0;max-width:none}.letterhead,.title-row,.meta{break-inside:avoid}.paper>.letterhead{position:fixed;top:5mm;left:0;right:0;margin:0}.quote-doc .topbar{position:fixed;top:0;left:0;right:0;margin:0}}`;
 function badge(presentation: DocumentPresentation) {
   if(presentation.mode==='issued'&&!/^(QUO|MEM|INV|RCT|CHL|LTR)-\d{4}-\d{6,}$/.test(presentation.number))throw Error('A persisted document number is required.');
   if (
@@ -131,7 +131,7 @@ function badge(presentation: DocumentPresentation) {
     throw new Error(
       "Issued-layout specimens require an explicit DEMO document number.",
     );
-  return `<span class="document-badge">${presentation.mode === "draft" ? "DRAFT" : presentation.mode==='issued'?'ISSUED':'DEMO'}</span>`;
+  return presentation.mode==='issued'?'<span class="document-badge">ISSUED</span>':'';
 }
 function frame(
   content: string,
@@ -146,7 +146,9 @@ function frame(
     : "";
   const website = quote ? company.quote?.website?.trim() || (company.email.includes("@") ? `www.${company.email.split("@")[1]}` : "") : "";
   const contact = [company.phone, company.email, website].filter(Boolean).map(e).join(quote ? " &nbsp;•&nbsp; " : " · ");
-  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote ? `<div class="topbar"><span></span><span></span></div>${logo ? `<img class="watermark" src="${logo}" alt="">` : ""}` : ""}<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
+  const footerName=JSON.stringify(company.name).replaceAll('<','\\3c ').replaceAll('>','\\3e ');
+  const letterhead=`<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>`;
+  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}\n@page{@bottom-left{content:${footerName};font:8pt Arial;color:#666}}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote?'<div class="topbar"><span></span><span></span></div>':''}${quote&&logo?`<img class="watermark" src="${logo}" alt="">`:''}${letterhead}${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
 }
 function clientBlock(
   draft: QuotationDraft,
@@ -221,6 +223,7 @@ export function renderQuotation(
     ],
     [bn ? "তারিখ" : "Issue date", dateText(draft.date, locale)],
   ];
+  if(presentation.mode==='draft')pairs.shift();
   if (draft.validUntil)
     pairs.push([
       bn ? "মেয়াদ" : "Valid until",
@@ -265,6 +268,7 @@ export function renderSalesDocument(
     ],
     [bn ? "তারিখ" : "Date", dateText(draft.date, locale)],
   ];
+  if(presentation.mode==='draft')pairs.shift();
   if (draft.sourceQuotation)
     pairs.push([bn ? "মূল কোটেশন" : "Source quotation", draft.sourceQuotation]);
   let content = itemTable(draft.items, locale, draft.kind !== "CHALLAN");
@@ -288,6 +292,7 @@ export function renderSalesDocument(
     locale,
     fontCss,
     names[draft.kind],
+    draft.kind==='MEMO',
   );
 }
 export type LetterDraft = {

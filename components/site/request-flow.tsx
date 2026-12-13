@@ -1,4 +1,6 @@
 "use client";
+import { publicLinePrice } from "@/lib/business/public-pricing";
+import type { PublicCatalogPrices, PublicCatalogProduct } from "@/lib/business/public-pricing";
 import {usePublished} from "./published-provider";
 import {
   useEffect,
@@ -35,6 +37,7 @@ import {
   type RequestDraft,
 } from "@/lib/request-draft";
 import { RequestDocument, type RequestDocumentData } from "./request-document";
+import { RequestSuccessToast } from "./request-success-toast";
 import { BrandedLoading } from "./branded-loading";
 
 const subscribe = () => () => {};
@@ -145,13 +148,17 @@ function RequestForm({
       },
   );
   const draft=useMemo(()=>({...draftState,lines:draftState.lines.filter(line=>products.some(p=>p.slug===line.id)),services:draftState.services.filter(id=>services.some(s=>s.slug===id))}),[draftState,products,services]);
+  const hasUnavailable=draft.lines.some(line=>products.find(product=>product.slug===line.id)?.availabilityStatus==='out-of-stock');
   const [preferredCommunication,setPreferredCommunication]=useState("phone");
   const [error, setError] = useState(false),
     [downloaded, setDownloaded] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [documentData, setDocumentData] = useState<RequestDocumentData | null>(
     null,
   );
   const form = useRef<HTMLFormElement>(null);
+  const [recordedReference, setRecordedReference] = useState("");
+  const [successReference, setSuccessReference] = useState("");
   const [submissionNotice, setSubmissionNotice] = useState(false);
   const [result,setResult]=useState(""),[sending,setSending]=useState(false),[consent,setConsent]=useState(false);
   const submissionKey=useRef<string|null>(null);
@@ -175,7 +182,7 @@ function RequestForm({
     setDraft((previous) => ({ ...previous, ...values }));
     setError(false);
     setSubmissionNotice(false);
-    submissionKey.current=null;setResult("");
+    submissionKey.current=null;setResult("");setRecordedReference("");
     setDownloaded(false);
     setDocumentData(null);
   };
@@ -191,7 +198,7 @@ function RequestForm({
     if (!validate()||sending) return;
     if(!connected){setSubmissionNotice(true);return;}
     if(!consent){setResult('Please consent to AIA storing this request for follow-up.');return;}
-    setSending(true);setResult('');
+    setSending(true);setResult('');setSuccessReference('');
     submissionKey.current ||= crypto.randomUUID();
     try {
       const response=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -200,11 +207,18 @@ function RequestForm({
         requirements:[draft.notes,draft.customDescription,'Purpose: '+draft.purpose,'Meeting: '+draft.mode,'Time: '+draft.time,'Alternative: '+draft.alternative,'Services: '+draft.services.join(', ')].join('\n'),
         preferredCommunication,...(draft.date?{preferredDate:draft.date}:{}),items:draft.lines.map(l=>({slug:l.id,quantity:l.quantity})),serviceSlugs:draft.services,consent:true
       })});
-      const data=await response.json();if(!response.ok)throw new Error(data.error||'Submission failed. Please retry.');
-      setResult('Request recorded: '+data.reference+'. AIA will review it; this does not confirm an appointment.');
+      const data=await response.json();if(!response.ok)throw new Error(data.error==='PRODUCT_OUT_OF_STOCK'?(locale==='bn'?'পণ্যটি এখন স্টকে নেই।':'This product is now out of stock.'):data.error==='INSUFFICIENT_STOCK'?(locale==='bn'?'চাওয়া পরিমাণ স্টকে নেই। পরিমাণ কমিয়ে আবার চেষ্টা করুন।':'Requested quantity exceeds available stock. Reduce the quantity and retry.'):data.error||'Submission failed. Please retry.');
+      setRecordedReference(data.reference);
+      setSuccessReference(data.reference);
+      setResult(locale === "bn"
+        ? "অনুরোধ জমা হয়েছে: " + data.reference + ". AIA পর্যালোচনা করে যোগাযোগ করবে। এটি অ্যাপয়েন্টমেন্টের নিশ্চয়তা নয়।"
+        : 'Request recorded: '+data.reference+'. AIA will review it; this does not confirm an appointment.');
     }catch(error){setResult((error as Error).message);}finally{setSending(false);}
   }
   function validate() {
+    if(draft.lines.some(line=>products.find(product=>product.slug===line.id)?.availabilityStatus==='out-of-stock')){
+      setResult(locale==='bn'?'স্টকে নেই এমন পণ্য সরিয়ে আবার চেষ্টা করুন।':'Remove out-of-stock products before submitting or downloading this request.');return false;
+    }
     if (!form.current?.reportValidity() || !finalValid()) {
       setError(true);
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -259,7 +273,7 @@ function RequestForm({
       { label: c.notes, value: draft.notes.trim() || c.notProvided },
     ];
   }
-  function documentSnapshot(): RequestDocumentData {
+  function documentSnapshot(publicProducts:PublicCatalogProduct[]=products): RequestDocumentData {
     return {
       locale,
       generatedAt: new Date().toISOString(),
@@ -270,6 +284,7 @@ function RequestForm({
             ? " (" + d.illustration + ")"
             : ""),
         quantity: line.quantity,
+        price: publicLinePrice(publicProducts.find(p=>p.slug===line.id)?.publicPrice,line.quantity),
       })),
       services: [
         ...draft.services.map(
@@ -277,14 +292,33 @@ function RequestForm({
         ),
         ...(draft.custom ? [c.others] : []),
       ],
-      rows: rows(),
+      rows: rows().filter(row => row.value && row.value !== c.notProvided),
+      reference: recordedReference || undefined,
+      purpose: draft.purpose,
+      company: { name: company.name, address: office.address, phone: office.phone, email: office.email, logo: company.logos.header.light },
     };
   }
   async function printPdf() {
-    if (!validate()) return;
-    setDocumentData(documentSnapshot());
+    if (printing || !validate()) return;
+    setPrinting(true);
+    setDocumentData(null);
+    try {
+      const response=await fetch('/api/catalog',{cache:'no-store'});
+      if(!response.ok)throw new Error('Catalog unavailable');
+      const latest=await response.json() as PublicCatalogPrices;
+      if(!Array.isArray(latest.products))throw new Error('Catalog unavailable');
+      if(draft.lines.some(line=>!latest.products.some(product=>product.slug===line.id&&product.availabilityStatus!=='out-of-stock')))throw new Error('Product unavailable');
+      setDocumentData(documentSnapshot(latest.products));
+    } catch {
+      setPrinting(false);
+      setResult(locale==='bn'?'সর্বশেষ প্রকাশিত তথ্য যাচাই করা যায়নি। আবার PDF ডাউনলোড করুন।':'Could not verify the latest public prices. Please retry the PDF download.');
+      return;
+    }
+    // Wait for the portal and letterhead image before opening the print dialog.
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await document.fonts.ready;
-    requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
+    await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("#aia-print-root img")).map(image => image.decode().catch(() => {})));
+    requestAnimationFrame(() => requestAnimationFrame(() => {try { window.print(); } finally {setPrinting(false);} }));
   }
   function downloadText() {
     if (!validate()) return;
@@ -351,6 +385,7 @@ function RequestForm({
   );
   return (
     <div className="request-flow">
+      {successReference && <RequestSuccessToast reference={successReference} quotation={draft.purpose==='quotation'} locale={locale} onDismiss={()=>setSuccessReference("")} />}
       {(draft.lines.length!==draftState.lines.length||draft.services.length!==draftState.services.length)&&<p role="status">Unavailable products or services have been removed from this request.</p>}
       <p className="notice" id="request-boundary" hidden={connected}>
         {c.localOnly}
@@ -563,6 +598,7 @@ function RequestForm({
                   <label key={product.slug}>
                     <input
                       name="optionalProducts"
+                      disabled={product.availabilityStatus==='out-of-stock'}
                       type="checkbox"
                       checked={draft.lines.some(
                         (line) => line.id === product.slug,
@@ -581,7 +617,7 @@ function RequestForm({
                       }
                     />
                     <span>
-                      {product.name[locale]}
+                      {product.name[locale]}{product.availabilityStatus==='out-of-stock'?' · '+(locale==='bn'?'স্টকে নেই':'Out of stock'):''}
                       <small>
                         {product.contentKind === "concept"
                           ? d.illustration
@@ -642,13 +678,14 @@ function RequestForm({
             <span>{locale === "bn" ? "অনুরোধ পর্যালোচনা ও ফলো-আপের জন্য AIA-এর কাছে আমার যোগাযোগের তথ্য সংরক্ষণে সম্মতি দিচ্ছি।" : "I consent to AIA storing my contact details and request for follow-up."}</span>
           </label>
         )}
+        {hasUnavailable&&<p role="alert" className="request-result-notice">{locale==='bn'?'স্টকে নেই এমন পণ্য সরিয়ে অনুরোধ চালিয়ে যান।':'Remove out-of-stock products to continue.'}</p>}
         {result && <p role="status" className="request-result-notice">{result}</p>}
         <div className="request-download-actions">
           <p id="pdf-instructions" className="request-actions-note">{c.pdfNote}</p>
           <div className="request-actions-row">
             <button
               type="submit"
-              disabled={sending}
+              disabled={sending||hasUnavailable}
               className="button button-gold"
               aria-describedby="request-boundary"
             >
@@ -658,9 +695,10 @@ function RequestForm({
               type="button"
               className="button button-outline"
               onClick={printPdf}
+              disabled={printing||hasUnavailable}
               aria-describedby="pdf-instructions"
             >
-              {c.printPdf}
+              {printing ? (locale==='bn'?'PDF তৈরি হচ্ছে…':'Preparing PDF…') : c.printPdf}
             </button>
             <button
               type="button"

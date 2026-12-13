@@ -18,10 +18,20 @@ async function phoneMatchIds(q: string) {
 }
 
 export async function requestSearchWhere(q: string): Promise<Prisma.CustomerRequestWhereInput> {
-  const { guestIds, customerIds } = await phoneMatchIds(q);
+  const digits=phoneSearchDigits(q);
+  const [{guestIds,customerIds},snapshots]=await Promise.all([
+    phoneMatchIds(q),
+    prisma.$queryRaw<{id:string}[]>`SELECT id FROM "CustomerRequest"
+      WHERE COALESCE("contactSnapshot"->>'name','') ILIKE ${`%${q}%`}
+         OR COALESCE("contactSnapshot"->>'email','') ILIKE ${`%${q}%`}
+         OR COALESCE("contactSnapshot"->>'phone','') ILIKE ${`%${q}%`}
+         OR (${Boolean(digits)} AND regexp_replace(COALESCE("contactSnapshot"->>'phone',''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`})
+      LIMIT 200`,
+  ]);
   return {
     OR: [
       { reference: insensitive(q) },
+      ...(snapshots.length?[{id:{in:snapshots.map(row=>row.id)}}]:[]),
       { guest: { name: insensitive(q) } },
       { guest: { email: insensitive(q) } },
       { customer: { name: insensitive(q) } },

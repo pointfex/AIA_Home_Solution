@@ -7,12 +7,13 @@ import { Button, Field } from "./ui";
 
 export type EditorialImage = MediaAttachment & { kind: "concept" | "verified" };
 
-export function LiveImageFields({ images, onChange, actor, limit = 12, galleryOnly = false }: {
+export function LiveImageFields({ images, onChange, actor, limit = 12, galleryOnly = false, onUploadingChange }: {
   images: EditorialImage[];
   onChange: (images: EditorialImage[]) => void;
   actor: AccessProfile;
   limit?: number;
   galleryOnly?: boolean;
+  onUploadingChange?: (uploading:boolean)=>void;
 }) {
   const [uploading, setUploading] = useState<number | null>(null);
   const busy = uploading !== null;
@@ -43,7 +44,7 @@ export function LiveImageFields({ images, onChange, actor, limit = 12, galleryOn
             src={image.src}
             actor={actor}
             disabled={busy && uploading !== index}
-            onUploadingChange={active => setUploading(active ? index : null)}
+            onUploadingChange={active => {setUploading(active ? index : null);onUploadingChange?.(active);}}
             onChange={attachment => replace(index, attachment)}
           />
           <Field label="Image description">
@@ -67,7 +68,7 @@ export function LiveImageFields({ images, onChange, actor, limit = 12, galleryOn
           label={images.length || galleryOnly ? "Add gallery image" : "Add cover image"}
           actor={actor}
           disabled={busy && uploading !== images.length}
-          onUploadingChange={active => setUploading(active ? images.length : null)}
+          onUploadingChange={active => {setUploading(active ? images.length : null);onUploadingChange?.(active);}}
           onChange={image => { if (image) onChange([...images, { ...image, kind: "verified" }]); }}
         />
       )}

@@ -118,3 +118,39 @@ test("Admin and Staff can both view the requests inbox", () => {
   assert.equal(hasAccess(staff, "requests.update"), false);
 });
 
+
+test("Request date filters include complete Dhaka days and reject invalid ranges", async () => {
+  const { requestDateRange } = await import('../lib/business/request-inbox.ts');
+  const range = requestDateRange('2026-12-12','2026-12-12');
+  assert.equal(range.gte.toISOString(),'2026-12-11T18:00:00.000Z');
+  assert.equal(range.lt.toISOString(),'2026-12-12T18:00:00.000Z');
+  assert.deepEqual(requestDateRange('',''),{});
+  assert.equal(requestDateRange('','2026-12-12').gte,undefined);
+  for (const [from,to] of [['2026-02-30',''],['bad',''],['2026-12-13','2026-12-12']]) assert.throws(()=>requestDateRange(from,to),RangeError);
+});
+
+test("Request details separate the generated preferences without losing customer prose", async () => {
+  const { parseRequestRequirements } = await import('../lib/business/request-inbox.ts');
+  const suffix = 'Purpose: quotation\nMeeting: contact\nTime: flexible\nAlternative: \nServices: ';
+  assert.equal(parseRequestRequirements('\n\n'+suffix).message,'');
+  const parsed = parseRequestRequirements('Please quote.\nKeep this line.\n'+suffix);
+  assert.equal(parsed.message,'Please quote.\nKeep this line.');
+  assert.deepEqual(parsed.preferences,[{label:'Purpose',value:'quotation'},{label:'Contact preference',value:'contact'}]);
+  const raw = 'Purpose: I need a lamp\nMeeting: discuss later';
+  assert.equal(parseRequestRequirements(raw).message,raw);
+});
+
+
+test("request linking uses submitted contacts and replaces previous customer items", async()=>{
+ const {requestToQuotation}=await import('../lib/business/request-inbox.ts');
+ const {emptyQuotation}=await import('../lib/business/documents.ts');
+ const base={...emptyQuotation(),client:'Previous client',attention:'Old contact',phone:'old',address:'Old address',terms:'Keep terms'};
+ const source={reference:'REQ-OLD',requirements:'Install pendants',contactSnapshot:{name:'Submitted client',phone:'01700123456',email:'[protected identity]client@example.test',address:'Site address'},guest:{name:'Changed guest',phone:'old',email:'old@example.test'},items:[{id:'item-1',quantity:'3',descriptionSnapshot:{name:{en:'Pendant',bn:'পেন্ডেন্ট'}}}]};
+ const result=requestToQuotation(base,source,'bn');
+ assert.equal(result.client,'Submitted client');assert.equal(result.phone,'01700123456');assert.equal(result.email,'client@example.test');assert.equal(result.address,'Site address');assert.equal(result.attention,'');assert.equal(result.terms,'Keep terms');
+ assert.deepEqual(result.items,[{id:'item-1',code:'',description:'পেন্ডেন্ট',quantity:'3',unit:'pcs',unitPrice:'0'}]);
+ assert.match(result.notes,/REQ-OLD/);
+ const message=requestToQuotation(base,{...source,contactSnapshot:{},guest:null,items:[]},'en');
+ assert.equal(message.client,'');assert.equal(message.phone,'');assert.equal(message.address,'');assert.equal(message.items[0].description,'Install pendants');assert.equal(message.items[0].unitPrice,'0');
+ assert.equal(source.contactSnapshot.name,'Submitted client');
+});
