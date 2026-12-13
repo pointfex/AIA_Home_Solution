@@ -69,7 +69,7 @@ export function RequestDocument({ data }: { data: RequestDocumentData }) {
         <table>
           <thead>
             <tr>
-              <th>{data.locale === "bn" ? "পণ্য" : "Product"}</th>
+              <th>{("Product")}</th>
               <th>{c.quantity}</th>
             </tr>
           </thead>
@@ -106,9 +106,7 @@ export function RequestDocument({ data }: { data: RequestDocumentData }) {
       <footer>
         <p>{c.scheduleNote}</p>
         <p>
-          {data.locale === "bn"
-            ? "এটি মূল্যবিহীন অনুরোধের নথি। প্রিন্ট বা PDF সংরক্ষণ করলে নথি AIA-কে পাঠানো হয় না। কাজের পরিধি, প্রাপ্যতা ও সময় সরাসরি নিশ্চিত করতে হবে।"
-            : "This is an unpriced request document. Printing or saving a PDF does not send it to AIA. Scope, availability, and appointments require direct confirmation."}
+          {("This is an unpriced request document. Printing or saving a PDF does not send it to AIA. Scope, availability, and appointments require direct confirmation.")}
         </p>
       </footer>
     </article>,

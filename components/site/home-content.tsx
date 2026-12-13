@@ -20,13 +20,11 @@ export function ClosingCTA({ locale }: { locale: Locale }) {
       <div className="shell">
         <div>
           <p className="section-label">
-            {locale === "bn" ? "আপনার পরবর্তী পদক্ষেপ" : "Your next step"}
+            {("Your next step")}
           </p>
           <h2>{d.footerContact}</h2>
           <p>
-            {locale === "bn"
-              ? "একটি ভাবনা, একটি ঘর, অথবা পুরো প্রকল্প—আলোচনা দিয়ে শুরু করুন।"
-              : "One idea, one room, or an entire project. Start with a conversation."}
+            {("One idea, one room, or an entire project. Start with a conversation.")}
           </p>
         </div>
         <div className="closing-actions">
@@ -175,13 +173,13 @@ export function HomeContent({ locale }: { locale: Locale }) {
               <h2 id="storefront-spaces-title">Shop by space</h2>
               <p>Start with the environment you’re designing.</p>
             </div>
-            <SectionLink href="/en/products" label="Browse the catalog" />
+            <SectionLink href="/products" label="Browse the catalog" />
           </div>
           {spaces.length ? (
             <ul className="storefront-spaces">
               {spaces.map(({ id, title, description, image }) => (
                 <li key={id}>
-                  <Link href={`/en/products?${new URLSearchParams({ category: id })}`}>
+                  <Link href={`/products?${new URLSearchParams({ category: id })}`}>
                     {image && <Image fill src={image} alt="" sizes="(max-width: 600px) 100vw, (max-width: 1023px) 50vw, 25vw" />}
                     <span className="storefront-space-copy">
                       <strong>{title}</strong>
@@ -203,7 +201,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
               <h2 id="storefront-catalogs-title">Top catalogs</h2>
               <p>Browse by product category and request a quotation for your project.</p>
             </div>
-            <SectionLink href="/en/products" label="View all products" />
+            <SectionLink href="/products" label="View all products" />
           </div>
           {domains.length ? (
             <ul className="storefront-catalog-grid">
@@ -245,7 +243,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
               <h3 className="mb-4 text-2xl">Featured products</h3>
               <HomeListing items={featured.slice(0, 4).map(product => ({
                 label: product.name.en,
-                href: `/en/products?${new URLSearchParams({ product: product.slug })}`,
+                href: `/products?${new URLSearchParams({ product: product.slug })}`,
               }))} empty="No featured products are currently published." />
             </div>
           )}
@@ -257,7 +255,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
           <div className="storefront-wrap">
             <div className="storefront-section-head">
               <h2 id="storefront-services-title">Services</h2>
-              <SectionLink href="/en/services" label="View all services" />
+              <SectionLink href="/services" label="View all services" />
             </div>
             <HomeListing items={services.slice(0, 4).map(service => ({
               label: service.name.en, href: href("en", `services/${service.slug}`),
@@ -285,7 +283,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
               <h2 id="storefront-warranty-title">{warranty?.title || "Warranty & support"}</h2>
               <p>{warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
             </div>
-            <SectionLink href="/en/info/return-policy" label="Read the return policy" />
+            <SectionLink href="/info/return-policy" label="Read the return policy" />
           </div>
           <ul className="storefront-assurances">
             {approvedAssurances.length ? approvedAssurances.map((point, index) => (
@@ -323,7 +321,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
           <div className="storefront-wrap">
             <div className="storefront-section-head">
               <h2 id="storefront-projects-title">Projects</h2>
-              <SectionLink href="/en/projects" label="View all projects" />
+              <SectionLink href="/projects" label="View all projects" />
             </div>
             <HomeListing items={projects.slice(0, 4).map(project => ({
               label: project.name.en, href: href("en", `projects/${project.slug}`),

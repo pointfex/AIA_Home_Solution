@@ -70,7 +70,7 @@ for (const file of cssFiles) {
   }
 }
 
-assert(fontFaces > 0, 'English/Bengali PDF fonts missing from generated CSS');
+assert(fontFaces > 0, 'PDF fonts missing from generated CSS');
 
 for (const route of ['archive/[resource]/[version]', 'workflows/[...path]']) {
   const traceFile = path.join(root, '.next/server/app/api/admin', route, 'route.js.nft.json');

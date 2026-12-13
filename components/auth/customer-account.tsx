@@ -11,9 +11,9 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
   const bn = locale === 'bn';
   const home = href(locale);
   const request = href(locale, 'request');
-  const browseLabel = bn ? 'ক্যাটালগ দেখুন' : 'Browse Catalog';
+  const browseLabel = ('Browse Catalog');
   const requestLabel = dictionaries[locale].quotation;
-  const signOutLabel = bn ? 'সাইন আউট' : 'Sign out';
+  const signOutLabel = ('Sign out');
   const [quotations, setQuotations] = useState<Grant[] | null>(null);
   const [error, setError] = useState('');
   const [html, setHtml] = useState('');
@@ -56,7 +56,7 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
       if (result.error) throw result.error;
       location.replace(href(locale, 'login'));
     } catch {
-      setError(bn ? 'সাইন আউট করা যায়নি।' : 'Sign out failed.');
+      setError(('Sign out failed.'));
       setSigningOut(false);
       setSignOutConfirm(false);
     }
@@ -65,9 +65,9 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
   // Shared quotations can be issued, sent, viewed, or accepted.
   const approved = quotations?.filter(({ quotationVersion }) => quotationVersion.status === 'ACCEPTED').length;
   const metrics = [
-    { label: bn ? 'মোট কোটেশন' : 'Total Quotations', count: quotations?.length },
-    { label: bn ? 'অপেক্ষমাণ / সক্রিয় কোটেশন' : 'Pending / Active Quotations', count: quotations && approved !== undefined ? quotations.length - approved : undefined },
-    { label: bn ? 'অনুমোদিত কোটেশন' : 'Approved Quotations', count: approved },
+    { label: ('Total Quotations'), count: quotations?.length },
+    { label: ('Pending / Active Quotations'), count: quotations && approved !== undefined ? quotations.length - approved : undefined },
+    { label: ('Approved Quotations'), count: approved },
   ];
 
   return (
@@ -75,13 +75,13 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
       <header className="border-b border-(--border) bg-(--surface)">
         <div className="shell flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
           <Brand locale={locale} />
-          <nav aria-label={bn ? 'গ্রাহক পোর্টাল' : 'Customer portal'} className="order-last flex basis-full flex-wrap items-center gap-x-5 gap-y-2 text-sm lg:order-0 lg:basis-auto [&_a]:py-2">
-            <Link aria-current="page" className="text-link" href={href(locale, 'account')}>{bn ? 'ড্যাশবোর্ড' : 'Dashboard'}</Link>
+          <nav aria-label={('Customer portal')} className="order-last flex basis-full flex-wrap items-center gap-x-5 gap-y-2 text-sm lg:order-0 lg:basis-auto [&_a]:py-2">
+            <Link aria-current="page" className="text-link" href={href(locale, 'account')}>{('Dashboard')}</Link>
             <Link className="text-link" href={home}>{browseLabel}</Link>
             <Link className="text-link" href={request}>{requestLabel}</Link>
           </nav>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="max-w-56 text-sm wrap-anywhere">{identity || (bn ? 'গ্রাহক অ্যাকাউন্ট' : 'Customer account')}</span>
+            <span className="max-w-56 text-sm wrap-anywhere">{identity || (('Customer account'))}</span>
             <button type="button" className="button button-outline" disabled={signingOut} onClick={() => setSignOutConfirm(true)}>
               {signOutLabel}
             </button>
@@ -89,8 +89,8 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
         </div>
       </header>
       <main id="main-content" className="shell section-space security-panel">
-        <h1>{bn ? 'গ্রাহক ড্যাশবোর্ড' : 'Customer dashboard'}</h1>
-        <dl aria-label={bn ? 'কোটেশনের সারসংক্ষেপ' : 'Quotation summary'} className="mb-8 grid gap-3 sm:grid-cols-3">
+        <h1>{('Customer dashboard')}</h1>
+        <dl aria-label={('Quotation summary')} className="mb-8 grid gap-3 sm:grid-cols-3">
           {metrics.map(({ label, count }) => (
             <div key={label} className="border border-(--border) bg-(--surface) p-4 sm:p-5">
               <dt className="text-sm text-(--muted)">{label}</dt>
@@ -100,15 +100,13 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
         </dl>
         {error && <p role="alert" className="notice security-alert">{error}</p>}
         <section aria-labelledby="account-quotations-heading">
-          <h2 id="account-quotations-heading" className="mb-4 text-2xl">{bn ? 'আপনার কোটেশন' : 'Your quotations'}</h2>
-          {!quotations && !error && <p role="status">{bn ? 'লোড হচ্ছে…' : 'Loading…'}</p>}
+          <h2 id="account-quotations-heading" className="mb-4 text-2xl">{('Your quotations')}</h2>
+          {!quotations && !error && <p role="status">{('Loading…')}</p>}
           {quotations?.length === 0 && (
             <div className="security-card">
-              <h3>{bn ? 'এখনও কোনো কোটেশন নেই' : 'No quotations yet'}</h3>
+              <h3>{('No quotations yet')}</h3>
               <p className="security-note">
-                {bn
-                  ? 'ইস্যু করা কোটেশন আপনার অ্যাকাউন্টে শেয়ার করা হলে এখানে দেখা যাবে।'
-                  : 'Issued quotations shared with your account will appear here.'}
+                {('Issued quotations shared with your account will appear here.')}
               </p>
               <div className="security-actions">
                 <Link className="button button-gold" href={request}>{requestLabel}</Link>
@@ -122,7 +120,7 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
               <p>{row.quotationVersion.status} · BDT {row.quotationVersion.total}</p>
               <div className="security-actions">
                 <button type="button" className="button button-gold" onClick={() => void open(row.quotationVersion.id)}>
-                  {bn ? 'কোটেশন খুলুন / PDF প্রিন্ট করুন' : 'Open quotation / print PDF'}
+                  {('Open quotation / print PDF')}
                 </button>
               </div>
             </section>
@@ -130,7 +128,7 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
           {html && (
             <DocumentPreview
               html={html}
-              label={bn ? 'আপনার ইস্যুকৃত কোটেশন' : 'Your issued quotation'}
+              label={('Your issued quotation')}
               presentation="issued"
             />
           )}
@@ -138,13 +136,11 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
       </main>
       <ConfirmDialog
         open={signOutConfirm}
-        title={bn ? 'আপনার অ্যাকাউন্ট থেকে সাইন আউট করবেন?' : 'Sign out of your account?'}
-        message={bn
-          ? 'আপনার কোটেশন ও অ্যাকাউন্ট ড্যাশবোর্ড দেখতে আবার সাইন ইন করতে হবে।'
-          : 'You will need to sign in again to view your quotations and account dashboard.'}
+        title={('Sign out of your account?')}
+        message={('You will need to sign in again to view your quotations and account dashboard.')}
         confirmLabel={signOutLabel}
-        cancelLabel={bn ? 'বাতিল' : 'Cancel'}
-        busyLabel={bn ? 'অনুগ্রহ করে অপেক্ষা করুন…' : undefined}
+        cancelLabel={('Cancel')}
+        busyLabel={(undefined)}
         variant="danger"
         busy={signingOut}
         onCancel={() => setSignOutConfirm(false)}

@@ -21,9 +21,9 @@ const channelOptions: readonly {
   label: { en: string; bn: string };
   icon: "phone" | "whatsapp" | "mail";
 }[] = [
-  { id: "phone", label: { en: "Phone", bn: "ফোন" }, icon: "phone" },
+  { id: "phone", label: { en: "Phone", bn: "" }, icon: "phone" },
   { id: "whatsapp", label: { en: "WhatsApp", bn: "WhatsApp" }, icon: "whatsapp" },
-  { id: "email", label: { en: "Email", bn: "ইমেইল" }, icon: "mail" },
+  { id: "email", label: { en: "Email", bn: "" }, icon: "mail" },
 ];
 
 export function ContactInquiryForm({ locale }: { locale: Locale }) {
@@ -88,9 +88,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       setSubmitError(
-        bn
-          ? "অনুগ্রহ করে চিহ্নিত ঘরগুলো পূরণ করুন।"
-          : "Please check the highlighted fields before sending.",
+        ("Please check the highlighted fields before sending."),
       );
       return;
     }
@@ -126,24 +124,22 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
       <section className="quotation-form contact-confirmation" role="status" aria-live="polite">
         <div className="contact-confirmation-badge">
           <Icon name="check" />
-          <span>{bn ? "বার্তা পৌঁছেছে" : "Message received"}</span>
+          <span>{("Message received")}</span>
         </div>
-        <h2>{bn ? "ধন্যবাদ, আমরা আপনার বার্তা পেয়েছি।" : "Thank you — your message is with our team."}</h2>
+        <h2>{("Thank you — your message is with our team.")}</h2>
         <p>
-          {bn
-            ? "আমাদের অ্যাডমিন ও স্টাফ টিম আপনার জিজ্ঞাসা পর্যালোচনা করে আপনার পছন্দের মাধ্যমে দ্রুত যোগাযোগ করবে।"
-            : "Our admin and staff team can now review your inquiry and follow up through your preferred channel."}
+          {("Our admin and staff team can now review your inquiry and follow up through your preferred channel.")}
         </p>
         <div className="contact-ref-box">
-          <span>{bn ? "রেফারেন্স নম্বর" : "Reference number"}</span>
+          <span>{("Reference number")}</span>
           <strong>{submittedRef}</strong>
         </div>
         <div className="contact-confirmation-actions">
           <button type="button" className="button button-gold" onClick={resetForm}>
-            {bn ? "নতুন বার্তা পাঠান" : "Send another message"}
+            {("Send another message")}
           </button>
           <Link className="button button-outline" href={href(locale, "products")}>
-            {bn ? "পণ্য দেখুন" : "Explore products"}
+            {("Explore products")}
           </Link>
         </div>
       </section>
@@ -152,11 +148,9 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
 
   return (
     <form className="quotation-form contact-inquiry-form" onSubmit={onSubmit} noValidate aria-labelledby={`${baseId}-title`}>
-      <h2 id={`${baseId}-title`}>{bn ? "সরাসরি বার্তা পাঠান" : "Send us a message"}</h2>
+      <h2 id={`${baseId}-title`}>{("Send us a message")}</h2>
       <p className="contact-form-lead">
-        {bn
-          ? "যেকোনো প্রশ্ন, পণ্যের পরামর্শ বা প্রকল্পের আলোচনার জন্য সরাসরি বার্তা পাঠান।"
-          : "Have a question about products, pricing, or your space? Send a direct inquiry to our team."}
+        {("Have a question about products, pricing, or your space? Send a direct inquiry to our team.")}
       </p>
 
       <div className="contact-honeypot" aria-hidden="true">
@@ -174,7 +168,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
 
       <div className="form-grid">
         <label className="field" htmlFor={`${baseId}-name`}>
-          <span>{bn ? "পূর্ণ নাম *" : "Full name *"}</span>
+          <span>{("Full name *")}</span>
           <input
             id={`${baseId}-name`}
             name="name"
@@ -185,7 +179,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
             value={name}
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? `${baseId}-name-err` : undefined}
-            placeholder={bn ? "আপনার নাম" : "Your full name"}
+            placeholder={("Your full name")}
             onChange={(event) => {
               setName(event.target.value);
               clearError("name");
@@ -199,7 +193,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
         </label>
 
         <label className="field" htmlFor={`${baseId}-phone`}>
-          <span>{bn ? "ফোন নম্বর *" : "Phone number *"}</span>
+          <span>{("Phone number *")}</span>
           <input
             id={`${baseId}-phone`}
             name="phone"
@@ -226,12 +220,8 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
         <label className="field" htmlFor={`${baseId}-email`}>
           <span>
             {preferredCommunication === "email"
-              ? bn
-                ? "ইমেইল ঠিকানা *"
-                : "Email address *"
-              : bn
-                ? "ইমেইল (ঐচ্ছিক)"
-                : "Email (optional)"}
+              ? ("Email address *")
+              : ("Email (optional)")}
           </span>
           <input
             id={`${baseId}-email`}
@@ -256,7 +246,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
         </label>
 
         <label className="field" htmlFor={`${baseId}-topic`}>
-          <span>{bn ? "বিষয়" : "Topic"}</span>
+          <span>{("Topic")}</span>
           <select
             id={`${baseId}-topic`}
             name="topic"
@@ -275,8 +265,8 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
         </label>
 
         <div className="field field-wide">
-          <span>{bn ? "কোন মাধ্যমে উত্তর পেতে চান?" : "Preferred reply method"}</span>
-          <div className="contact-channel-pills" role="group" aria-label={bn ? "পছন্দের যোগাযোগ মাধ্যম" : "Preferred reply method"}>
+          <span>{("Preferred reply method")}</span>
+          <div className="contact-channel-pills" role="group" aria-label={("Preferred reply method")}>
             {channelOptions.map((option) => (
               <button
                 key={option.id}
@@ -296,7 +286,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
         </div>
 
         <label className="field field-wide" htmlFor={`${baseId}-message`}>
-          <span>{bn ? "আপনার বার্তা *" : "Your message *"}</span>
+          <span>{("Your message *")}</span>
           <textarea
             id={`${baseId}-message`}
             name="message"
@@ -307,9 +297,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
             aria-invalid={Boolean(errors.message)}
             aria-describedby={errors.message ? `${baseId}-message-err` : undefined}
             placeholder={
-              bn
-                ? "আপনার প্রয়োজন, পণ্যের নাম বা প্রশ্ন সম্পর্কে লিখুন..."
-                : "Tell us what you are looking for, your location, or any questions..."
+              ("Tell us what you are looking for, your location, or any questions...")
             }
             onChange={(event) => {
               setMessage(event.target.value);
@@ -338,9 +326,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
               }}
             />
             <span>
-              {bn
-                ? "আমি সম্মতি দিচ্ছি যে AIA আমার যোগাযোগের তথ্য সংরক্ষণ করে উত্তর দিতে পারবে।"
-                : "I agree to AIA storing this inquiry so our team can respond."}
+              {("I agree to AIA storing this inquiry so our team can respond.")}
             </span>
           </label>
           {errors.consent && (
@@ -359,7 +345,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
 
       <div className="contact-submit-row">
         <button type="submit" className="button button-gold" disabled={busy}>
-          {busy ? (bn ? "পাঠানো হচ্ছে..." : "Sending...") : bn ? "বার্তা পাঠান" : "Send message"}
+          {busy ? (("Sending...")) : ("Send message")}
         </button>
       </div>
     </form>

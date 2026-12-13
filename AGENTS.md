@@ -8,7 +8,7 @@
 
 ## 2. Project Overview & Stack
 
-Bilingual (`en` / `bn`) public catalog and authenticated business management platform for **AIA Home Solutions BD**.
+English-language public catalog and authenticated business management platform for **AIA Home Solutions BD**.
 
 - **Framework**: Next.js `16.5.0` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `proxy.ts`), React `19.3.0`, TypeScript `5`
 - **Styling**: Tailwind CSS `v4` (`@tailwindcss/turbopack`) + custom CSS layers (`app/globals.css`, `app/refinements.css`, `app/business.css`, `app/branding.css`, `app/admin.css`, `app/public-updates.css`)
@@ -18,8 +18,8 @@ Bilingual (`en` / `bn`) public catalog and authenticated business management pla
 
 ## 3. Repository Structure
 
-- `proxy.ts`: Next.js 16 request proxy handling `/en` / `/bn` locale routing (skips `/api`, `_next`, `/images`, static files). Note: Next.js 16 uses `proxy.ts`, not `middleware.ts`.
-- `app/[lang]/`: Localized App Router pages (`(public)`, `[[...slug]]`, `login`, `onboarding`, `security`, `account`, `admin`, `admin-preview`, `layout.tsx`, `error.tsx`, `not-found.tsx`).
+- `proxy.ts`: Next.js 16 request proxy redirecting legacy `/en` and `/bn` paths to unprefixed English URLs (skips `/api`, `_next`, `/images`, static files). Note: Next.js 16 uses `proxy.ts`, not `middleware.ts`.
+- `app/`: App Router pages (`(public)`, `[[...slug]]`, `login`, `onboarding`, `security`, `account`, `admin`, `admin-preview`, `layout.tsx`, `error.tsx`, `not-found.tsx`).
 - `app/api/`:
   - `auth/[...all]/route.ts`: Allowlisted Better Auth proxy stripping session tokens/emails from responses and blocking forbidden 2FA options (`trustDevice`, `method: "otp"`).
   - `admin/[[...path]]/route.ts`: Central RBAC/CRUD/workflow dispatcher (`me`, `dashboard`, `notifications`, `products`, `categories`, `services`, `projects`, `content`, `company`, `roles`, `users`, `staff`, `invitations`, `requests`, `customers`, `quotations`, `documents`, `sales`, `payments`, `payment-methods`, `inventory`, `media`, `reports`, `audit`, `system-status`).
@@ -27,7 +27,7 @@ Bilingual (`en` / `bn`) public catalog and authenticated business management pla
   - `security/{reauth,rotate-mfa}/route.ts`: Recent password+MFA elevation (`aia-sensitive`) and two-phase MFA secret rotation.
   - `onboarding/route.ts`, `portal/`, `requests/`, `careers/`, `media/[id]/`, `email/webhook/`, `internal/email-worker/`.
 - `components/`:
-  - `site/`: Public storefront, editorial sections, theme initialization/toggle (`floating-tools.tsx`), bilingual copy/providers.
+  - `site/`: Public storefront, editorial sections, theme initialization/toggle (`floating-tools.tsx`), English copy/providers.
   - `auth/`: `login-panel.tsx`, `onboarding-panel.tsx`, `security-panel.tsx`, `customer-account.tsx`.
   - `admin/`: Workspace shell, `connected-workspace.tsx`, live modules (`live-*.tsx`), `memo-studio.tsx`, `quotation-editor.tsx`.
   - `ui/`: Shared icon/UI primitives.
@@ -58,7 +58,7 @@ pnpm db:restore:check        # Mock-only DB restore safety tests (works on Node 
 ## 5. Critical Engineering Invariants
 
 1. **Next.js 16.5 `cacheComponents: true` & Dynamic Data**
-   - Server Components or pages reading `headers()`, `cookies()`, or runtime `process.env` flags (e.g. `businessEnabled()`, `BETTER_AUTH_*`, `AIA_MFA_ENABLED`) must call `await connection()` (`next/server`) inside a child component wrapped in `<Suspense>` (see `app/[lang]/login/page.tsx` and `app/[lang]/security/page.tsx`).
+   - Server Components or pages reading `headers()`, `cookies()`, or runtime `process.env` flags (e.g. `businessEnabled()`, `BETTER_AUTH_*`, `AIA_MFA_ENABLED`) must call `await connection()` (`next/server`) inside a child component wrapped in `<Suspense>` (see `app/login/page.tsx` and `app/security/page.tsx`).
    - Always check `node_modules/next/dist/docs/` before relying on Next.js APIs that may have breaking changes.
 
 2. **Authentication, Root MFA & RBAC**
@@ -67,9 +67,9 @@ pnpm db:restore:check        # Mock-only DB restore safety tests (works on Node 
    - Sensitive Root/account operations (user/role mutations, backup code generation, MFA rotation) require `sensitiveSession()` (`aia-sensitive:<sessionId>` via `/api/security/reauth`).
    - All mutating API handlers must call `requireOrigin(request)` and validate input strictly with Zod `.strict()` schemas.
 
-3. **UI, Hydration, Theme & Bilingual Conventions**
-   - Keep `suppressHydrationWarning` on both `<html>` and `<body>` in `app/[lang]/layout.tsx` so browser extensions mutating DOM attributes before hydration do not throw React hydration mismatches.
-   - Public pages support both `en` and `bn` locales (`lib/i18n.ts`) and light/dark themes (`FloatingTools` re-applies `data-theme` in `useLayoutEffect`).
+3. **UI, Hydration & Theme Conventions**
+   - Keep `suppressHydrationWarning` on both `<html>` and `<body>` in `app/layout.tsx` so browser extensions mutating DOM attributes before hydration do not throw React hydration mismatches.
+   - Public pages use English and support light/dark themes (`FloatingTools` re-applies `data-theme` in `useLayoutEffect`).
    - Add `name` attributes to all form inputs. Reuse `.security-panel`, `.security-card`, `.security-actions`, `.security-links`, `.notice`, and `.security-alert` (`app/business.css`) for auth and onboarding surfaces; remember Tailwind v4 Preflight resets `h1` font size unless explicitly styled.
 
 4. **Secrets, Ignored Artifacts & Database Safety**

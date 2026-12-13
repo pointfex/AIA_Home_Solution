@@ -19,7 +19,6 @@ export async function infoMetadata(locale: Locale, page: InfoPageKey): Promise<M
     description,
     alternates: {
       canonical: href(locale, path),
-      languages: { en: href("en", path), bn: href("bn", path) },
     },
     openGraph: {
       title: seo.title?.trim() || title,
@@ -42,10 +41,8 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
   return (
     <main id="main-content" className="info-page" data-page-path={href(locale, path)} data-info-page={page} lang={locale}>
       <div className="storefront-wrap">
-        <nav className="info-context" aria-label={bangla ? "তথ্যপাতার নেভিগেশন" : "Information navigation"}>
+        <nav className="info-context" aria-label={("Information navigation")}>
           {page !== "info" && <Link className="info-back" href={navigation.href}><Icon name="chevron" />{navigation.label}</Link>}
-          <Link className="info-language" href={href(bangla ? "en" : "bn", path)}
-            hrefLang={bangla ? "en" : "bn"} lang={bangla ? "en" : "bn"}><Icon name="globe" />{bangla ? "English" : "বাংলা"}</Link>
         </nav>
         <header className="info-hero" data-enter data-image={Boolean(image)}>
           <div>
@@ -82,7 +79,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
             <div className={sectionLinks.length > 1 ? "info-policy-layout" : undefined}>
               {sectionLinks.length > 1 && (
                 <nav className="info-jump" aria-labelledby="info-jump-title">
-                  <h2 id="info-jump-title">{bangla ? "এই পাতায়" : "On this page"}</h2>
+                  <h2 id="info-jump-title">{("On this page")}</h2>
                   <ul>
                     {sectionLinks.map(({ heading, id }) => (
                       <li key={id}><a href={`#${id}`}><Icon name="down" />{heading}</a></li>
@@ -92,7 +89,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
               )}
               <InfoSections page={page} sections={sections} locale={locale} />
             </div>
-            <nav className="info-related" aria-label={bangla ? "সংশ্লিষ্ট তথ্য" : "Related information"}>
+            <nav className="info-related" aria-label={("Related information")}>
               {navigation.groups.find(group => group.id === (policy ? "policies" : "company"))?.links
                 .filter(item => item.slug !== page)
                 .map(item => <Link key={item.slug} href={item.href}>{item.label}<Icon name="arrow" /></Link>)}

@@ -45,7 +45,7 @@ export async function recordDelivery(actor:AccessProfile,raw:unknown){
   await tx.commercialDocument.create({data:{saleId:sale.id,deliveryId:delivery.id,documentVersionId:document.versions[0].id,kind:'CHALLAN',financialSnapshot:{deliveryReference:delivery.reference}}});await audit(tx,actor.id,'sale.delivery.record','DeliveryRecord',delivery.id,{saleId:sale.id,reference:delivery.reference});return {...delivery,documentId:document.id};
  });
 }
-export async function issuedPreview(resource:string,id:string,locale:'en'|'bn'){
+export async function issuedPreview(resource:string,id:string,locale:'en'){
  if(resource==='quotations'){
   const row=await prisma.quotationVersion.findUnique({where:{id},include:{quotation:true}});
   if(!row?.issuedAt||!row.quotation.number)throw new HttpError(409,'ISSUED_VERSION_REQUIRED');

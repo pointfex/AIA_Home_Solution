@@ -9,7 +9,7 @@
   color: var(--a-text);
   font:
     14px/1.55 var(--font-geist-sans),
-    var(--font-bengali),
+    var(--font-geist-sans),
     sans-serif;
 }
 .a-workspace {
@@ -41,7 +41,7 @@ body:has(.a-workspace) .floating-tools {
 .a-workspace h2,
 .a-workspace h3,
 .a-confirm-dialog h2 {
-  font-family: var(--font-geist-sans), var(--font-bengali), sans-serif;
+  font-family: var(--font-geist-sans), var(--font-geist-sans), sans-serif;
   color: var(--a-text);
   font-weight: 600;
   letter-spacing: -0.5px;

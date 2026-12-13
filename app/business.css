@@ -967,7 +967,7 @@ html[data-theme="light"] .request-form .form-error {
     color: #20251f;
   }
   html[lang="bn"] .print-request {
-    font-family: var(--font-bengali), sans-serif;
+    font-family: var(--font-geist-sans), sans-serif;
   }
   .print-request header {
     display: flex;

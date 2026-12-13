@@ -197,7 +197,7 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
                 onChange={event => edit({ [key]: { ...visual[key], label: event.target.value } })} />
             </Field>
             <Field label={`${label} CTA link`}>
-              <input name={`${key}Link`} maxLength={2048} value={visual[key].href} placeholder="/en/products"
+              <input name={`${key}Link`} maxLength={2048} value={visual[key].href} placeholder="/products"
                 onChange={event => edit({ [key]: { ...visual[key], href: event.target.value } })} />
             </Field>
           </div>

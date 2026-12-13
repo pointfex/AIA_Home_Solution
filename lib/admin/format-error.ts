@@ -43,6 +43,8 @@ export function validateSlugField(
 }
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  LEGACY_TRANSLATIONS_REQUIRE_MIGRATION:
+    "This item has older translations that must be migrated before it can be edited or published.",
   STALE_REVISION:
     "This item was updated by someone else. Please reload the page before saving your changes.",
   CONTENT_SLUG_EXISTS:

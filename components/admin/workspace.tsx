@@ -124,7 +124,7 @@ export function Workspace({
     setSearch("");
     setNotice("");
     setAccountOpen(false);
-    history.pushState({ module: id }, "", `/${locale}/${actor?'admin':'admin-preview'}/${id}`);
+    history.pushState({ module: id }, "", `/${actor?'admin':'admin-preview'}/${id}`);
     notifyUrlTabChange();
     window.scrollTo(0, 0);
     if (mobileOpen)
@@ -332,7 +332,7 @@ export function Workspace({
           <div className="a-sidebar-header">
             <Link
               className="a-brand"
-              href={`/${locale}`}
+              href={`/`}
               aria-label="AIA public website"
             >
               <BrandArtwork
@@ -412,7 +412,7 @@ export function Workspace({
                       <div className="a-nav-items">
                         {matches.map((m) => {
                           if(actor&&["users","audit-logs","settings"].includes(m.id))return (
-                            <Link key={m.id} href={`/${locale}/admin/${m.id}`}
+                            <Link key={m.id} href={`/admin/${m.id}`}
                               className={section===m.id?"a-nav-active":undefined} aria-current={section===m.id?"page":undefined}
                               onClick={(event)=>{
                                 if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -468,7 +468,7 @@ export function Workspace({
               <span className="a-chip">{actor?'AUTHENTICATED':'DEVELOPMENT'}</span>
               <p>{actor?'Permission-controlled workspace':'Local tools & fictional demo data'}</p>
             </>}
-            <Link href={`/${locale}`}>
+            <Link href={`/`}>
               <Icon name="diagonal" />
               <span>Public website</span>
             </Link>
@@ -531,12 +531,12 @@ export function Workspace({
               </button>
               {accountOpen && (
                 <div className="a-popover" role="group" aria-label="Account information">
-                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>Signed in securely. Your access is based on your assigned role.</p>{canAccessAdminProfile(actor)&&<Link href={`/${locale}/admin/settings?tab=account`} onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();setSection('settings');setAccountOpen(false);history.pushState({module:'settings'},'',`/${locale}/admin/settings?tab=account`);notifyUrlTabChange();window.scrollTo(0,0);}}>Profile &amp; Security <Icon name="user"/></Link>}<Link href={`/${locale}/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>{setAccountOpen(false);setSignOutConfirm(true);}}>Sign out</Button></>:<><strong>Development reviewer</strong>
+                  {actor?<>{avatar&&<div className="a-account-identity"><AdministrationAvatar person={avatar}/><strong>{avatar.displayName}</strong></div>}<strong>{actor.root?(administration?'Super Admin':'Root Admin'):actor.roles.join(' · ')}</strong><p>Signed in securely. Your access is based on your assigned role.</p>{canAccessAdminProfile(actor)&&<Link href={`/admin/settings?tab=account`} onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();setSection('settings');setAccountOpen(false);history.pushState({module:'settings'},'',`/admin/settings?tab=account`);notifyUrlTabChange();window.scrollTo(0,0);}}>Profile &amp; Security <Icon name="user"/></Link>}<Link href={`/security`}>Account security <Icon name="shield"/></Link><Button secondary onClick={()=>{setAccountOpen(false);setSignOutConfirm(true);}}>Sign out</Button></>:<><strong>Development reviewer</strong>
                   <p>
                     No authenticated staff session is active. Permission changes
                     are local simulations.
                   </p>
-                  <Link href={`/${locale}/login`}>
+                  <Link href={`/login`}>
                     Unified login <Icon name="arrow" />
                   </Link></>}
                 </div>
@@ -750,7 +750,7 @@ export function Workspace({
                   setSignOutConfirm(false);
                 } else {
                   location.replace(
-                    new URL(`/${locale}/login`, location.origin).href,
+                    new URL(`/login`, location.origin).href,
                   );
                 }
               })

@@ -1,25 +1,24 @@
 import {Suspense} from "react";
 import {connection} from "next/server";
-import {notFound,redirect} from "next/navigation";
+import {redirect} from "next/navigation";
 import {LoginPanel} from "@/components/auth/login-panel";
-import {isLocale} from "@/lib/i18n";
 import {googleConfigured} from "@/lib/server/auth";
 import {businessEnabled} from "@/lib/server/config";
 import {currentIdentity,principal} from "@/lib/server/security";
 import "./auth.css";
 
-type Props={params:Promise<{lang:string}>;searchParams:Promise<{oauth?:string;error?:string;registered?:string}>};
+type Props={searchParams:Promise<{oauth?:string;error?:string;registered?:string}>};
 export const metadata={title:"Sign in or create an account",robots:{index:false,follow:false}};
 
-async function Login({params,searchParams}:Props) {
+async function Login({searchParams}:Props) {
   await connection();
-  const [{lang},query]=await Promise.all([params,searchParams]);
-  if(!isLocale(lang))notFound();
+  const query=await searchParams;
+  const lang="en";
   const configured=businessEnabled()&&Boolean(process.env.BETTER_AUTH_SECRET&&process.env.BETTER_AUTH_URL);
   const identity=configured?await currentIdentity():null;
   if(identity?.phone){
     const actor=await principal();
-    if(actor)redirect(`/${lang}/${actor.customerOnly?"account":actor.kind==="STAFF"?"admin/requests":"admin"}`);
+    if(actor)redirect(`/${actor.customerOnly?"account":actor.kind==="STAFF"?"admin/requests":"admin"}`);
   }
   const oauthFailed=query.oauth==="failed"||Boolean(query.error);
   const initialMessage=oauthFailed

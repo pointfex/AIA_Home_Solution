@@ -7,6 +7,11 @@ import type { PublishedPage, PublicSnapshot } from "./public-snapshot";
 
 type HomeBody = PublishedPage["body"];
 
+function canonicalCta<T extends { href: string }>(cta: T): T {
+  const href = cta.href.replace(/^\/(?:en|bn)(?=\/|\?|#|$)/, "");
+  return { ...cta, href: !href || href.startsWith("?") || href.startsWith("#") ? `/${href}` : href };
+}
+
 export function homepagePresentation(site: PublicSnapshot, body: HomeBody | undefined = site.pages.home?.en?.body) {
   const copy = { ...dictionaries.en, ...site.pages.global?.en?.body.copy, ...body?.copy } as typeof dictionaries.en;
   const fields = body?.homepage;
@@ -14,8 +19,8 @@ export function homepagePresentation(site: PublicSnapshot, body: HomeBody | unde
     eyebrow: copy.intro,
     headline: fields?.headline ?? `${copy.heroTitle} ${copy.heroAccent}`,
     subtitle: fields?.subtitle ?? copy.heroDescription,
-    primaryCta: fields?.primaryCta ?? { label: "Explore Catalogs", href: "/en/products" },
-    secondaryCta: fields?.secondaryCta ?? { label: "Request Quotation", href: "/en/request?entry=direct&type=quotation" },
+    primaryCta: canonicalCta(fields?.primaryCta ?? { label: "Explore Catalogs", href: "/products" }),
+    secondaryCta: canonicalCta(fields?.secondaryCta ?? { label: "Request Quotation", href: "/request?entry=direct&type=quotation" }),
     image: body?.heroImage ?? media.home.src,
     videoId: fields?.heroYoutubeUrl === undefined ? site.heroYoutubeId : youtubeVideoId(fields.heroYoutubeUrl),
     footerTagline: fields?.footerTagline ?? copy.footerCopy,

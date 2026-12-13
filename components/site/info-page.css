@@ -8,7 +8,7 @@
   overflow-wrap: anywhere;
 }
 
-.info-page:lang(bn), .info-language:lang(bn) { font-family: var(--font-bengali), sans-serif; }
+.info-page:lang(bn), .info-language:lang(bn) { font-family: var(--font-geist-sans), sans-serif; }
 .info-language:lang(en) { font-family: var(--sf-sans); }
 .info-page p { margin-block-end: 0; }
 
@@ -65,7 +65,7 @@
   font-weight: 600;
   line-height: 1.12;
 }
-.info-page:lang(bn) :is(h1, h2, h3) { font-family: var(--font-bengali-heading), sans-serif; line-height: 1.22; letter-spacing: normal; }
+.info-page:lang(bn) :is(h1, h2, h3) { font-family: var(--font-editorial), sans-serif; line-height: 1.22; letter-spacing: normal; }
 
 .info-hero h1 {
   max-width: 20ch;

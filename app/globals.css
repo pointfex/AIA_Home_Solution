@@ -251,7 +251,7 @@ em {
   font-size: 13px;
 }
 .language-switch {
-  font-family: var(--font-bengali), sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
   min-width: 44px;
 }
 .header-login {
@@ -1410,7 +1410,7 @@ html:has(dialog[open]) {
 }
 
 html[lang="bn"] body {
-  font-family: var(--font-bengali), sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
 }
 html[lang="bn"] h1,
 html[lang="bn"] h2,
@@ -1418,7 +1418,7 @@ html[lang="bn"] h3,
 html[lang="bn"] .mobile-menu nav a,
 html[lang="bn"] .service-index a,
 html[lang="bn"] .footer-invitation {
-  font-family: var(--font-bengali), sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
   line-height: 1.5;
   letter-spacing: 0;
 }

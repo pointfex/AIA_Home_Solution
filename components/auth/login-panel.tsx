@@ -98,7 +98,7 @@ export function LoginPanel({
   const [messageTone,setMessageTone]=useState<"error"|"success">(initialMessageType??"error");
   const [fieldErrors,setFieldErrors]=useState<FieldErrors>({});
 
-  const prefix=`/${locale}`;
+  const prefix=`/`;
   const isRegister=mode==="register"&&!bindPhone;
   const strength=evaluatePasswordStrength(password);
 

@@ -7,8 +7,7 @@ export async function api<T>(path:string,method="GET",body?:unknown,signal?:Abor
   const result=await response.json().catch(()=>({})) as {error?:string;issues?:{path?:(string|number)[];message?:string;code?:string}[]};
   if(!response.ok){
     if(response.status===401){
-      const lang=location.pathname.startsWith('/bn/')?'bn':'en';
-      location.replace(new URL(`/${lang}/login`,location.origin).href);
+      location.replace(new URL(`/login`,location.origin).href);
     }
     const message=formatAdminError({status:response.status,error:result.error,issues:result.issues});
     throw new AdminApiError(message,typeof result.error==="string"?result.error:undefined,response.status);

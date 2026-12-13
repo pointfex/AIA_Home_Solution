@@ -45,7 +45,7 @@ test('homepage video settings normalize YouTube links, allow clearing, and rejec
 test('homepage and office drafts validate their visual fields and tolerate a broken published video',()=>{
   const homepage={
     headline:'Design for your home', subtitle:'Lighting and controls',
-    primaryCta:{label:'Explore',href:'/en/products?category=lighting'},
+    primaryCta:{label:'Explore',href:'/products?category=lighting'},
     secondaryCta:{label:'Ask',href:'https://example.com/contact'},
     heroYoutubeUrl:'youtu.be/M7lc1UVf-VE', footerCopyright:'© AIA', footerAddressSummary:'Visit our showroom',
   };
@@ -324,35 +324,35 @@ test('publishedCatalogDomains renders canonical and admin-created 2-layer catego
     },
   ]);
   assert.deepEqual(domains.map((d) => d.id), ['lighting', 'custom-solar']);
-  assert.equal(domains[0].children[0].href, '/en/products?category=architectural-recessed');
+  assert.equal(domains[0].children[0].href, '/products?category=architectural-recessed');
   assert.equal(domains[1].children[0].name, 'Hybrid Inverters');
-  assert.equal(domains[1].children[0].href, '/en/products?category=solar-inverters');
+  assert.equal(domains[1].children[0].href, '/products?category=solar-inverters');
 });
 
-test('publishedCatalogDomains preserves admin sort order and resolves localized names with English fallback', () => {
+test('publishedCatalogDomains preserves admin sort order and uses English names', () => {
   const domains = publishedCatalogDomains(
     [
       {
         id: 'security',
-        name: { en: 'Security Systems', bn: 'নিরাপত্তা ব্যবস্থা' },
+        name: { en: 'Security Systems', bn: '' },
         description: { en: '', bn: '' },
         children: [
           { id: 'bullet-outdoor-cameras', name: { en: 'Outdoor Bullet', bn: '' }, description: { en: 'Weatherproof', bn: '' } },
-          { id: 'dome-turret-ip-cameras', name: { en: 'Dome IP', bn: 'ডোম আইপি' }, description: { en: '', bn: '' } },
+          { id: 'dome-turret-ip-cameras', name: { en: 'Dome IP', bn: '' }, description: { en: '', bn: '' } },
         ],
       },
       {
         id: 'lighting',
-        name: { en: 'Lighting', bn: 'আলোকসজ্জা' },
+        name: { en: 'Lighting', bn: '' },
         description: { en: '', bn: '' },
         children: [],
       },
     ],
-    'bn',
+    'en',
   );
   assert.deepEqual(domains.map((d) => d.id), ['security', 'lighting']);
-  assert.equal(domains[0].name, 'নিরাপত্তা ব্যবস্থা');
+  assert.equal(domains[0].name, 'Security Systems');
   assert.deepEqual(domains[0].children.map((c) => c.id), ['bullet-outdoor-cameras', 'dome-turret-ip-cameras']);
   assert.equal(domains[0].children[0].name, 'Outdoor Bullet');
-  assert.equal(domains[0].children[1].name, 'ডোম আইপি');
+  assert.equal(domains[0].children[1].name, 'Dome IP');
 });

@@ -413,7 +413,7 @@ export function LiveCatalog({
                       {row.status === "PUBLISHED" && !categoryHidden && row.draft?.contentKind === "verified-product" && (
                         <>
                           {" · "}
-                          <a href={`/en/products?product=${encodeURIComponent(row.slug)}`} target="_blank" rel="noopener noreferrer">
+                          <a href={`/products?product=${encodeURIComponent(row.slug)}`} target="_blank" rel="noopener noreferrer">
                             Live ↗
                           </a>
                         </>
@@ -825,43 +825,6 @@ export function LiveCatalog({
                     )
                   }
                 />
-                <details className="a-wide">
-                  <summary>Bengali translations (bn) — optional</summary>
-                  <div className="a-form-grid">
-                    <Field label="Product Name (bn)">
-                      <input
-                        name="product-name-bn"
-                        maxLength={160}
-                        value={editing.editorial.name.bn}
-                        onChange={(e) =>
-                          setEditing({
-                            ...editing,
-                            editorial: {
-                              ...editing.editorial,
-                              name: { ...editing.editorial.name, bn: e.target.value },
-                            },
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field label="Description (bn)">
-                      <textarea
-                        name="product-description-bn"
-                        rows={2}
-                        value={editing.editorial.description.bn}
-                        onChange={(e) =>
-                          setEditing({
-                            ...editing,
-                            editorial: {
-                              ...editing.editorial,
-                              description: { ...editing.editorial.description, bn: e.target.value },
-                            },
-                          })
-                        }
-                      />
-                    </Field>
-                  </div>
-                </details>
               </div>
               {error && (
                 <p role="alert" className="a-validation">
@@ -1259,7 +1222,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     <p className="a-cat-meta">
                       <code>/{parent.slug}</code>
                       {parent.status === "PUBLISHED" && (
-                        <a href={`/en/products?category=${encodeURIComponent(parent.slug)}`} target="_blank" rel="noopener noreferrer">
+                        <a href={`/products?category=${encodeURIComponent(parent.slug)}`} target="_blank" rel="noopener noreferrer">
                           View on site ↗
                         </a>
                       )}
@@ -1445,28 +1408,6 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     }}
                   />
                 </Field>
-                <details className="a-wide">
-                  <summary>Bengali translations (bn) — optional (defaults to English on site if blank)</summary>
-                  <div className="a-form-grid">
-                    <Field label="Category Name (bn)">
-                      <input
-                        name="category-name-bn"
-                        value={editing.name.bn}
-                        onChange={(e) => setEditing({ ...editing, name: { ...editing.name, bn: e.target.value } })}
-                      />
-                    </Field>
-                    <Field label="Description (bn)">
-                      <textarea
-                        name="category-description-bn"
-                        rows={2}
-                        value={editing.description.bn}
-                        onChange={(e) =>
-                          setEditing({ ...editing, description: { ...editing.description, bn: e.target.value } })
-                        }
-                      />
-                    </Field>
-                  </div>
-                </details>
               </div>
               {hasChildren && (
                 <p className="a-support">

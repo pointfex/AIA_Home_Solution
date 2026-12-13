@@ -8,6 +8,7 @@ import {companySettings} from "@/lib/business/company-settings";
 import {categoryHierarchyError,readShowPublicPrice} from "@/lib/business/policy";
 import {productInput,categoryInput,productPublicSchema,priceVisibilitySettingsInput} from "@/lib/business/validation";
 import {HttpError,serializable,audit} from "./security";
+import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
 export async function listProducts(user:AccessProfile,page:number,query:string,filters:{status?:string;categoryId?:string}={}) {
   const where:Prisma.ProductWhereInput={...(filters.status==='ARCHIVED'?{status:'ARCHIVED'}:{archivedAt:null,...(['DRAFT','PUBLISHED'].includes(filters.status||'')?{status:filters.status as 'DRAFT'|'PUBLISHED'}:{})}),...(filters.categoryId?{OR:[{categoryId:filters.categoryId},{category:{parentId:filters.categoryId}}]}:{}),...(query?{OR:[{sku:{contains:query,mode:"insensitive"}},{translations:{some:{name:{contains:query,mode:"insensitive"}}}}]}:{})};
   const canPrice=hasAccess(user,"pricing.view");
@@ -22,9 +23,10 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
     const category=await tx.category.findUnique({where:{id:input.categoryId}});if(!category||category.status==="ARCHIVED")throw new HttpError(422,"CATEGORY_REQUIRED");
     const old=input.id?await tx.product.findUnique({where:{id:input.id}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
+    if(old&&hasLegacyTranslations([old.draft,old.publicData]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(old?.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
     const data={slug:old?.slug||input.editorial.slug,sku:input.sku,categoryId:input.categoryId,unit:input.unit,draft:{...input.editorial,category:category.slug} as Prisma.InputJsonValue,sortOrder:input.sortOrder,revision:(old?.revision||0)+1,contentKind:input.editorial.contentKind};
-    const product=old?await tx.product.update({where:{id:old.id},data}):await tx.product.create({data:{...data,status:"DRAFT",translations:{create:[{locale:"en",name:input.editorial.name.en,description:input.editorial.description.en,specifications:input.editorial.specifications as Prisma.InputJsonValue},{locale:"bn",name:input.editorial.name.bn,description:input.editorial.description.bn,specifications:input.editorial.specifications as Prisma.InputJsonValue}]},inventory:{create:{quantity:0,reorderPoint:0}}}});
+    const product=old?await tx.product.update({where:{id:old.id},data}):await tx.product.create({data:{...data,status:"DRAFT",translations:{create:[{locale:"en",name:input.editorial.name.en,description:input.editorial.description.en,specifications:input.editorial.specifications as Prisma.InputJsonValue}]},inventory:{create:{quantity:0,reorderPoint:0}}}});
     if(input.unitPrice!==undefined)await tx.privateProductPrice.upsert({where:{productId:product.id},create:{productId:product.id,unitPrice:input.unitPrice},update:{unitPrice:input.unitPrice}});
     await audit(tx,user.id,old?"product.update":"product.create","Product",product.id,{revision:product.revision});return {id:product.id,revision:product.revision};
   });
@@ -32,11 +34,13 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
 export async function productState(user:AccessProfile,id:string,revision:number,state:"PUBLISHED"|"DRAFT"|"ARCHIVED") {
   return serializable(async tx=>{
     const old=await tx.product.findUnique({where:{id},include:{category:true}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
+    if(hasLegacyTranslations([old.draft,old.publicData]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
+    if(state==="PUBLISHED"){const previous=await tx.productTranslation.findUnique({where:{productId_locale:{productId:id,locale:"en"}}});if(previous&&hasLegacyTranslations(previous.specifications))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     if(old.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
     const editorial=state==="PUBLISHED"?productPublicSchema.parse(old.draft):null;
     if(state==="PUBLISHED"&&old.category.status!=="PUBLISHED")throw new HttpError(422,"PUBLISH_CATEGORY_FIRST");
     if(editorial){await assertPublicIdentitySafe(tx,editorial);await publicMediaReferences(tx,editorial);}
-    if(editorial)for(const locale of ["en","bn"] as const)await tx.productTranslation.upsert({where:{productId_locale:{productId:id,locale}},create:{productId:id,locale,name:editorial.name[locale],description:editorial.description[locale],specifications:editorial.specifications},update:{name:editorial.name[locale],description:editorial.description[locale],specifications:editorial.specifications}});
+    if(editorial)for(const locale of ["en"] as const)await tx.productTranslation.upsert({where:{productId_locale:{productId:id,locale}},create:{productId:id,locale,name:editorial.name[locale],description:editorial.description[locale],specifications:editorial.specifications},update:{name:editorial.name[locale],description:editorial.description[locale],specifications:editorial.specifications}});
     const product=await tx.product.update({where:{id},data:{status:state,archivedAt:state==="ARCHIVED"?new Date():null,revision:{increment:1},...(editorial?{slug:editorial.slug,publicData:{...editorial,category:old.category.slug,status:"published"}}:{})}});
     await audit(tx,user.id,`product.${state.toLowerCase()}`,"Product",id,{revision:product.revision});return product;
   });
@@ -56,7 +60,7 @@ export async function saveCategory(user:AccessProfile,raw:unknown) {
     while(ancestor){if(visited.has(ancestor))throw new HttpError(422,"CATEGORY_CYCLE");visited.add(ancestor);const p=await tx.category.findUnique({where:{id:ancestor},select:{parentId:true}});if(!p)throw new HttpError(422,"PARENT_NOT_FOUND");ancestor=p.parentId;}
     const data={slug:input.slug,parentId:input.parentId,status:input.publish?"PUBLISHED" as const:"DRAFT" as const,sortOrder:input.sortOrder,revision:(old?.revision||0)+1};
     const row=old?await tx.category.update({where:{id:old.id},data}):await tx.category.create({data});
-    for(const locale of ["en","bn"] as const)await tx.categoryTranslation.upsert({where:{categoryId_locale:{categoryId:row.id,locale}},create:{categoryId:row.id,locale,name:input.name[locale],description:input.description[locale]},update:{name:input.name[locale],description:input.description[locale]}});
+    for(const locale of ["en"] as const)await tx.categoryTranslation.upsert({where:{categoryId_locale:{categoryId:row.id,locale}},create:{categoryId:row.id,locale,name:input.name[locale],description:input.description[locale]},update:{name:input.name[locale],description:input.description[locale]}});
     await audit(tx,user.id,"category.save","Category",row.id,{revision:row.revision});return row;
   });
 }

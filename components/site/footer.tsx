@@ -10,22 +10,22 @@ import { SocialLinks } from "./contact-details";
 import { usePublished } from "./published-provider";
 
 const siteLinks = [
-  { label: "Home", href: "/en" },
-  { label: "Products", href: "/en/products" },
-  { label: "Services", href: "/en/services" },
-  { label: "Our Works", href: "/en/projects" },
-  { label: "Career", href: "/en/careers" },
-  { label: "Contact Us", href: "/en/contact" },
+  { label: "Home", href: "/" },
+  { label: "Products", href: "/products" },
+  { label: "Services", href: "/services" },
+  { label: "Our Works", href: "/projects" },
+  { label: "Career", href: "/careers" },
+  { label: "Contact Us", href: "/contact" },
 ];
 
 const policyLinks = [
-  { label: "About Us", href: "/en/about" },
-  { label: "Terms & Conditions", href: "/en/terms" },
-  { label: "Privacy Policy", href: "/en/privacy" },
-  { label: "Return Policy", href: "/en/return-policy" },
+  { label: "About Us", href: "/about" },
+  { label: "Terms & Conditions", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy" },
+  { label: "Return Policy", href: "/return-policy" },
 ];
 
-const quoteUrl = "/en/request?entry=direct&type=quotation";
+const quoteUrl = "/request?entry=direct&type=quotation";
 
 export function Footer() {
   const site = usePublished();
@@ -85,7 +85,7 @@ export function Footer() {
         <ul className="storefront-wrap">
           {domains.length ? domains.map(({ id, name, href }) => (
             <li key={id}><Link href={href} aria-label={name} title={name}><CatalogDomainIcon domain={id} /></Link></li>
-          )) : <li><Link href="/en/products" aria-label="Browse the catalog" title="Browse the catalog"><CatalogDomainIcon domain="catalog" /></Link></li>}
+          )) : <li><Link href="/products" aria-label="Browse the catalog" title="Browse the catalog"><CatalogDomainIcon domain="catalog" /></Link></li>}
         </ul>
       </nav>
     </footer>

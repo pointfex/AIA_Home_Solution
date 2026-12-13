@@ -21,7 +21,7 @@
 
 **AIA Home Solutions BD** is an English-language public catalog and authenticated business management platform built on Next.js 16.5 and PostgreSQL.
 
-- **Public Storefront (`/en`)**: Published product, service, and project catalogs; editorial content; verified customer reviews; customer quotation requests; careers; and adaptive light/dark themes.
+- **Public Storefront (`/`)**: Published product, service, and project catalogs; editorial content; verified customer reviews; customer quotation requests; careers; and adaptive light/dark themes.
 - **Business Workspace (`/[lang]/admin`)**: Role-based management of products, inventory, quotations, sales memos, payments, returns, customers, operational/financial reports, audit logs, media library, and A4 PDF document archival.
 - **Customer Portal (`/[lang]/account`)**: Shared dashboard navigation and quotation counts for empty and populated accounts, with sign-out confirmation and A4 quotation PDFs.
 - **Security Architecture**: Phone-first sign-in, optional Google OAuth, strict four-tier RBAC (`SUPER_ADMIN`, `ADMIN`, `STAFF`, `CUSTOMER`), and single-use TOTP step-up confirmation on protected Administration writes and administrator password changes.
@@ -76,7 +76,7 @@ node --env-file=.env prisma/seed-catalog-taxonomy.ts
 pnpm dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. `proxy.ts` redirects `/` to `/en` and maps legacy `/bn` URLs to their English equivalents. The taxonomy seed inserts missing official categories while preserving existing category records. Run migrations and seeds only against the intended database.
+Open **[http://localhost:3000](http://localhost:3000)**. `proxy.ts` permanently redirects legacy `/en` and `/bn` URLs to their unprefixed English equivalents. The taxonomy seed inserts missing official categories while preserving existing category records. Run migrations and seeds only against the intended database.
 
 > [!CAUTION]
 > Don't run `docker compose up` against an existing development database unless you intend to recreate the service, and never remove the `aia-home-solution-bd-postgres-data` volume without a backup.

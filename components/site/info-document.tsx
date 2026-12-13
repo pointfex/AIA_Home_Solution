@@ -28,7 +28,7 @@ export function InfoSections({ page, sections, locale }: {
         {detail && <p className="info-section-detail">{detail}</p>}
         {image && (page === "certificate" ? (
           <a href={image.src} className="info-certificate-link"
-            aria-label={locale === "bn" ? `সনদটি দেখুন: ${heading || image.alt}` : `View certificate: ${heading || image.alt}`}>
+            aria-label={(`View certificate: ${heading || image.alt}`)}>
             <InfoImage image={image} />
             <span className="info-certificate-action"><Icon name="diagonal" /></span>
           </a>

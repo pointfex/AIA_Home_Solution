@@ -225,7 +225,7 @@ export function OnboardingPanel({ locale }: { locale: Locale }) {
           </section>
         )}
         <div className="security-links">
-          <Link className="text-link" href={`/${locale}/login`}>
+          <Link className="text-link" href={`/login`}>
             Sign in
           </Link>
         </div>

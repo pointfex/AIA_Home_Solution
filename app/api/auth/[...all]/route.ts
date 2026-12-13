@@ -210,7 +210,7 @@ async function handle(request:Request) {
       }
       if(path==="/sign-in/social"){
         z.object({provider:z.literal("google")}).strict().parse(raw);
-        body={provider:"google",callbackURL:"/en/login",errorCallbackURL:"/en/login?oauth=failed"};
+        body={provider:"google",callbackURL:"/login",errorCallbackURL:"/login?oauth=failed"};
       }
       if(path==="/two-factor/enable"){
         const user=await currentIdentity(request.headers);

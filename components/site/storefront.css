@@ -87,7 +87,7 @@
 .storefront-disclosure-trigger { cursor: pointer; }
 .storefront-info-disclosure > button > span { overflow: hidden; text-overflow: ellipsis; }
 .storefront-info-disclosure .storefront-disclosure-content { overflow-wrap: anywhere; }
-.storefront-info-disclosure:lang(bn) { font-family: var(--font-bengali), sans-serif; }
+.storefront-info-disclosure:lang(bn) { font-family: var(--font-geist-sans), sans-serif; }
 .storefront-info-disclosure .storefront-info-overview {
   margin-block-end: 8px;
   background: var(--ui-tint);

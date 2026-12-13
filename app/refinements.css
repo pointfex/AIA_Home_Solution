@@ -372,7 +372,7 @@ html[data-theme="light"] .detail-art > p {
 /* Bengali prose and headings have different optical sizes. Brand/editorial
    English is explicitly tagged so it retains the approved serif treatment. */
 html[lang="bn"] body {
-  font-family: var(--font-bengali), sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
   font-size: 16px;
   line-height: 1.85;
 }
@@ -383,7 +383,7 @@ html[lang="bn"] .mobile-menu nav a,
 html[lang="bn"] .service-index a,
 html[lang="bn"] .footer-invitation,
 html[lang="bn"] .menu-group-toggle {
-  font-family: var(--font-bengali-heading), var(--font-bengali), sans-serif;
+  font-family: var(--font-editorial), var(--font-geist-sans), sans-serif;
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: 0;
@@ -408,7 +408,7 @@ html[lang="bn"] h2.editorial-brand[lang="en"] {
   letter-spacing: -1px;
 }
 html[lang="bn"] .mobile-menu nav .menu-group-content a {
-  font-family: var(--font-bengali), sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
   font-size: 16px;
 }
 html[lang="bn"] .menu-group-toggle {

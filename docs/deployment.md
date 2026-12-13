@@ -27,7 +27,7 @@ For a genuinely new checkout only, copy [.env.example](../.env.example) to `.env
 
 The multi-stage [Dockerfile](../Dockerfile) uses Debian Bookworm slim and installs OpenSSL and CA certificates in the shared base before dependency installation or Prisma Client generation. Generation and runtime therefore use the same Linux/OpenSSL family. The builder opts into standalone output with the non-secret `BUILD_STANDALONE` build flag. The shared package build generates Prisma Client and builds Next.js with a frozen lockfile; it does not contact the database or run migrations. Ordinary local/Vercel builds use native Next output so the framework does not copy local environment files into a standalone bundle.
 
-The final image contains the traced standalone server, static files, and public assets. It runs as the unprivileged `node` user and starts with `node server.js`; pnpm and migration tooling are not required for app startup. Its HTTP healthcheck requests `/en` and expects 200, avoiding the locale redirect at `/`. The current pages do not query the database, so verify the generated Prisma engine separately before introducing database-backed routes or changing the base image or CPU architecture.
+The final image contains the traced standalone server, static files, and public assets. It runs as the unprivileged `node` user and starts with `node server.js`; pnpm and migration tooling are not required for app startup. Its HTTP healthcheck requests `/` and expects 200. Verify the generated Prisma engine separately before introducing database-backed routes or changing the base image or CPU architecture.
 
 Run from the repository root; on Windows use `pnpm.cmd` if PowerShell blocks `pnpm`:
 

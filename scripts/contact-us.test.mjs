@@ -53,7 +53,7 @@ test("Contact inquiry validation, payload shaping, and server schema compatibili
   assert.equal(extracted.message, validFields.message);
 
   assert.match(contactErrorMessage("REQUEST_LIMIT_REACHED", "en"), /Too many messages/i);
-  assert.match(contactErrorMessage("REQUEST_SUBMISSION_NOT_CONFIGURED", "bn"), /ফোন বা WhatsApp/);
+  assert.match(contactErrorMessage("REQUEST_SUBMISSION_NOT_CONFIGURED", "en"), /phone, WhatsApp, or email/);
 });
 
 test("Google Maps URL coordinate extraction and phone href formatting", () => {

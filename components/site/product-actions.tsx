@@ -90,7 +90,7 @@ export function ProductActions({
             <button
               type="button"
               className="qty-step-btn"
-              aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
+              aria-label={("Decrease quantity")}
               disabled={quantity <= 1}
               onClick={() => updateQuantity(quantity - 1)}
             >
@@ -110,7 +110,7 @@ export function ProductActions({
             <button
               type="button"
               className="qty-step-btn"
-              aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
+              aria-label={("Increase quantity")}
               disabled={quantity >= 99}
               onClick={() => updateQuantity(quantity + 1)}
             >
@@ -131,7 +131,7 @@ export function ProductActions({
               <span className="cart-add-check" aria-hidden="true">
                 <Icon name="check" />
               </span>
-              <span className="cart-add-label">{locale === "bn" ? "কার্টে যুক্ত হয়েছে" : "Added to Cart"}</span>
+              <span className="cart-add-label">{("Added to Cart")}</span>
             </>
           ) : (
             <span className="cart-add-label">{c.add}</span>
@@ -145,7 +145,7 @@ export function ProductActions({
         </Link>
         <div className="product-contact">
           <p className="product-contact-label">
-            <span>{locale === "bn" ? "সরাসরি জিজ্ঞাসা করুন" : "Ask us directly"}</span>
+            <span>{("Ask us directly")}</span>
           </p>
           <div className="product-contact-row">
             <a
@@ -174,7 +174,7 @@ export function ProductActions({
             {!storageAvailable ? ` ${c.storageNote}` : ""}
           </span>
           <Link className="action-feedback-link" href={href(locale, "cart")}>
-            {locale === "bn" ? "কার্ট দেখুন" : "View cart"} →
+            {("View cart")} →
           </Link>
         </div>
       )}

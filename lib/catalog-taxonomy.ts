@@ -10,13 +10,12 @@ type Subcategory = {
 type ProductDomain = {
   id: string;
   name: string;
-  nameBn: string;
   children: readonly Subcategory[];
 };
 
 export const catalogTaxonomy = [
   {
-    id: "lighting", name: "Lighting", nameBn: "আলোকসজ্জা",
+    id: "lighting", name: "Lighting",
     children: [
       { id: "architectural-recessed", name: "Architectural & Recessed", description: "Down Light, Spot Light, Track Light, Magnetic Track Light, Wall Washer, LED Profile Light, LED Panel Light" },
       { id: "decorative-ambient", name: "Decorative & Ambient", description: "Chandelier Light, Exclusive Chandelier Light, Pendant Light, Table Lamp, Floor Lamp, LED Strip Light" },
@@ -25,7 +24,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "automation", name: "Smart Home Automation", nameBn: "স্মার্ট হোম অটোমেশন",
+    id: "automation", name: "Smart Home Automation",
     children: [
       { id: "smart-home-gateways-bridges", name: "Smart Home Gateways & Bridges (Zigbee / Matter / Wi-Fi)" },
       { id: "wall-mounted-touch-control-panels", name: "Wall-Mounted Touch Control Panels" },
@@ -36,7 +35,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "access", name: "Smart Door Locks & Access Control", nameBn: "স্মার্ট দরজার লক ও প্রবেশ নিয়ন্ত্রণ",
+    id: "access", name: "Smart Door Locks & Access Control",
     children: [
       { id: "biometric-fingerprint-face-recognition-locks", name: "Biometric Fingerprint & Face-Recognition Locks" },
       { id: "keypad-pin-rfid-card-door-locks", name: "Keypad / PIN & RFID Card Door Locks" },
@@ -47,7 +46,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "switches", name: "Switches & Sockets", nameBn: "সুইচ ও সকেট",
+    id: "switches", name: "Switches & Sockets",
     children: [
       { id: "touch-glass-switches", name: "Wi-Fi / Zigbee Touch Glass Switches (1–4 Gang)" },
       { id: "smart-dimmer-fan-speed-switches", name: "Smart Dimmer & Fan Speed Switches" },
@@ -58,7 +57,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "sensors", name: "Sensors & Control", nameBn: "সেন্সর ও নিয়ন্ত্রণ",
+    id: "sensors", name: "Sensors & Control",
     children: [
       { id: "pir-motion-sensors", name: "PIR Motion Sensors" },
       { id: "mmwave-human-presence-sensors", name: "mmWave Human Presence Sensors" },
@@ -68,7 +67,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "security", name: "CCTV Cameras & Security", nameBn: "সিসিটিভি ক্যামেরা ও নিরাপত্তা",
+    id: "security", name: "CCTV Cameras & Security",
     children: [
       { id: "dome-turret-ip-cameras", name: "Dome & Turret IP Cameras" },
       { id: "bullet-outdoor-cameras", name: "Bullet Outdoor Cameras" },
@@ -80,7 +79,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "audio", name: "Audio & Digital", nameBn: "অডিও ও ডিজিটাল",
+    id: "audio", name: "Audio & Digital",
     children: [
       { id: "ceiling-wall-architectural-speakers", name: "Ceiling & Wall Architectural Speakers" },
       { id: "multi-zone-smart-amplifiers", name: "Multi-Zone Smart Amplifiers" },
@@ -90,7 +89,7 @@ export const catalogTaxonomy = [
     ],
   },
   {
-    id: "outdoor", name: "Outdoor & Maintenance", nameBn: "বহিরাঙ্গন ও রক্ষণাবেক্ষণ",
+    id: "outdoor", name: "Outdoor & Maintenance",
     children: [
       { id: "solar-garden-perimeter-fixtures", name: "Solar Garden & Perimeter Fixtures" },
       { id: "weatherproof-enclosures-surge-protectors", name: "Weatherproof Enclosures & Surge Protectors" },
@@ -103,10 +102,10 @@ export const catalogTaxonomy = [
 export type CatalogDomainId = (typeof catalogTaxonomy)[number]["id"];
 
 function filteredProducts(id: string) {
-  return `/en/products?${new URLSearchParams({ category: id })}`;
+  return `/products?${new URLSearchParams({ category: id })}`;
 }
 
-export function publishedCatalogDomains(categories: SolutionCategory[], locale: Locale = "en") {
+export function publishedCatalogDomains(categories: SolutionCategory[], _locale: Locale = "en") {
   const taxonomyById = new Map<string, ProductDomain>(catalogTaxonomy.map((domain) => [domain.id, domain]));
 
   return categories
@@ -120,13 +119,10 @@ export function publishedCatalogDomains(categories: SolutionCategory[], locale: 
       const children = (root.children ?? []).map((child) => {
         const fallbackChild = canonicalChildren.get(child.id);
         const childName =
-          child.name[locale]?.trim() ||
           child.name.en.trim() ||
-          (locale === "bn" ? fallbackChild?.name : undefined) ||
           fallbackChild?.name ||
           child.id;
         const childDesc =
-          child.description[locale]?.trim() ||
           child.description.en.trim() ||
           fallbackChild?.description ||
           undefined;
@@ -139,9 +135,7 @@ export function publishedCatalogDomains(categories: SolutionCategory[], locale: 
       });
 
       const rootName =
-        root.name[locale]?.trim() ||
         root.name.en.trim() ||
-        (locale === "bn" ? canonical?.nameBn : canonical?.name) ||
         canonical?.name ||
         root.id;
 

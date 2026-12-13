@@ -327,9 +327,7 @@ function RequestForm({
         onChange={(e) => patch({ customDescription: e.target.value })}
       />
       <small>
-        {locale === "bn"
-          ? "অন্তত ১০ অক্ষরে কাজের চাহিদা জানান।"
-          : "Describe the requirement in at least 10 characters."}
+        {("Describe the requirement in at least 10 characters.")}
       </small>
     </label>
   );
@@ -447,7 +445,7 @@ function RequestForm({
             </label>
             {connected && (
               <label>
-                {locale === "bn" ? "যোগাযোগের মাধ্যম" : "Preferred follow-up method"}
+                {("Preferred follow-up method")}
                 <select
                   className="branded-select"
                   name="preferredCommunication"
@@ -457,8 +455,8 @@ function RequestForm({
                     submissionKey.current = null;
                   }}
                 >
-                  <option value="phone">{locale === "bn" ? "ফোন" : "Phone"}</option>
-                  <option value="email">{locale === "bn" ? "ইমেইল" : "Email"}</option>
+                  <option value="phone">{("Phone")}</option>
+                  <option value="email">{("Email")}</option>
                   <option value="whatsapp">WhatsApp</option>
                 </select>
               </label>
@@ -510,7 +508,7 @@ function RequestForm({
                         <button
                           type="button"
                           className="qty-step-btn"
-                          aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
+                          aria-label={("Decrease quantity")}
                           disabled={line.quantity <= 1}
                           onClick={() => updateLineQty(line.quantity - 1)}
                         >
@@ -530,7 +528,7 @@ function RequestForm({
                         <button
                           type="button"
                           className="qty-step-btn"
-                          aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
+                          aria-label={("Increase quantity")}
                           disabled={line.quantity >= 99}
                           onClick={() => updateLineQty(line.quantity + 1)}
                         >
@@ -639,7 +637,7 @@ function RequestForm({
         {connected && (
           <label className="request-consent-box">
             <input name="consent" type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-            <span>{locale === "bn" ? "অনুরোধ পর্যালোচনা ও ফলো-আপের জন্য AIA-এর কাছে আমার যোগাযোগের তথ্য সংরক্ষণে সম্মতি দিচ্ছি।" : "I consent to AIA storing my contact details and request for follow-up."}</span>
+            <span>{("I consent to AIA storing my contact details and request for follow-up.")}</span>
           </label>
         )}
         {result && <p role="status" className="request-result-notice">{result}</p>}
@@ -652,7 +650,7 @@ function RequestForm({
               className="button button-gold"
               aria-describedby="request-boundary"
             >
-              {locale === "bn" ? "অনুরোধ জমা দিন" : "Submit Request"}
+              {("Submit Request")}
             </button>
             <button
               type="button"
@@ -691,7 +689,7 @@ function RequestForm({
           </div>
         </div>
         {submissionNotice && <p role="alert" className="notice" data-submission-unavailable>
-          {locale === "bn" ? "অনলাইনে জমা দেওয়া এখনো চালু হয়নি। আপনার অনুরোধ পাঠানো হয়নি। PDF সংরক্ষণ করে AIA-এর সঙ্গে যোগাযোগ করুন।" : "Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly."}
+          {("Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly.")}
         </p>}
         {error && <p role="alert" className="form-error">{c.validation}</p>}
       </form>

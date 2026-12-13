@@ -71,7 +71,7 @@ async function handle(request:Request,{params}:Context) {
       let result=JSON.parse(JSON.stringify(await documentContext()));if(!actor.root)result=redactIdentities(result,await privateIdentityEmails(prisma));return Response.json(result,{headers:privateHeaders});
     }
     if(request.method==='GET'&&['quotations','documents'].includes(resource)&&action==='preview'){
-      await authorize(resource+'.export',request.headers);let result:unknown=await issuedPreview(resource,id,url.searchParams.get('lang')==='bn'?'bn':'en');if(!actor.root)result=redactIdentities(result,await privateIdentityEmails(prisma));return Response.json(result,{headers:privateHeaders});
+      await authorize(resource+'.export',request.headers);if(url.searchParams.has('lang')&&url.searchParams.get('lang')!=='en')throw new HttpError(422,'INVALID_LANGUAGE');let result:unknown=await issuedPreview(resource,id,'en');if(!actor.root)result=redactIdentities(result,await privateIdentityEmails(prisma));return Response.json(result,{headers:privateHeaders});
     }
     if(id&&["content","projects"].includes(resource)){const entry=await prisma.contentEntry.findUnique({where:{id},select:{kind:true}});if(resource==="projects"&&entry?.kind!=="PROJECT")throw new HttpError(404,"PROJECT_NOT_FOUND");if(resource==="content"&&entry?.kind==="PROJECT")await authorize(`projects.${permission}`,request.headers);}
     if(request.method==='DELETE')throw new HttpError(405,'USE_REVIEWED_ARCHIVE_ACTION');

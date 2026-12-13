@@ -68,7 +68,7 @@ export function BusinessSettings({actor,notify,locale="en"}:{actor:AccessProfile
   const [rawSection,selectSection]=useUrlTab(resolveSettingsTab);
   const section=rawSection==="account"&&!adminEligible?"profile":rawSection;
   return <div className="a-administration-stack">
-    <AdministrationTabs label="Business settings sections" base={`/${locale}/admin/settings`} active={section}
+    <AdministrationTabs label="Business settings sections" base={`/admin/settings`} active={section}
       tabs={adminEligible?adminTabs:standardTabs} onSelect={selectSection}/>
     {section==="profile"?<>
       <CompanyProfile actor={actor} notify={notify}/>
@@ -152,7 +152,7 @@ function SecurityAccess({actor,locale}:{actor:AccessProfile;locale:"en"|"bn"}){
     <dl>
       <div><dt>Your role</dt><dd>{actor.kind?<RoleBadge role={actor.kind}/>:actor.roles.join(", ")}</dd></div>
       <div><dt>Two-step verification</dt><dd>{health.data?(health.data.mfaEnabled?`Required for ${roleLabels.SUPER_ADMIN} and ${roleLabels.ADMIN} actions`:"Unavailable"):"Checking…"}</dd></div>
-      {adminRole&&<div><dt>Your authenticator</dt><dd>{actor.mfaEnrolled?"Active":<Link className="text-link" href={`/${locale}/security/mfa-setup`}>Setup required — enroll now</Link>}</dd></div>}
+      {adminRole&&<div><dt>Your authenticator</dt><dd>{actor.mfaEnrolled?"Active":<Link className="text-link" href={`/security/mfa-setup`}>Setup required — enroll now</Link>}</dd></div>}
       <div><dt>Workspace availability</dt><dd>{health.data?.database?"Available":health.error?"Could not be confirmed":"Checking…"}</dd></div>
       {status&&<>
         <div><dt>File storage</dt><dd>{fileStorage}</dd></div>
@@ -162,10 +162,10 @@ function SecurityAccess({actor,locale}:{actor:AccessProfile;locale:"en"|"bn"}){
     </dl>
     {health.error&&<AdministrationError retry={health.reload}>Security settings could not be loaded.</AdministrationError>}
     <div className="a-register-actions">
-      {adminRole&&<Link className="a-button" href={`/${locale}/admin/settings?tab=account`}>Profile &amp; Security</Link>}
-      <Link className={adminRole?"a-button a-button-secondary":"a-button"} href={`/${locale}/security`}>Account security &amp; password</Link>
-      {adminRole&&!actor.mfaEnrolled&&<Link className="a-button a-button-secondary" href={`/${locale}/security/mfa-setup`}>Set up authenticator</Link>}
-      <Link className="a-button a-button-secondary" href={`/${locale}/admin/users`}>Manage team access</Link>
+      {adminRole&&<Link className="a-button" href={`/admin/settings?tab=account`}>Profile &amp; Security</Link>}
+      <Link className={adminRole?"a-button a-button-secondary":"a-button"} href={`/security`}>Account security &amp; password</Link>
+      {adminRole&&!actor.mfaEnrolled&&<Link className="a-button a-button-secondary" href={`/security/mfa-setup`}>Set up authenticator</Link>}
+      <Link className="a-button a-button-secondary" href={`/admin/users`}>Manage team access</Link>
     </div>
   </section>;
 }

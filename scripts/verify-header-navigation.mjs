@@ -68,10 +68,10 @@ async function check(width) {
     const session = await page.request.get(base + "/api/auth/get-session");
     assert.equal(session.status(), 200, "Use a business-enabled storefront to exercise the connected header.");
   }
-  await page.goto(base + "/en/login");
+  await page.goto(base + "/login");
   assert.equal(await header.count(), 0);
   await page.locator(".auth-top a").click();
-  await storefront("/en");
+  await storefront("/");
   const hero = page.locator(".storefront-hero");
   const image = hero.locator(".storefront-hero-backdrop img");
   await image.waitFor();
@@ -111,10 +111,10 @@ async function check(width) {
   await search.click();
   await field.fill("sensor & light");
   await field.press("Enter");
-  await page.waitForURL((url) => url.pathname === "/en/products" && url.searchParams.get("q") === "sensor & light");
+  await page.waitForURL((url) => url.pathname === "/products" && url.searchParams.get("q") === "sensor & light");
   await field.waitFor({ state: "hidden" });
   await header.getByRole("link", { name: /quotation cart/i }).click();
-  await storefront("/en/cart");
+  await storefront("/cart");
   const drawer = header.getByRole("dialog");
   if (width < 1024) await header.getByRole("button", { name: "Open menu" }).click();
   const navigation = header.getByRole("navigation", { name: width < 1024 ? "Mobile navigation" : "Primary navigation" });
@@ -122,39 +122,36 @@ async function check(width) {
   await info.click();
   assert.equal(await navigation.locator(".storefront-info-groups > div:visible").count(), 2);
   for (const slug of ["about", "our-team", "certificate", "terms", "privacy", "return-policy"]) {
-    await navigation.locator(`a[href="/en/info/${slug}"]`).waitFor();
+    await navigation.locator(`a[href="/info/${slug}"]`).waitFor();
   }
   await info.press("Escape");
   assert.equal(await info.getAttribute("aria-expanded"), "false");
   assert.equal(await info.evaluate(button => button === document.activeElement), true);
   await info.click();
-  await navigation.locator('a[href="/en/info"]').click();
-  await storefront("/en/info");
+  await navigation.locator('a[href="/info"]').click();
+  await storefront("/info");
   await drawer.waitFor({ state: "hidden" });
   assert.equal(await page.locator(".info-directory a:visible").count(), 6);
   assert.equal(await page.locator(".info-directory-group:visible").count(), 2);
-  await page.getByRole("link", { name: "বাংলা", exact: true }).click();
-  await storefront("/bn/info");
-  assert.equal(await page.locator("html").getAttribute("lang"), "bn");
-  await page.getByRole("link", { name: "English", exact: true }).click();
-  await storefront("/en/info");
-  await footer.locator('a[href="/en/terms"]').click();
-  await storefront("/en/info/terms");
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.equal(await page.locator(".info-language").count(), 0);
+  await footer.locator('a[href="/terms"]').click();
+  await storefront("/info/terms");
   const jump = page.locator(".info-jump:visible a").first();
   if (await jump.count()) {
     const fragment = await jump.getAttribute("href");
     await jump.click();
-    await page.waitForURL(base + "/en/info/terms" + fragment);
+    await page.waitForURL(base + "/info/terms" + fragment);
     await page.locator(`.info-section${fragment}:target`).waitFor();
   }
-  await footer.locator('a[href="/en/return-policy"]').click();
-  await storefront("/en/info/return-policy");
+  await footer.locator('a[href="/return-policy"]').click();
+  await storefront("/info/return-policy");
   await header.getByRole("link", { name: "Account", exact: true }).click();
-  await page.waitForURL(base + "/en/login");
+  await page.waitForURL(base + "/login");
   await page.locator(".auth-top a").click();
-  await storefront("/en");
-  await page.goto(base + "/en/does-not-exist");
-  await storefront("/en/does-not-exist");
+  await storefront("/");
+  await page.goto(base + "/does-not-exist");
+  await storefront("/does-not-exist");
   assert.deepEqual(pageErrors, []);
   await page.close();
   console.log(`${width}px passed`);

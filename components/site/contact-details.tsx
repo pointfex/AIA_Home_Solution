@@ -19,7 +19,7 @@ export function ContactDetails({ locale, showMap = false }: { locale: Locale; sh
         <a className="contact-channel-link" href={tel}>
           <Icon name="phone" />
           <span>
-            <small>{bn ? "ফোন" : "Phone"}</small>
+            <small>{("Phone")}</small>
             <strong>{office.phone}</strong>
           </span>
         </a>
@@ -29,7 +29,7 @@ export function ContactDetails({ locale, showMap = false }: { locale: Locale; sh
           <Icon name="whatsapp" />
           <span>
             <small>WhatsApp</small>
-            <strong>{office.whatsapp || (bn ? "সরাসরি চ্যাট করুন" : "Chat on WhatsApp")}</strong>
+            <strong>{office.whatsapp || (("Chat on WhatsApp"))}</strong>
           </span>
         </a>
       )}
@@ -37,7 +37,7 @@ export function ContactDetails({ locale, showMap = false }: { locale: Locale; sh
         <a className="contact-channel-link" href={`mailto:${office.email}`}>
           <Icon name="mail" />
           <span>
-            <small>{bn ? "ইমেইল" : "Email"}</small>
+            <small>{("Email")}</small>
             <strong>{office.email}</strong>
           </span>
         </a>
@@ -46,14 +46,14 @@ export function ContactDetails({ locale, showMap = false }: { locale: Locale; sh
         <div className="contact-address-block">
           <Icon name="pin" />
           <div>
-            <small>{bn ? "অফিসের ঠিকানা" : "Office address"}</small>
+            <small>{("Office address")}</small>
             <p>{office.address}</p>
           </div>
         </div>
       )}
       {hasLocation && !showMap && (
         <a className="contact-map-link" href={directions} target="_blank" rel="noopener noreferrer">
-          <span>{bn ? "গুগল ম্যাপে দেখুন" : "Open in Google Maps"}</span>
+          <span>{("Open in Google Maps")}</span>
           <Icon name="diagonal" />
         </a>
       )}
@@ -63,12 +63,12 @@ export function ContactDetails({ locale, showMap = false }: { locale: Locale; sh
         <iframe
           className="contact-map-frame"
           src={embed}
-          title={bn ? "গুগল ম্যাপ — এআইএ অফিস" : "Google Maps — AIA office"}
+          title={("Google Maps — AIA office")}
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
         />
         <a className="contact-map-link" href={directions} target="_blank" rel="noopener noreferrer">
-          <span>{bn ? "গুগল ম্যাপে দিকনির্দেশনা দেখুন" : "Open directions in Google Maps"}</span>
+          <span>{("Open directions in Google Maps")}</span>
           <Icon name="diagonal" />
         </a>
       </div>
@@ -99,18 +99,18 @@ export function SocialLinks({ locale }: { locale: Locale }) {
     { label: "LinkedIn", icon: "linkedin" as const, url: settings.linkedinUrl },
   ].map((item) => ({ ...item, url: safeSocialUrl(item.url || company.social.find((s) => s.network === item.icon)?.url || null, item.icon) }));
   profiles.push({ label: "WhatsApp", icon: "whatsapp", url: whatsappUrl(storefrontOffice(site,locale).whatsapp, company.contact.whatsappMessage[locale]) });
-  const unavailable = locale === "bn" ? "লিংক এখনো যুক্ত হয়নি" : "Link not configured yet";
+  const unavailable = ("Link not configured yet");
   return <div className="social-links">
     <p>{requestCopy(locale).socials}</p>
     <ul>{profiles.map((item) => <li key={item.label}>
       {item.url ? <a className="social-icon" href={item.url} target="_blank" rel="noopener noreferrer"
-        aria-label={`${item.label} (${locale === "bn" ? "নতুন ট্যাব" : "new tab"})`} title={item.label}>
+        aria-label={`${item.label} (${("new tab")})`} title={item.label}>
         <Icon name={item.icon} />
       </a> : <span className="social-icon social-unavailable" role="link" aria-disabled="true"
         aria-label={`${item.label}: ${unavailable}`} title={`${item.label}: ${unavailable}`}>
         <Icon name={item.icon} />
       </span>}
     </li>)}</ul>
-    {profiles.some((item) => !item.url) && <small>{locale === "bn" ? "কিছু সামাজিক লিংক শীঘ্রই যুক্ত হবে।" : "More social links coming soon."}</small>}
+    {profiles.some((item) => !item.url) && <small>{("More social links coming soon.")}</small>}
   </div>;
 }
