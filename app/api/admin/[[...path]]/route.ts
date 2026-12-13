@@ -33,7 +33,8 @@ const revisionInput=z.object({revision:z.number().int().nonnegative()}).strict()
 const privateHeaders={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"};
 async function handle(request:Request,{params}:Context) {
   try {
-    const [resource="me",rawId,rawAction]=(await params).path||[],url=new URL(request.url);
+    const [resource="me",rawId,rawAction,...extra]=(await params).path||[],url=new URL(request.url);
+    if(extra.length||[resource,rawId,rawAction].some(part=>part&&part.length>200))throw new HttpError(404,"UNKNOWN_ROUTE");
     const isPriceVisibilityRoute=resource==="products"&&(rawId==="price-visibility"&&!rawAction||rawId==="settings"&&rawAction==="price-visibility");
     const id=isPriceVisibilityRoute?"settings":rawId,action=isPriceVisibilityRoute?"price-visibility":rawAction;
     const identity=await principal(request.headers);
@@ -76,7 +77,7 @@ async function handle(request:Request,{params}:Context) {
     }
     if(id&&["content","projects"].includes(resource)){const entry=await prisma.contentEntry.findUnique({where:{id},select:{kind:true}});if(resource==="projects"&&entry?.kind!=="PROJECT")throw new HttpError(404,"PROJECT_NOT_FOUND");if(resource==="content"&&entry?.kind==="PROJECT")await authorize(`projects.${permission}`,request.headers);}
     if(request.method==='DELETE')throw new HttpError(405,'USE_REVIEWED_ARCHIVE_ACTION');
-    const page=Math.max(1,Math.min(10000,Number(url.searchParams.get("page"))||1)),q=(url.searchParams.get("q")||"").slice(0,120),skip=(page-1)*20;
+    const page=Math.max(1,Math.min(10000,Math.floor(Number(url.searchParams.get("page"))||1))),q=(url.searchParams.get("q")||"").slice(0,120),skip=(page-1)*20;
     let result:unknown;
     if(request.method==="GET") {
       switch(resource) {
@@ -165,6 +166,7 @@ async function handle(request:Request,{params}:Context) {
       }
     } else {
       requireOrigin(request);const body=await jsonBody(request);
+      if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpError(422,"INVALID_INPUT");
       if(!action&&['products','categories','services','content','projects','quotations','documents','customers'].includes(resource)) {
         await authorize(`${resourceScope}.${body.id?'update':'create'}`,request.headers);
       }
