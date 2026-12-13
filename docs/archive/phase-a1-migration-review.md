@@ -4,7 +4,7 @@ Review prepared 9 November 2026. **No SQL has been applied, no database has been
 
 ## Review artifacts and impact
 
-Read the original [Phase A review packet](phase-a-migration-review.md) first. The [combined Prisma proposal](../prisma/proposals/phase-a1.prisma) includes that foundation plus the [sales extension fragment](../prisma/proposals/phase-a1-extension.prisma.part). The [incremental SQL proposal](../prisma/proposals/phase-a1-extension.sql) assumes the reviewed Phase A foundation already exists. It cannot be applied directly to the current health-check-only database.
+Read the original [Phase A review packet](phase-a-migration-review.md) first. The [combined Prisma proposal](../../prisma/proposals/phase-a1.prisma) includes that foundation plus the [sales extension fragment](../../prisma/proposals/phase-a1-extension.prisma.part). The [incremental SQL proposal](../../prisma/proposals/phase-a1-extension.sql) assumes the reviewed Phase A foundation already exists. It cannot be applied directly to the current health-check-only database.
 
 The extension proposes ten tables: Sale, SaleItem, CommercialDocument, PaymentMethod, PaymentRecord, PaymentAllocation, RefundRecord, DeliveryRecord, DeliveryItem and StockMovement. It also adds nullable unique Product.sku and Inventory.reorderPoint, with a nonnegative inventory constraint. The nullable SKU allows an explicit later mapping of legacy catalog records; no SKU backfill is inferred. The original 58 proposed domain tables remain, giving 68 proposed new tables in total, plus the existing health probe.
 
@@ -54,9 +54,9 @@ These are **unexecuted review safeguards**. Before creating an executable migrat
 
 ## Demo fixture execution and cleanup plan
 
-[Demo fixtures](../scripts/fixtures/workspace-data.ts) are deterministic in-memory examples, using DEMO identifiers, example.com emails, synthetic phone labels and broad Bangladesh service areas. They never flow into public catalog DTOs or live analytics. Reloading the development workspace resets them; local edits are held in memory and exportable as JSON.
+[Demo fixtures](../../scripts/fixtures/workspace-data.ts) are deterministic in-memory examples, using DEMO identifiers, example.com emails, synthetic phone labels and broad Bangladesh service areas. They never flow into public catalog DTOs or live analytics. Reloading the development workspace resets them; local edits are held in memory and exportable as JSON.
 
-`pnpm.cmd demo:plan` only prints scope and record counts. Its CLI explicitly rejects `--apply`. The [seed boundary](../scripts/fixtures/workspace-seed.ts) requires explicit approval of the exact inspected target, Development/Test environment, an isolated demo database and the reviewed schema. **No database adapter exists yet.** Its tested adapter callback is a mock, not an actual seed.
+`pnpm.cmd demo:plan` only prints scope and record counts. Its CLI explicitly rejects `--apply`. The [seed boundary](../../scripts/fixtures/workspace-seed.ts) requires explicit approval of the exact inspected target, Development/Test environment, an isolated demo database and the reviewed schema. **No database adapter exists yet.** Its tested adapter callback is a mock, not an actual seed.
 
 The eventual adapter must upsert by immutable scoped DEMO identifiers inside one transaction, reject collisions with unmarked records, and mark every related row. A second run must leave record counts and money totals unchanged. Cleanup must first show the target identity and a scoped count plan, then remove only that scope on an approved isolated test target. No reset command is provided now. Never use production or mix demo/live reports.
 

@@ -10,11 +10,11 @@ Open the [local workspace](http://localhost:3000/en/admin-preview) while the dev
 
 | Area inspected | Finding at baseline |
 | --- | --- |
-| Instructions/Git | Read [AGENTS](../AGENTS.md) and installed Next.js 16.4.4 guides. Branch matched the brief and the working tree was clean. No pre-existing edits were overwritten. |
+| Instructions/Git | Read [AGENTS](../../AGENTS.md) and installed Next.js 16.4.4 guides. Branch matched the brief and the working tree was clean. No pre-existing edits were overwritten. |
 | Stack | Next.js 16.4.4 App Router, React 19.3, TypeScript, Prisma/Client 6.19, pnpm 12.16.1, Node 24.13. Native Vercel build and opt-in standalone Docker build already existed. |
 | Public routes/design | EN/BN public route group, category homepage, catalog quick views, service pages, projects/about/careers/contact, unified login. Official logo variants, Geist/editorial/Bengali fonts, existing charcoal/ivory/gold design. |
 | Cart/requests | Cart validates IDs/quantities and persists only selection data in localStorage. Customer request form is one page. Its submission handler explicitly reports that online submission is unavailable; local request documents are supported. No persisted request/reference or confirmed booking exists. |
-| Database/migrations | [Active schema](../prisma/schema.prisma) has only DatabaseHealthCheck; one existing technical migration. No customer, quotation, permissions or CMS tables. Existing mock-only backup/restore tests exist. |
+| Database/migrations | [Active schema](../../prisma/schema.prisma) has only DatabaseHealthCheck; one existing technical migration. No customer, quotation, permissions or CMS tables. Existing mock-only backup/restore tests exist. |
 | Authentication | Unified disabled login UI; no provider, verified session, role repository, customer portal or working credential verification. |
 | APIs/actions | No business API routes/server actions at baseline. No business persistence or authorization integration test could pass because those services did not exist. |
 | Documents | Existing customer-prepared request print/PDF component is unpriced and distinct from an official approved quotation. No admin quotation or letter system existed. |
@@ -42,27 +42,27 @@ This is not a role-authorized admin session. Static review navigation is not yet
 
 | Purpose | Files |
 | --- | --- |
-| New routes | [Local review route](../app/[lang]/admin-preview/[[...section]]/page.tsx), [closed admin route](../app/[lang]/admin/[[...section]]/page.tsx), [denied admin API](../app/api/admin/[[...path]]/route.ts). |
-| Scoped design | [Admin styles](../app/admin.css). No public catalog/homepage/service design files were rewritten. |
-| Modular UI | [Workspace shell](../components/admin/workspace.tsx), [shared UI](../components/admin/ui.tsx), [dashboard](../components/admin/dashboard.tsx), [quotation editor](../components/admin/quotation-editor.tsx), [Document Studio](../components/admin/document-studio.tsx), [Email Center](../components/admin/email-center.tsx), [directories/operations](../components/admin/directories.tsx), [settings](../components/admin/settings.tsx). |
-| Domain foundation | [Company settings](../lib/business/company-settings.ts), [finance](../lib/business/finance.ts), [HTML documents](../lib/business/documents.ts), [policy predicates](../lib/business/policy.ts), [provider/template contracts](../lib/business/contracts.ts). |
-| Small integration changes | [Public settings re-export](../lib/public-content.ts), [root Suspense boundary](../app/[lang]/layout.tsx), [loading Suspense boundary](../components/site/branded-loading.tsx), [closed-admin proxy](../proxy.ts), [private/noindex headers](../next.config.ts), [review/test scripts](../package.json), [TS test imports](../tsconfig.json), [proposal SQL allowlist](../.gitignore), [README entry point](../README.md). |
-| Schema proposals | [Prisma](../prisma/proposals/phase-a.prisma), [generated SQL](../prisma/proposals/phase-a.sql), [extra invariants](../prisma/proposals/invariants.sql). Active schema/migration/lockfile/environment files are unchanged. |
-| Reproducible QA | [Offline schema generator](../scripts/phase-a-schema.mjs), [11 domain tests](../scripts/phase-a.test.mjs), [browser/PDF review](../scripts/phase-a-browser.mjs), [local Chromium harness](../scripts/lib/cdp.mjs), [test-only fixtures](../scripts/fixtures/phase-a.mjs). |
-| Review deliverables | [Architecture](./phase-a-architecture.md), [ER diagram](./phase-a-schema-erd.md), [migration/backup approval packet](./phase-a-migration-review.md), this report and [visual/PDF evidence](./phase-a-review/README.md). |
+| New routes | [Local review route](../app/[lang]/admin-preview/[[...section]]/page.tsx), [closed admin route](../app/[lang]/admin/[[...section]]/page.tsx), [denied admin API](../../app/api/admin/[[...path]]/route.ts). |
+| Scoped design | [Admin styles](../../app/admin.css). No public catalog/homepage/service design files were rewritten. |
+| Modular UI | [Workspace shell](../../components/admin/workspace.tsx), [shared UI](../../components/admin/ui.tsx), [dashboard](../../components/admin/dashboard.tsx), [quotation editor](../../components/admin/quotation-editor.tsx), [Document Studio](../../components/admin/document-studio.tsx), [Email Center](../../components/admin/email-center.tsx), [directories/operations](../components/admin/directories.tsx), [settings](../../components/admin/settings.tsx). |
+| Domain foundation | [Company settings](../../lib/business/company-settings.ts), [finance](../../lib/business/finance.ts), [HTML documents](../../lib/business/documents.ts), [policy predicates](../../lib/business/policy.ts), [provider/template contracts](../../lib/business/contracts.ts). |
+| Small integration changes | [Public settings re-export](../../lib/public-content.ts), [root Suspense boundary](../app/[lang]/layout.tsx), [loading Suspense boundary](../../components/site/branded-loading.tsx), [closed-admin proxy](../../proxy.ts), [private/noindex headers](../../next.config.ts), [review/test scripts](../../package.json), [TS test imports](../../tsconfig.json), [proposal SQL allowlist](../../.gitignore), [README entry point](../../README.md). |
+| Schema proposals | [Prisma](../../prisma/proposals/phase-a.prisma), [generated SQL](../../prisma/proposals/phase-a.sql), [extra invariants](../../prisma/proposals/invariants.sql). Active schema/migration/lockfile/environment files are unchanged. |
+| Reproducible QA | [Offline schema generator](../../scripts/phase-a-schema.mjs), [11 domain tests](../../scripts/phase-a.test.mjs), [browser/PDF review](../../scripts/phase-a-browser.mjs), [local Chromium harness](../../scripts/lib/cdp.mjs), [test-only fixtures](../../scripts/fixtures/phase-a.mjs). |
+| Review deliverables | [Architecture](phase-a-architecture.md), [ER diagram](phase-a-schema-erd.md), [migration/backup approval packet](phase-a-migration-review.md), this report and [visual/PDF evidence](./phase-a-review/README.md). |
 | Workspace task repair | Existing parent-workspace [task configuration](../../.vscode/tasks.json) now uses a forward-slash project argument. The task runner had cached its old Bash-invalid argument, so verification used a directly launched local dev server. This file is outside the repository. |
 
 ## 4. Database schema and Mermaid ER diagram
 
-The [schema proposal](../prisma/proposals/phase-a.prisma) defines 58 new normalized tables across identity, CRM, catalog/services, operations, quotations, document templates/versions, communication, settings/content/media and outbox jobs. The [generated Mermaid ER diagram](./phase-a-schema-erd.md) records its foreign-key relationships; the [architecture](./phase-a-architecture.md) explains each domain and snapshot boundary.
+The [schema proposal](../../prisma/proposals/phase-a.prisma) defines 58 new normalized tables across identity, CRM, catalog/services, operations, quotations, document templates/versions, communication, settings/content/media and outbox jobs. The [generated Mermaid ER diagram](phase-a-schema-erd.md) records its foreign-key relationships; the [architecture](phase-a-architecture.md) explains each domain and snapshot boundary.
 
-The [SQL proposal](../prisma/proposals/phase-a.sql) preserves the existing health table, adds typed statuses/indexes/constraints, protects issued versions/children/generated assets, validates issuance against line totals and approved hashes, requires the latest issued pointer, and prepares RLS/revokes. Prisma syntax validates and the schema-to-schema diff is additive. SQL functions/triggers, permissions and concurrent transactions have NOT been run against PostgreSQL. This distinction is intentional.
+The [SQL proposal](../../prisma/proposals/phase-a.sql) preserves the existing health table, adds typed statuses/indexes/constraints, protects issued versions/children/generated assets, validates issuance against line totals and approved hashes, requires the latest issued pointer, and prepares RLS/revokes. Prisma syntax validates and the schema-to-schema diff is additive. SQL functions/triggers, permissions and concurrent transactions have NOT been run against PostgreSQL. This distinction is intentional.
 
 The proposal is separate from the live schema and deployable migration history. Normal build/deploy scripts cannot apply it. The recommended first migration is a smaller identity/guest-request slice after auth-adapter reconciliation, not unreviewed execution of every proposed table.
 
 ## 5. Guest-to-account ownership model
 
-The [ownership design](./phase-a-architecture.md#guest-requests-and-later-account-claiming) requires provider-verified contact ownership, a private request reference plus independent short-lived claim evidence, durable rate limits, one-use hashed challenges, locked transactional ownership checks, conflict handling and audit records. Shared/reassigned contacts and already-owned/incomplete records enter manual review. A contact match alone never claims a request or grants portal access.
+The [ownership design](phase-a-architecture.md#guest-requests-and-later-account-claiming) requires provider-verified contact ownership, a private request reference plus independent short-lived claim evidence, durable rate limits, one-use hashed challenges, locked transactional ownership checks, conflict handling and audit records. Shared/reassigned contacts and already-owned/incomplete records enter manual review. A contact match alone never claims a request or grants portal access.
 
 The pure policy tests exercise eligibility/visibility rules. Live verification, identity claims, conflict resolution and database isolation remain Phase B work; no historical record has been attached to an account.
 
@@ -70,7 +70,7 @@ The pure policy tests exercise eligibility/visibility rules. Live verification, 
 
 Recommended provider: a pinned, reviewed Better Auth Prisma/PostgreSQL integration; no custom password/session implementation was added. Adapter model details must be reconciled before migration. Unified login remains disabled until real verification exists. Server-only session checks, current scoped role assignments, customer ownership and explicit document grants must protect every repository/API/action. Public registration must not choose privileged roles. Initial Super Admin provisioning is a separate audited operator workflow.
 
-The current production boundary fails closed. Tested responses include 307 to the shared login and 401 for administrative read/write APIs, with private/no-store/noindex headers. These denial tests do not establish working authorized staff access. See [auth details](./phase-a-architecture.md#authentication-and-configurable-permissions).
+The current production boundary fails closed. Tested responses include 307 to the shared login and 401 for administrative read/write APIs, with private/no-store/noindex headers. These denial tests do not establish working authorized staff access. See [auth details](phase-a-architecture.md#authentication-and-configurable-permissions).
 
 ## 7. Quotation Studio status
 
@@ -86,7 +86,7 @@ Existing CRM client/organization selectors and new persisted client creation are
 
 ## 9. Quotation PDF preview and test results
 
-The reusable [HTML master](../lib/business/documents.ts) uses the official logo, trusted company snapshot, A4 print CSS, table-header repetition, whole totals panels, page numbering, escaped text, embedded/reliably loaded document fonts and Bengali shaping. Draft labels explicitly prevent confusion with issued official quotations. There is no fabricated reference number, signature, seal or legal/payment identifier.
+The reusable [HTML master](../../lib/business/documents.ts) uses the official logo, trusted company snapshot, A4 print CSS, table-header repetition, whole totals panels, page numbering, escaped text, embedded/reliably loaded document fonts and Bengali shaping. Draft labels explicitly prevent confusion with issued official quotations. There is no fabricated reference number, signature, seal or legal/payment identifier.
 
 | Actual rendered fixture | Result |
 | --- | --- |
@@ -112,11 +112,11 @@ Persisted/versioned template libraries, official reference numbers, approvals, p
 
 To/CC/BCC, subject/message editing, tab-local drafts/export and a branded escaped-text HTML preview are implemented. [Rendered preview](./phase-a-review/email-preview.pdf). Real provider send, rich-text editing, attachments, reviewed-send workflow, retries, idempotency and verified delivery webhooks are designed through contracts/schema and remain unconnected. No external email was sent; no provider acceptance was called delivery.
 
-The [communication design](./phase-a-architecture.md#document-studio-and-email-center) describes provider-independent adapters, explicit current-revision review, safe retries, webhook authentication and SPF/DKIM/DMARC configuration.
+The [communication design](phase-a-architecture.md#document-studio-and-email-center) describes provider-independent adapters, explicit current-revision review, safe retries, webhook authentication and SPF/DKIM/DMARC configuration.
 
 ## 12. Centralized Company Settings
 
-Existing public company details now come from the [shared settings source](../lib/business/company-settings.ts), re-exported through the existing public interface. New quotation/letter/email previews use a snapshot of the same factual details and official artwork. A local settings interface applies edits to the current tab's previews; tests confirm propagation. It does not claim to update the live website or database.
+Existing public company details now come from the [shared settings source](../../lib/business/company-settings.ts), re-exported through the existing public interface. New quotation/letter/email previews use a snapshot of the same factual details and official artwork. A local settings interface applies edits to the current tab's previews; tests confirm propagation. It does not claim to update the live website or database.
 
 The proposed CMS model includes contacts, branches, logo variants, public social/business hours, sender/reply-to, approved identifiers/payment data, terms, footers, currency and numbering preferences. Persisted editing, asset upload and live-public cache invalidation remain Phase B/D work. Issued content is designed to retain its original snapshots; no already-issued records existed or were rewritten during this task.
 
@@ -152,17 +152,17 @@ Node's direct TypeScript test imports emit a non-failing `MODULE_TYPELESS_PACKAG
 
 ## 16. Required configuration names
 
-No new secrets/configuration are required for the Phase A local editor/build. Existing environments were not edited. The [configuration inventory](./phase-a-architecture.md#proposed-environment-names) lists proposed names for `DATABASE_URL`/`DIRECT_URL`, auth, R2, email, optional renderer/rate-limit/SMS/maps. Those adapter configurations are planned and must be wired/verified when implemented.
+No new secrets/configuration are required for the Phase A local editor/build. Existing environments were not edited. The [configuration inventory](phase-a-architecture.md#proposed-environment-names) lists proposed names for `DATABASE_URL`/`DIRECT_URL`, auth, R2, email, optional renderer/rate-limit/SMS/maps. Those adapter configurations are planned and must be wired/verified when implemented.
 
 Implemented QA options: `AIA_REVIEW_BROWSER` selects a local Chromium executable; `AIA_REVIEW_PRODUCTION_URL` overrides the default `http://localhost:3002` test server. Do not place privileged values in `NEXT_PUBLIC_*` variables or source code.
 
 ## 17. Proposed database migrations
 
-Review [Prisma](../prisma/proposals/phase-a.prisma), [SQL](../prisma/proposals/phase-a.sql) and the [approval packet](./phase-a-migration-review.md). All existing schema/migration files are unchanged. Review artifacts are outside the executable migrations directory. No migration was generated from or applied to a live Supabase database. Actual schema drift, role grants and backup evidence need an approved target review.
+Review [Prisma](../../prisma/proposals/phase-a.prisma), [SQL](../../prisma/proposals/phase-a.sql) and the [approval packet](phase-a-migration-review.md). All existing schema/migration files are unchanged. Review artifacts are outside the executable migrations directory. No migration was generated from or applied to a live Supabase database. Actual schema drift, role grants and backup evidence need an approved target review.
 
 ## 18. Risks, backup and rollback
 
-The [migration review](./phase-a-migration-review.md) specifies affected data, isolated restore verification, separate runtime/migration roles, RLS/grant assessment, staged concurrency/security tests, lock/timeout review and recovery. Existing local Compose backup tools do not back up Supabase or R2. No remote backup is represented as completed.
+The [migration review](phase-a-migration-review.md) specifies affected data, isolated restore verification, separate runtime/migration roles, RLS/grant assessment, staged concurrency/security tests, lock/timeout review and recovery. Existing local Compose backup tools do not back up Supabase or R2. No remote backup is represented as completed.
 
 Risks needing staging evidence include auth adapter compatibility, contact reassignment, race-safe numbering/claiming, canonical approval hashes, SQL trigger correctness, private portal isolation, renderer limits, and cross-provider object/email failure recovery. Roll back a failed transaction only after inspecting state; prefer additive forward repair. Preserve written financial/customer records and immutable files; restore into a separate recovery target and explicitly approve cutover. Never reset/drop tables or remove volumes as an automatic fix.
 
@@ -178,4 +178,4 @@ No permission is required just to inspect the local editor, report, proposal, sc
 
 ## 20. Recommended next implementation step
 
-Review the [local workspace](http://localhost:3000/en/admin-preview), [quotation PDF](./phase-a-review/quotation-1-page.pdf) and [migration packet](./phase-a-migration-review.md). Next, reconcile the maintained auth adapter and prepare the smallest **identity + guest-request persistence** slice, including real server validation, durable rate limiting, ownership checks, transactional writes and staging integration tests. Apply it only after explicit approval of its named target and final SQL. Then connect Quotation Studio's existing local editing foundation to authorized drafts before adding approvals/issuance/email.
+Review the [local workspace](http://localhost:3000/en/admin-preview), [quotation PDF](./phase-a-review/quotation-1-page.pdf) and [migration packet](phase-a-migration-review.md). Next, reconcile the maintained auth adapter and prepare the smallest **identity + guest-request persistence** slice, including real server validation, durable rate limiting, ownership checks, transactional writes and staging integration tests. Apply it only after explicit approval of its named target and final SQL. Then connect Quotation Studio's existing local editing foundation to authorized drafts before adding approvals/issuance/email.

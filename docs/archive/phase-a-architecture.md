@@ -1,6 +1,6 @@
 # Phase A architecture and execution boundaries
 
-Date: 8 November 2026. This is a proposal and local implementation foundation, not a deployed business backend. See the [Phase A report](./phase-a-report.md), [schema](../prisma/proposals/phase-a.prisma), [SQL](../prisma/proposals/phase-a.sql), and [complete ER diagram](./phase-a-schema-erd.md).
+Date: 8 November 2026. This is a proposal and local implementation foundation, not a deployed business backend. See the [Phase A report](phase-a-report.md), [schema](../../prisma/proposals/phase-a.prisma), [SQL](../../prisma/proposals/phase-a.sql), and [complete ER diagram](phase-a-schema-erd.md).
 
 ## Module boundaries
 
@@ -93,7 +93,7 @@ Pure transition tests exist, but production transactions, current-version enforc
 
 ## HTML/PDF and letter rendering
 
-The [shared HTML master](../lib/business/documents.ts) renders quotation, A4 letterhead and email drafts. It escapes all user text, uses the real logo and current company snapshot, handles empty optional sections, shapes Bengali using existing licensed fonts, repeats table headings and keeps totals/rows together. Page numbers use Chromium paged-media margin boxes. No signature, seal, legal registration, bank account or official approval is invented. Request PDFs remain distinctly unpriced customer-prepared requests; these quotation drafts are also explicitly unapproved.
+The [shared HTML master](../../lib/business/documents.ts) renders quotation, A4 letterhead and email drafts. It escapes all user text, uses the real logo and current company snapshot, handles empty optional sections, shapes Bengali using existing licensed fonts, repeats table headings and keeps totals/rows together. Page numbers use Chromium paged-media margin boxes. No signature, seal, legal registration, bank account or official approval is invented. Request PDFs remain distinctly unpriced customer-prepared requests; these quotation drafts are also explicitly unapproved.
 
 Phase A renders actual PDF bytes with the installed local Edge/Chromium print engine and embeds font/logo bytes in review fixture HTML. The UI supports browser Print / Save PDF. Browser export is not a production official-download adapter. A4 portrait is the implemented UI mode; the renderer contract supports a future explicit landscape choice, not yet exposed in the draft UI.
 

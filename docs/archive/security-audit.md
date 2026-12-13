@@ -21,4 +21,4 @@ Scope: `release/v2.0.0` working tree, API routes, authentication/MFA flows, file
 
 ## Vulnerability Disclosure
 
-See [SECURITY.md](../SECURITY.md) for private reporting instructions.
+See [SECURITY.md](../../SECURITY.md) for private reporting instructions.

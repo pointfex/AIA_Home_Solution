@@ -1,6 +1,6 @@
 # Phase A proposed entity relationships
 
-Review only; the active database still has only its health probe model. Generated from the [schema proposal](../prisma/proposals/phase-a.prisma) by the offline review helper. This diagram shows relational links; JSON snapshots deliberately preserve issued history independently of mutable CRM/company data.
+Review only; the active database still has only its health probe model. Generated from the [schema proposal](../../prisma/proposals/phase-a.prisma) by the offline review helper. This diagram shows relational links; JSON snapshots deliberately preserve issued history independently of mutable CRM/company data.
 
 ```mermaid
 erDiagram

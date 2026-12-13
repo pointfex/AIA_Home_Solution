@@ -28,6 +28,23 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-13 — Ivory, spruce, and copper redesign (uncommitted on `main`)
+
+- Consolidated web colors in `app/design-tokens.css`, adopted Manrope for UI text, and added warm light and dark surfaces across the storefront, customer workspace, and role-aware Admin shell.
+- Rebuilt the homepage hero as a split composition with framed media. Reworked the space, catalog, warranty, partner, certificate, and review layouts around published content and manual carousel controls.
+- Restyled account entry, customer quote metrics and statuses, shared forms, Admin module headings, and registers. Added a desktop compact table option and a preloader timeout for pages waiting on JavaScript.
+- Recolored the existing standalone quotation and memo templates using inline paper tokens. Pricing calculations, stored document data, auth, and permissions are unchanged.
+- Recorded the isolated before-and-after Chromium review in `/tmp/aia-brand-review`. The review uses fixture-only customer and Staff accounts and read-only CMS responses rather than the production database.
+- The review covered 95 route and fixture states across seven widths in both themes. The 380 comparison captures cover 390px and 1440px. Both seven-page A4 fixtures retained their totals and page numbering.
+
+### 2026-12-13 — Frontend accessibility and document presentation (uncommitted on `main`)
+
+- Updated storefront navigation, catalog touch targets and cart feedback, policy paragraph layout, request submission feedback, and mobile sign-in controls.
+- Updated the customer quotation dashboard, workspace navigation and dialog focus, and the Quotation and Sales Memo Studio. Connected Studio editors warn before discarding unsaved changes. The A4 preview offers fit-to-width and actual size.
+- Quotation output displays the grand total. Sales memos retain the paid amount and balance due, and both document types omit blank clauses and preparer labels. Financial calculations and access policies are unchanged.
+- Updated the README, design system, and product blueprint for the English routes, component patterns, and connected workflows.
+- Verification includes the Node 24 production build, 560 Chromium layout checks in light and dark modes, keyboard and form interaction checks, and two seven-page A4 fixtures with page numbering. Authenticated live writes, production storage, and comparison against the original specification attachments were outside the verification environment.
+
 ### 2026-12-13 — Cloudflare Browser Run PDF renderer (`feat/cloudflare-r2-media`)
 
 - Added a separate account-owned token restricted to `Browser Run Write` and stored it with the CDP endpoint in ignored, owner-only `.env.local`. The app sends it in the WebSocket authorization header and rejects configurations that could disclose it to a different host. No token value enters Git or client code.

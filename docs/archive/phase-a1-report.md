@@ -10,7 +10,7 @@ Open the [visual review gallery](phase-a1-review/index.html) for screenshots and
 
 The checkout already contained Phase A route protection, business helpers, local editors, schema proposals and review evidence. The interrupted A.1 work contained a redesigned shell, navigation, dashboard, product and permission tools, memo editor, conversion helpers and revised document renderer. These were continued in place. A source/document baseline remains outside the repository in `D:/AIA/phase-a1-baseline`.
 
-Review started with `git status`, the tracked diff and the untracked implementation files; most Phase A/A.1 additions are still untracked, so tracked diff statistics alone do not describe this work. The active [schema](../prisma/schema.prisma) and executable migration directory have no changes. The original [Phase A report](phase-a-report.md) and its evidence remain historical references.
+Review started with `git status`, the tracked diff and the untracked implementation files; most Phase A/A.1 additions are still untracked, so tracked diff statistics alone do not describe this work. The active [schema](../../prisma/schema.prisma) and executable migration directory have no changes. The original [Phase A report](phase-a-report.md) and its evidence remain historical references.
 
 Incomplete areas identified and resolved included conflated sale/document/payment registers, an extra chart day, weak template field guidance, local state lost on module changes, mobile navigation after desktop collapse, and the missing A.1 schema/test/evidence packet.
 
@@ -36,7 +36,7 @@ Reviewed examples: [desktop light](phase-a1-review/dashboard-1440-light.png), [d
 
 ## 4. Updated sidebar/module architecture
 
-[Module definitions](../lib/business/modules.ts) provide **56 entries across seven groups**: Overview; Sales & customers; Products & services; Content management; Documents & communication; Reports & analytics; Administration. Counts: 12 local-tool entries, 16 demo-view entries and 28 planned entries. Some entries intentionally share a foundation view; these counts are navigation states, not 56 independently completed applications.
+[Module definitions](../../lib/business/modules.ts) provide **56 entries across seven groups**: Overview; Sales & customers; Products & services; Content management; Documents & communication; Reports & analytics; Administration. Counts: 12 local-tool entries, 16 demo-view entries and 28 planned entries. Some entries intentionally share a foundation view; these counts are navigation states, not 56 independently completed applications.
 
 Groups collapse, navigation scrolls independently, module search filters entries, browser back restores the selected module, and desktop collapse/mobile drawer interactions work. Mobile Escape closes the drawer and restores focus; dialogs trap focus and restore their opening control. Planned modules show their phase and dependency state without fabricated business controls. See [mobile navigation](phase-a1-review/navigation-mobile.png).
 
@@ -62,7 +62,7 @@ See [Memo Studio](phase-a1-review/memo-studio-1440-light.png), [mobile](phase-a1
 
 ## 8. Quotation-to-Memo implementation
 
-[Conversion helper](../lib/business/sales.ts) accepts an approved or issued demonstration quotation, validates its financials, deep-copies customer/line/price/term fields, assigns new line identities and retains the source quotation reference. The memo is independently editable and starts without payments. Unit and browser tests verify that memo edits leave the original quote unchanged.
+[Conversion helper](../../lib/business/sales.ts) accepts an approved or issued demonstration quotation, validates its financials, deep-copies customer/line/price/term fields, assigns new line identities and retains the source quotation reference. The memo is independently editable and starts without payments. Unit and browser tests verify that memo edits leave the original quote unchanged.
 
 Draft sources are blocked. Editing a source quotation locally removes eligibility for conversion until its approved demo source is reloaded. Conversion never changes sales totals, stock, approval state, number sequences or payment records. See [converted memo PDF](phase-a1-review/memo-from-quotation.pdf) and [Quotation Studio](phase-a1-review/quotations-1440-light.png).
 
@@ -93,21 +93,21 @@ Including the quotation, these give eleven PDFs. One-page fixtures have exactly 
 
 ## 11. Demo data fixtures and isolation plan
 
-[Fixtures](../scripts/fixtures/workspace-data.ts): 12 products, eight fictional customers, 72 historical sale examples (including one void), six quotations, 18 requests, four services and 16 distinct memo/invoice specimens. Contacts use example.com and synthetic DEMO phone labels. Operational areas contain no coordinates or invented geocoded pins.
+[Fixtures](../../scripts/fixtures/workspace-data.ts): 12 products, eight fictional customers, 72 historical sale examples (including one void), six quotations, 18 requests, four services and 16 distinct memo/invoice specimens. Contacts use example.com and synthetic DEMO phone labels. Operational areas contain no coordinates or invented geocoded pins.
 
 The workspace is development-only. Demo and live source modes do not mix figures: live shows disconnected. Public pages do not import these fixtures. Local edits persist within the open workspace and reset on full reload; JSON/CSV exports are explicit. No customer draft data is written to localStorage.
 
-[Seed plan CLI](../scripts/demo-seed-plan.mjs) prints counts only and rejects `--apply`. The tested seed boundary requires explicit approval of the named isolated Dev/Test target. A real idempotent database adapter, collision checks and scoped cleanup execution remain unimplemented. See the [isolation and reset plan](phase-a1-migration-review.md).
+[Seed plan CLI](../../scripts/demo-seed-plan.mjs) prints counts only and rejects `--apply`. The tested seed boundary requires explicit approval of the named isolated Dev/Test target. A real idempotent database adapter, collision checks and scoped cleanup execution remain unimplemented. See the [isolation and reset plan](phase-a1-migration-review.md).
 
 ## 12. Updated Prisma schema/ER diagram
 
-The validated [combined A.1 Prisma proposal](../prisma/proposals/phase-a1.prisma), [sales extension ER diagram](phase-a1-schema-erd.md) and [original foundation ER diagram](phase-a-schema-erd.md) separate quotations, committed sales, item snapshots, document revisions, payments, allocations, refunds, deliveries and stock events.
+The validated [combined A.1 Prisma proposal](../../prisma/proposals/phase-a1.prisma), [sales extension ER diagram](phase-a1-schema-erd.md) and [original foundation ER diagram](phase-a-schema-erd.md) separate quotations, committed sales, item snapshots, document revisions, payments, allocations, refunds, deliveries and stock events.
 
 The extension adds ten tables plus SKU/reorder metadata. Currency/quantity precision, idempotency, immutable financial history, distinct document numbering and explicit delivery-linked stock posting are represented. The active Prisma Client still comes from the unchanged health-probe schema.
 
 ## 13. Database migration review packet
 
-Review the [A.1 migration packet](phase-a1-migration-review.md), [incremental SQL](../prisma/proposals/phase-a1-extension.sql), [invariants](../prisma/proposals/phase-a1-invariants.sql) and [offline generator](../scripts/phase-a1-schema.mjs). It covers exact impact, target identity, backups, isolated restore tests, concurrency/authorization checks, demo seeding and nondestructive rollback.
+Review the [A.1 migration packet](phase-a1-migration-review.md), [incremental SQL](../../prisma/proposals/phase-a1-extension.sql), [invariants](../../prisma/proposals/phase-a1-invariants.sql) and [offline generator](../../scripts/phase-a1-schema.mjs). It covers exact impact, target identity, backups, isolated restore tests, concurrency/authorization checks, demo seeding and nondestructive rollback.
 
 Prisma validation/schema diff are offline operations, not migrations. SQL triggers have not been executed against PostgreSQL. Refund allocation, reversals, efficient per-aggregate checks and transaction locking must be finalized and tested before exposing writes. No executable migration was added.
 
@@ -124,7 +124,7 @@ Prisma validation/schema diff are offline operations, not migrations. SQL trigge
 | VS Code file diagnostics | No errors found |
 | Functional/responsive/browser/PDF checks | 174 passed, 0 failed; 59 screenshots and 11 PDFs; [machine-readable evidence](phase-a1-review/checks.json) |
 
-Browser verification includes real local interactions, 320/390/768/1440 widths in both themes, no page overflow, all required screenshots, private API denial, production preview exclusion, document fonts/A4 dimensions/page counts, and monitoring for browser errors/warnings and business mutation requests. The original Phase A browser script remains historical; [A.1 browser QA](../scripts/phase-a1-browser.mjs) is the current harness.
+Browser verification includes real local interactions, 320/390/768/1440 widths in both themes, no page overflow, all required screenshots, private API denial, production preview exclusion, document fonts/A4 dimensions/page counts, and monitoring for browser errors/warnings and business mutation requests. The original Phase A browser script remains historical; [A.1 browser QA](../../scripts/phase-a1-browser.mjs) is the current harness.
 
 Node's standalone TypeScript import checks emit an informational package module-type warning; it is separate from browser/Next diagnostics and does not fail tests. No module-mode change was imposed on the existing application to suppress that message. Git may also print existing LF/CRLF normalization notices on Windows.
 

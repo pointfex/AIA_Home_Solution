@@ -14,7 +14,7 @@ if(process.env.DIRECT_URL&&process.env.DIRECT_URL!==process.env.DATABASE_URL)thr
 const inspected=JSON.parse(await docker(['inspect','aia-home-solution-bd-postgres-1']));
 const container=inspected[0];
 if(!container?.State?.Running||container.Config.Labels['com.docker.compose.service']!=='postgres'||container.NetworkSettings.Ports['5432/tcp']?.some(p=>p.HostIp!=='127.0.0.1'||p.HostPort!=='5432'))throw Error('Unexpected local database container.');
-const evidence=JSON.parse(readFileSync('docs/phase-b-review/sql-checks.json','utf8'));
+const evidence=JSON.parse(readFileSync('docs/archive/phase-b-review/sql-checks.json','utf8'));
 const sql=readFileSync('prisma/proposals/phase-b.sql','utf8');
 const backup=process.argv[2];if(!backup)throw Error('Verified backup path required.');
 const manifest=JSON.parse(readFileSync(backup+'.json','utf8'));

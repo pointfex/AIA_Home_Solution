@@ -1,6 +1,6 @@
 # Phase A database proposal — execution approval required
 
-**Nothing here has been applied.** The executable migration directory and active schema remain unchanged. Review the [proposed Prisma schema](../prisma/proposals/phase-a.prisma), [generated SQL](../prisma/proposals/phase-a.sql), [extra invariants](../prisma/proposals/invariants.sql), [ER diagram](./phase-a-schema-erd.md) and [architecture](./phase-a-architecture.md) first.
+**Nothing here has been applied.** The executable migration directory and active schema remain unchanged. Review the [proposed Prisma schema](../../prisma/proposals/phase-a.prisma), [generated SQL](../../prisma/proposals/phase-a.sql), [extra invariants](../../prisma/proposals/invariants.sql), [ER diagram](phase-a-schema-erd.md) and [architecture](phase-a-architecture.md) first.
 
 ## Exact proposal and affected data
 

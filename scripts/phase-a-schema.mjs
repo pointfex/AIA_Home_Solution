@@ -30,4 +30,4 @@ for (const [, name, body] of models) {
     diagram.push(`  ${target} ${optional ? '|o' : '||'}--o{ ${name} : "${field}"`);
   }
 }
-writeFileSync('docs/phase-a-schema-erd.md', '# Phase A proposed entity relationships\n\nReview only; the active database still has only its health probe model. Generated from the [schema proposal](../prisma/proposals/phase-a.prisma) by the offline review helper. This diagram shows relational links; JSON snapshots deliberately preserve issued history independently of mutable CRM/company data.\n\n```mermaid\n' + diagram.join('\n') + '\n```\n');
+writeFileSync('docs/archive/phase-a-schema-erd.md', '# Phase A proposed entity relationships\n\nReview only; the active database still has only its health probe model. Generated from the [schema proposal](../../prisma/proposals/phase-a.prisma) by the offline review helper. This diagram shows relational links; JSON snapshots deliberately preserve issued history independently of mutable CRM/company data.\n\n```mermaid\n' + diagram.join('\n') + '\n```\n');
