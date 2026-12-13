@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { calculateQuote, money } from "@/lib/business/finance";
 import { paymentSummary } from "@/lib/business/sales";
-import type { DemoDataset, DemoProduct } from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
 import type { WorkspaceModule } from "@/lib/business/modules";
 import { Button } from "./ui";
 

@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 const loadSource=createRequire(import.meta.url);
 for(const p of ['.env','.env.local'])if(fs.existsSync(p))process.loadEnvFile(p);
 loadSource.extensions['.ts']=(module,file)=>module._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,file);
-const source=loadSource('../lib/public-content.ts'),{dictionaries}=loadSource('../lib/i18n.ts'),validation=loadSource('../lib/business/validation.ts');
+const source={...loadSource('../lib/public-content.ts'),...loadSource('./fixtures/public-catalog.ts')},{dictionaries}=loadSource('../lib/i18n.ts'),validation=loadSource('../lib/business/validation.ts');
 const target=new URL(process.env.DATABASE_URL);if(!['localhost','127.0.0.1'].includes(target.hostname)||target.pathname!=='/aia'||process.env.VERCEL)throw Error('Approved local target only.');
 const owner=JSON.parse(fs.readFileSync('.onboarding/owner.json','utf8'));
 if(JSON.stringify(source).toLowerCase().includes(owner.email.toLowerCase()))throw Error('Private identity must not enter public content.');

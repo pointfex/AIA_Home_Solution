@@ -1,24 +1,10 @@
-// FICTIONAL DEMO DATA ONLY. Imported exclusively by the development-only workspace
-// and tests. Never used by the public catalog, production reports, or a DB seed.
-import { amount, calculateQuote, decimal } from "./finance.ts";
-import type { QuotationDraft } from "./documents.ts";
-import type { DemoSale, SalesDraft } from "./sales.ts";
+// Test-only data for deterministic commercial and browser fixtures.
+import { amount, calculateQuote, decimal } from "../../lib/business/finance.ts";
+import type { QuotationDraft } from "../../lib/business/documents.ts";
+import type { DemoSale, SalesDraft } from "../../lib/business/sales.ts";
 
-export type DemoProduct = {
-  id: string;
-  sku: string;
-  name: string;
-  nameBn: string;
-  category: string;
-  price: string;
-  stock: number;
-  reorder: number;
-  status: "PUBLISHED" | "DRAFT" | "ARCHIVED";
-  unit: string;
-  specifications: string;
-  image: string;
-  demo: true;
-};
+import type { DemoDataset, DemoProduct } from "../../lib/business/workspace-data.ts";
+
 export const demoToday = "2026-11-08";
 export function daysBefore(days: number) {
   return new Date(Date.UTC(2026, 10, 8 - days)).toISOString().slice(0, 10);
@@ -30,7 +16,7 @@ export const demoCategories = [
   "CCTV & security",
   "Home automation",
 ];
-export function createDemoDataset() {
+export function createDemoDataset(): DemoDataset {
   const specs = [
     [
       "Linear Pendant 1200",
@@ -292,7 +278,6 @@ export function createDemoDataset() {
     commercialDocuments,
   };
 }
-export type DemoDataset = ReturnType<typeof createDemoDataset>;
 export function demoSaleDraft(
   sale: DemoSale,
   kind: SalesDraft["kind"] = "MEMO",

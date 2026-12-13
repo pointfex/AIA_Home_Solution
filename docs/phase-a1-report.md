@@ -93,7 +93,7 @@ Including the quotation, these give eleven PDFs. One-page fixtures have exactly 
 
 ## 11. Demo data fixtures and isolation plan
 
-[Fixtures](../lib/business/demo-fixtures.ts): 12 products, eight fictional customers, 72 historical sale examples (including one void), six quotations, 18 requests, four services and 16 distinct memo/invoice specimens. Contacts use example.com and synthetic DEMO phone labels. Operational areas contain no coordinates or invented geocoded pins.
+[Fixtures](../scripts/fixtures/workspace-data.ts): 12 products, eight fictional customers, 72 historical sale examples (including one void), six quotations, 18 requests, four services and 16 distinct memo/invoice specimens. Contacts use example.com and synthetic DEMO phone labels. Operational areas contain no coordinates or invented geocoded pins.
 
 The workspace is development-only. Demo and live source modes do not mix figures: live shows disconnected. Public pages do not import these fixtures. Local edits persist within the open workspace and reset on full reload; JSON/CSV exports are explicit. No customer draft data is written to localStorage.
 

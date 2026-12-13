@@ -22,29 +22,20 @@ export function RolesManager({
 }) {
   const [selected, setSelected] = useState("DEMO-PRODUCT"),
     [actor, setActor] = useState("DEMO-ROOT"),
-    [changes, setChanges] = useLocalDraft<string[]>("roles:changes", []),
-    [suspended, setSuspended] = useLocalDraft<string[]>("roles:suspended", []);
-  const role = roles.find((r) => r.id === selected)!,
-    reviewer = roles.find((r) => r.id === actor)!;
-  const [assignments, setAssignments] = useLocalDraft<Record<string, string>>(
-    "roles:assignments",
-    {},
-  );
-  const staff = [
-    {
-      id: "DEMO-STAFF-1",
-      name: "Nabila Sultana · Demo",
-      role: "Content Admin",
-    },
-    { id: "DEMO-STAFF-2", name: "Imran Hossain · Demo", role: "Product Staff" },
-    {
-      id: "DEMO-STAFF-3",
-      name: "Mehedi Hasan · Demo",
-      role: "Operations Staff",
-    },
-    { id: "DEMO-STAFF-4", name: "Sadia Akter · Demo", role: "Accounts Staff" },
-  ];
+    [changes, setChanges] = useLocalDraft<string[]>("roles:changes", []);
+  const selection = roles.find((role) => role.id === selected);
+  const reviewer = roles.find((role) => role.id === actor);
+  if (!selection || !reviewer) {
+    return (
+      <section className="a-panel a-panel-pad">
+        <h2>Roles and permissions</h2>
+        <p>No roles are available in this local workspace.</p>
+      </section>
+    );
+  }
   function toggle(scope: MatrixScope) {
+    if (!selection || !reviewer) return;
+    const role = selection;
     const next = {
       ...role,
       scopes: role.scopes.includes(scope)
@@ -106,7 +97,7 @@ export function RolesManager({
           <header className="a-panel-header">
             <div>
               <p className="a-overline">PERMISSION MATRIX</p>
-              <h2>{role.name}</h2>
+              <h2>{selection.name}</h2>
             </div>
             <Button
               secondary
@@ -131,7 +122,7 @@ export function RolesManager({
             </label>
             <p>Scroll horizontally to review all 10 permission actions.</p>
             <p>
-              {role.kind === "SUPER_ADMIN"
+              {selection.kind === "SUPER_ADMIN"
                 ? "Root privileges are locked. Provisioning requires a verified operator workflow."
                 : "Checked cells grant a scope only within this demo matrix."}
             </p>
@@ -156,9 +147,9 @@ export function RolesManager({
                         <td key={action}>
                           <input
                             type="checkbox"
-                            aria-label={`${role.name}: ${scope}`}
-                            checked={role.scopes.includes(scope)}
-                            disabled={role.kind === "SUPER_ADMIN"}
+                            aria-label={`${selection.name}: ${scope}`}
+                            checked={selection.scopes.includes(scope)}
+                            disabled={selection.kind === "SUPER_ADMIN"}
                             onChange={() => toggle(scope)}
                           />
                         </td>
@@ -176,97 +167,6 @@ export function RolesManager({
           </footer>
         </section>
       </div>
-      <section className="a-panel a-gap-top">
-        <header className="a-panel-header">
-          <h2>Staff access review</h2>
-          <span className="a-chip">FICTIONAL STAFF</span>
-        </header>
-        <div className="a-table-wrap">
-          <table className="a-table">
-            <thead>
-              <tr>
-                <th>Staff member</th>
-                <th>Role</th>
-                <th>Account state</th>
-                <th>Review action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staff.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    <strong>{s.name}</strong>
-                    <small>{s.id}</small>
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`Demo role for ${s.id}`}
-                      value={assignments[s.id] || s.role}
-                      onChange={(e) => {
-                        if (reviewer.kind !== "SUPER_ADMIN")
-                          return notify(
-                            "Only the Root Admin review profile can assign demo staff roles.",
-                          );
-                        const value = e.target.value;
-                        if (
-                          !roles.some(
-                            (r) => r.name === value && r.kind !== "SUPER_ADMIN",
-                          )
-                        )
-                          return;
-                        setAssignments({ ...assignments, [s.id]: value });
-                        setChanges([
-                          `LOCAL · Assigned ${value} to ${s.id}`,
-                          ...changes,
-                        ]);
-                      }}
-                    >
-                      {roles
-                        .filter((r) => r.kind !== "SUPER_ADMIN")
-                        .map((r) => (
-                          <option key={r.id}>{r.name}</option>
-                        ))}
-                    </select>
-                  </td>
-                  <td>
-                    <span
-                      className={`a-status-label ${suspended.includes(s.id) ? "status-warn" : "status-good"}`}
-                    >
-                      {suspended.includes(s.id)
-                        ? "Suspended in demo"
-                        : "Active in demo"}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      className="a-text-button"
-                      onClick={() => {
-                        if (reviewer.kind !== "SUPER_ADMIN")
-                          return notify(
-                            "Only the Root Admin review profile can suspend this demo staff member.",
-                          );
-                        setSuspended(
-                          suspended.includes(s.id)
-                            ? suspended.filter((id) => id !== s.id)
-                            : [...suspended, s.id],
-                        );
-                        setChanges([
-                          `LOCAL · Staff status changed for ${s.id}`,
-                          ...changes,
-                        ]);
-                      }}
-                    >
-                      {suspended.includes(s.id)
-                        ? "Restore demo access"
-                        : "Suspend demo access"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
       <section className="a-panel a-gap-top">
         <header className="a-panel-header">
           <h2>Local permission-change review</h2>

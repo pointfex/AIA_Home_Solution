@@ -7,12 +7,8 @@ import {
   paymentSummary,
   type DemoSale,
 } from "@/lib/business/sales";
-import {
-  daysBefore,
-  demoToday,
-  type DemoDataset,
-  type DemoProduct,
-} from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
+import { previewDate as demoToday, previewDaysBefore as daysBefore } from "./preview-calendar";
 import { Button, download } from "./ui";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { canOpenModule } from "@/lib/business/workspace-access";

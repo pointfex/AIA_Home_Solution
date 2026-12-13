@@ -12,11 +12,8 @@ import {
   type SalesDraft,
   type PaymentEntry,
 } from "@/lib/business/sales";
-import {
-  demoToday,
-  type DemoDataset,
-  type DemoProduct,
-} from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
+import { previewDate as demoToday } from "./preview-calendar";
 import {
   blurNormalizeDecimal,
   CatalogPicker,

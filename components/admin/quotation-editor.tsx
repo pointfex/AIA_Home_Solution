@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
-import { productConcepts, publicServices } from "@/lib/public-content";
 import type { CompanySnapshot } from "@/lib/business/company-settings";
 import { lineTotal, money, type QuoteLine } from "@/lib/business/finance";
 import { renderQuotation, type QuotationDraft } from "@/lib/business/documents";
@@ -21,7 +20,6 @@ export function QuotationEditor({
   quote: q,
   setQuote,
   company,
-  locale,
   fontCss,
   saved,
   save,
@@ -80,20 +78,7 @@ export function QuotationEditor({
       ],
     });
   }
-  const catalogEntries: QuotationCatalogItem[] = connected
-    ? connected.catalog || []
-    : [...productConcepts, ...publicServices]
-        .filter((p) => p.status === "published")
-        .map((p) => ({
-          id: p.slug,
-          code: p.slug,
-          name: p.name[locale] || p.name.en,
-          unit: "pcs",
-          kind: "contentKind" in p ? ("product" as const) : ("service" as const),
-          image: "images" in p ? p.images[0]?.src || "" : "image" in p ? p.image.src || "" : "",
-          description: p.description[locale] || p.description.en || "",
-          category: "category" in p ? String(p.category) : "",
-        }));
+  const catalogEntries: QuotationCatalogItem[] = connected?.catalog ?? [];
   const statusHeading = connected
     ? [
         connected.reference || "New Quotation",

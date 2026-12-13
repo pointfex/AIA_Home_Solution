@@ -54,9 +54,9 @@ These are **unexecuted review safeguards**. Before creating an executable migrat
 
 ## Demo fixture execution and cleanup plan
 
-[Demo fixtures](../lib/business/demo-fixtures.ts) are deterministic in-memory examples, using DEMO identifiers, example.com emails, synthetic phone labels and broad Bangladesh service areas. They never flow into public catalog DTOs or live analytics. Reloading the development workspace resets them; local edits are held in memory and exportable as JSON.
+[Demo fixtures](../scripts/fixtures/workspace-data.ts) are deterministic in-memory examples, using DEMO identifiers, example.com emails, synthetic phone labels and broad Bangladesh service areas. They never flow into public catalog DTOs or live analytics. Reloading the development workspace resets them; local edits are held in memory and exportable as JSON.
 
-`pnpm.cmd demo:plan` only prints scope and record counts. Its CLI explicitly rejects `--apply`. The [seed boundary](../lib/business/demo-seed.ts) requires explicit approval of the exact inspected target, Development/Test environment, an isolated demo database and the reviewed schema. **No database adapter exists yet.** Its tested adapter callback is a mock, not an actual seed.
+`pnpm.cmd demo:plan` only prints scope and record counts. Its CLI explicitly rejects `--apply`. The [seed boundary](../scripts/fixtures/workspace-seed.ts) requires explicit approval of the exact inspected target, Development/Test environment, an isolated demo database and the reviewed schema. **No database adapter exists yet.** Its tested adapter callback is a mock, not an actual seed.
 
 The eventual adapter must upsert by immutable scoped DEMO identifiers inside one transaction, reject collisions with unmarked records, and mark every related row. A second run must leave record counts and money totals unchanged. Cleanup must first show the target identity and a scoped count plan, then remove only that scope on an approved isolated test target. No reset command is provided now. Never use production or mix demo/live reports.
 

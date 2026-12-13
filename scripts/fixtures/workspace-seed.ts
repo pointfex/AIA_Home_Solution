@@ -1,4 +1,4 @@
-import { createDemoDataset } from "./demo-fixtures.ts";
+import { createDemoDataset } from "./workspace-data.ts";
 export type DemoSeedTarget = {
   id: string;
   environment: "DEVELOPMENT" | "TEST" | "STAGING" | "PRODUCTION";

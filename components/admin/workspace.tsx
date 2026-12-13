@@ -8,17 +8,13 @@ import { company } from "@/lib/public-content";
 import { currentCompanySnapshot } from "@/lib/business/company-settings";
 import { calculateQuote } from "@/lib/business/finance";
 import { emptyQuotation, type QuotationDraft } from "@/lib/business/documents";
-import {
-  createDemoDataset,
-  demoSaleDraft,
-  type DemoProduct,
-} from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
 import {
   emptyMemo,
   quotationToMemo,
   type SalesDraft,
 } from "@/lib/business/sales";
-import { initialDemoRoles } from "@/lib/business/role-matrix";
+import type { DemoRole } from "@/lib/business/role-matrix";
 import { moduleGroups, workspaceModules } from "@/lib/business/modules";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Button, getFontCss } from "./ui";
@@ -97,11 +93,12 @@ export function Workspace({
       currentCompanySnapshot(),
     ),
     [fontCss, setFontCss] = useState("");
-  const [dataset] = useState(() => actor ? {sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]} : createDemoDataset()),
-    [products, setProducts] = useState<DemoProduct[]>(
-      () => actor ? [] : createDemoDataset().products,
-    );
-  const [roles, setRoles] = useState(initialDemoRoles),
+  const [dataset] = useState<DemoDataset>(() => ({
+    sales: [], products: [], requests: [], quotations: [],
+    customers: [], services: [], commercialDocuments: [],
+  }));
+  const [products, setProducts] = useState<DemoProduct[]>([]);
+  const [roles, setRoles] = useState<DemoRole[]>([]),
     [quote, setQuote] = useState<QuotationDraft>(emptyQuotation);
   const [saved, setSaved] = useState<{ name: string; data: QuotationDraft }[]>(
       [],
@@ -244,7 +241,7 @@ export function Workspace({
   function openSale(id: string, kind: "MEMO" | "INVOICE" | "RECEIPT") {
     const sale = dataset.sales.find((s) => s.id === id);
     if (!sale) return;
-    setMemo(demoSaleDraft(sale, kind));
+    setMemo({ ...emptyMemo(kind), client: sale.customer, date: sale.date, items: structuredClone(sale.items), discount: sale.discount, taxPercent: sale.taxPercent, charges: sale.charges, payments: structuredClone(sale.payments) });
     navigate("memo-studio");
   }
   function saveQuote() {
@@ -466,7 +463,7 @@ export function Workspace({
           <div className="a-sidebar-bottom">
             {!(actor&&administration)&&<>
               <span className="a-chip">{actor?'AUTHENTICATED':'DEVELOPMENT'}</span>
-              <p>{actor?'Permission-controlled workspace':'Local tools & fictional demo data'}</p>
+              <p>{actor?'Permission-controlled workspace':'Local workspace tools'}</p>
             </>}
             <Link href={`/`}>
               <Icon name="diagonal" />
