@@ -94,4 +94,19 @@
 **/.claude/**
 **/skills-lock.json
 **/.git.zip
-.env.example
+
+# Local editor, test and scratch artifacts
+**/.DS_Store
+**/.idea
+**/.vscode
+**/.codex
+**/*.old
+**/*.bak.*
+**/playwright/.cache
+**/blob-report
+**/screenshots
+**/uploads
+**/tmp
+**/.tmp
+!/.nvmrc
+!/.env.example
