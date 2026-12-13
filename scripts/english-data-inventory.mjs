@@ -24,6 +24,7 @@ try {
           OR c.udt_name IN ('_text', '_varchar', '_bpchar'))
       ORDER BY c.table_schema, c.table_name, c.ordinal_position`;
     const matches = [];
+    const localeMatches = [];
     for (const column of columns) {
       const table = `${identifier(column.table_schema)}.${identifier(column.table_name)}`;
       const field = identifier(column.column_name);
@@ -35,8 +36,18 @@ try {
         column: column.column_name,
         rows: row.count.toString(),
       });
+      if (column.column_name === 'locale') {
+        const [localeRow] = await tx.$queryRawUnsafe(
+          `SELECT count(*) AS count FROM ${table} WHERE ${field}::text = $1`, 'bn',
+        );
+        if (localeRow.count > 0n) localeMatches.push({
+          table: column.table_name,
+          column: column.column_name,
+          rows: localeRow.count.toString(),
+        });
+      }
     }
-    return { columnsScanned: columns.length, matches };
+    return { columnsScanned: columns.length, matches, localeMatches };
   }, { isolationLevel: "RepeatableRead", timeout: 120000 });
   console.log(JSON.stringify({
     ...report,
