@@ -7,6 +7,7 @@ import {prisma} from "@/lib/prisma";
 import {allScopes,hasAccess,primaryRole,roleLabels,staffScopes,type AccessProfile} from "@/lib/business/access";
 import {businessEnabled,authConfiguration} from "./config";
 import {getAuth} from "./auth";
+import {mfaProof} from "./mfa-policy";
 export class HttpError extends Error {constructor(public status:number,public code:string){super(code);}}
 export async function currentIdentity(requestHeaders?:Headers) {
   if(!businessEnabled())return null;
@@ -22,9 +23,15 @@ export async function currentIdentity(requestHeaders?:Headers) {
   const kind=primaryRole(user.roles.map(a=>a.role.kind));
   return {...user,kind,sessionId:session.session.id,enrolled:user.twoFactorEnabled&&user.twoFactors.length>0};
 }
-export async function principal(requestHeaders?:Headers):Promise<AccessProfile|null> {
+export async function workspaceIdentity(requestHeaders?:Headers) {
   const user=await currentIdentity(requestHeaders);
   if(!user?.phone)return null;
+  if(user.kind==="SUPER_ADMIN"&&!await mfaProof(user.sessionId,user.id))return null;
+  return user;
+}
+export async function principal(requestHeaders?:Headers):Promise<AccessProfile|null> {
+  const user=await workspaceIdentity(requestHeaders);
+  if(!user)return null;
   const {kind}=user;
   const allowed=kind==="STAFF"?staffScopes:kind==="CUSTOMER"?[]:
     allScopes.filter(scope=>kind==="SUPER_ADMIN"||!scope.startsWith("roles.")&&!scope.startsWith("audit."));

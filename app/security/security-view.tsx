@@ -2,6 +2,7 @@ import {Suspense} from "react";
 import {connection} from "next/server";
 import {redirect} from "next/navigation";
 import {currentIdentity} from "@/lib/server/security";
+import {mfaProof} from "@/lib/server/mfa-policy";
 import {requiresMfa} from "@/lib/business/access";
 import {SecurityPanel} from "@/components/auth/security-panel";
 import "../login/auth.css";
@@ -20,7 +21,9 @@ async function Security({step}:Props){
     if(enrolled)redirect(`/security`);
   }
   if(step==="verify"){
-    redirect(`/security${mfaRequired&&!enrolled?"/mfa-setup":""}`);
+    if(!identity.phone||identity.kind!=="SUPER_ADMIN")redirect("/security");
+    if(!enrolled)redirect("/security/mfa-setup");
+    if(await mfaProof(identity.sessionId,identity.id))redirect("/admin");
   }
   return <SecurityPanel locale={lang} signedIn enrolled={enrolled} mfaRequired={mfaRequired}
     customerOnly={identity.kind==="CUSTOMER"}

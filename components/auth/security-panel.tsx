@@ -135,6 +135,7 @@ export function SecurityPanel({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [reauthCode, setReauthCode] = useState("");
   const [code, setCode] = useState("");
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [uri, setUri] = useState("");
   const [backup, setBackup] = useState<string[]>([]);
   const [message, setMessage] = useState("");
@@ -260,7 +261,7 @@ export function SecurityPanel({
         location.replace(new URL(`/login`, location.origin).href);
         return;
       }
-      await call("/api/auth/two-factor/verify-totp", {
+      await call(useRecoveryCode ? "/api/auth/two-factor/verify-backup-code" : "/api/auth/two-factor/verify-totp", {
         code: code.trim(),
         trustDevice: false,
       });
@@ -612,22 +613,23 @@ export function SecurityPanel({
 
   const verifySection = (
     <section className="security-card">
-      <h2>{rotating ? "Verify replacement authenticator" : "Verify your new authenticator"}</h2>
+      <h2>{rotating ? "Verify replacement authenticator" : step === "verify" ? "Verify this session" : "Verify your new authenticator"}</h2>
       <form onSubmit={verify}>
         <fieldset disabled={busy}>
           <label className="field">
-            <span>Authenticator code</span>
+            <span>{useRecoveryCode ? "Recovery code" : "Authenticator code"}</span>
             <input
               name="code"
               required
               autoComplete="one-time-code"
               spellCheck={false}
-              inputMode="numeric"
-              placeholder="6-digit code"
+              inputMode={useRecoveryCode ? "text" : "numeric"}
+              placeholder={useRecoveryCode ? undefined : "6-digit code"}
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              maxLength={6}
-              pattern="[0-9]{6}"
+              maxLength={useRecoveryCode ? 64 : 6}
+              minLength={useRecoveryCode ? 8 : 6}
+              pattern={useRecoveryCode ? undefined : "[0-9]{6}"}
             />
           </label>
           <div className="security-actions">
@@ -640,8 +642,16 @@ export function SecurityPanel({
                 ? "Verifying…"
                 : rotating
                   ? "Verify replacement and revoke sessions"
-                  : "Complete authenticator setup"}
+                  : step === "verify" ? "Continue to workspace" : "Complete authenticator setup"}
             </button>
+            {step === "verify" && (
+              <button type="button" className="button button-outline" onClick={() => {
+                setCode("");
+                setUseRecoveryCode(!useRecoveryCode);
+              }}>
+                {useRecoveryCode ? "Use an authenticator code" : "Use a recovery code"}
+              </button>
+            )}
           </div>
         </fieldset>
       </form>
@@ -668,7 +678,7 @@ export function SecurityPanel({
           <p role="alert" className="notice security-alert">
             Authenticator verification is unavailable in this environment.
           </p>
-        ) : showSetupFirst ? (
+        ) : step === "verify" ? verifySection : showSetupFirst ? (
           <>
             {setupSection}
             {secretSection}
@@ -685,9 +695,9 @@ export function SecurityPanel({
         )}
 
         <div className="security-links">
-          <Link className="text-link" href={`/${customerOnly ? "account" : "admin"}`}>
+          {step !== "verify" && <Link className="text-link" href={`/${customerOnly ? "account" : "admin"}`}>
             {customerOnly ? "Return to account" : "Return to workspace"}
-          </Link>
+          </Link>}
           {signedIn
             ? <button className="text-link" type="button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
             : <Link className="text-link" href={`/login`}>Sign in</Link>}

@@ -19,6 +19,7 @@ async function Login({searchParams}:Props) {
   if(identity?.phone){
     const actor=await principal();
     if(actor)redirect(`/${actor.customerOnly?"account":actor.kind==="STAFF"?"admin/requests":"admin"}`);
+    if(identity.kind==="SUPER_ADMIN")redirect(identity.enrolled?"/security/mfa-verify":"/security/mfa-setup");
   }
   const oauthFailed=query.oauth==="failed"||Boolean(query.error);
   const initialMessage=oauthFailed

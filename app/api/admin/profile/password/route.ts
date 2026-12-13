@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword } from "@/lib/server/auth-password";
 import { MFA_SETUP_PATH, verifyAndConsumeAdminTotp } from "@/lib/server/administration-step-up";
 import {
   audit,
-  currentIdentity,
+  workspaceIdentity,
   enforceRateLimit,
   HttpError,
   jsonBody,
@@ -23,7 +23,7 @@ const privateHeaders = {
 export async function POST(request: Request) {
   try {
     requireOrigin(request);
-    const identity = await currentIdentity(request.headers);
+    const identity = await workspaceIdentity(request.headers);
     if (!identity) throw new HttpError(401, "AUTHENTICATION_REQUIRED");
     if (!isAdminRole(identity.kind)) throw new HttpError(403, "PERMISSION_DENIED");
     if (!identity.enrolled) throw new HttpError(403, "ADMIN_MFA_SETUP_REQUIRED");
