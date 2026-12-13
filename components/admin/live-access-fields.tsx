@@ -97,7 +97,7 @@ export function LiveAccess({actor,notify,locale="en"}:{actor:AccessProfile;notif
   </div>;
 }
 
-function Directory({actor,locale,notify,view,showLink}:{
+function Directory({actor,notify,view,showLink}:{
   actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;showLink:(link:string)=>void;
 }){
   const confirm=useAdministrationConfirmation();

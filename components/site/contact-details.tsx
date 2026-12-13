@@ -12,7 +12,6 @@ export function ContactDetails({ locale, showMap = false }: { locale: Locale; sh
   const whatsapp=whatsappUrl(office.whatsapp,site.company.contact.whatsappMessage[locale]);
   const tel=phoneHref(office.phone);
   const {directions,embed,hasLocation}=officeMapLinks(office);
-  const bn=locale==="bn";
   return <div className={showMap ? "business-contact-stack" : undefined}>
     <address className="business-contact">
       {tel && (

@@ -43,6 +43,8 @@ export function validateSlugField(
 }
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  ENGLISH_CONTENT_REQUIRED:
+    "Enter website content in English.",
   LEGACY_TRANSLATIONS_REQUIRE_MIGRATION:
     "This item has older translations that must be migrated before it can be edited or published.",
   STALE_REVISION:

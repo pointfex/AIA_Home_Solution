@@ -141,7 +141,7 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
 
 type WorkspaceStatus={database:boolean;mfaEnabled:boolean;storageDriver:string;storageVerification:boolean;remotePdfConfigured:boolean;localPdfOnly:boolean};
 
-function SecurityAccess({actor,locale}:{actor:AccessProfile;locale:"en"|"bn"}){
+function SecurityAccess({actor}:{actor:AccessProfile;locale:"en"|"bn"}){
   const health=useRemote<WorkspaceStatus>("system-status");
   const status=health.data;
   const fileStorage=status&&(status.storageVerification?"Ready":status.storageDriver==="unconfigured"?"Not set up":"Awaiting review");

@@ -17,6 +17,7 @@ export async function listProducts(user:AccessProfile,page:number,query:string,f
 }
 export async function saveProduct(user:AccessProfile,raw:unknown) {
   const input=productInput.parse(raw);
+  if(hasLegacyTranslations([input.editorial,input.sku,input.unit]))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   if(input.unitPrice!==undefined&&!hasAccess(user,input.id?"pricing.update":"pricing.create"))throw new HttpError(403,"PRIVATE_PRICE_PERMISSION_REQUIRED");
   return serializable(async tx=>{
     await assertPublicIdentitySafe(tx,input.editorial);
@@ -47,6 +48,7 @@ export async function productState(user:AccessProfile,id:string,revision:number,
 }
 export async function saveCategory(user:AccessProfile,raw:unknown) {
   const input=categoryInput.parse(raw);if(input.publish&&!hasAccess(user,"categories.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");
+  if(hasLegacyTranslations(input))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   return serializable(async tx=>{
     const old=input.id?await tx.category.findUnique({where:{id:input.id}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");

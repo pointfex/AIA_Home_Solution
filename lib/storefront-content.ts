@@ -51,12 +51,12 @@ export function officeMapLinks({ address, coordinates }: ReturnType<typeof store
 
 export { parseGoogleMapsCoordinates, phoneHref };
 
-export function homepageCollections(site: PublicSnapshot, locale: Locale = "en") {
+export function homepageCollections(site: PublicSnapshot) {
   const products = site.products.filter(({ status }) => status === "published");
   return {
     products,
     featured: products.filter(({ collections }) => collections?.includes("featured")),
-    domains: site.connected ? publishedCatalogDomains(site.categories, locale) : [],
+    domains: site.connected ? publishedCatalogDomains(site.categories) : [],
     services: site.services.filter(({ status }) => status === "published"),
     projects: site.portfolio.filter(({ status }) => status === "published"),
     partners: Object.keys(site.pages).sort().flatMap(slug => {

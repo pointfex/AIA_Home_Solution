@@ -1408,43 +1408,6 @@ html:has(dialog[open]) {
 .product-art .product-ground {
   background: radial-gradient(ellipse, #11181060, transparent 70%);
 }
-
-html[lang="bn"] body {
-  font-family: var(--font-geist-sans), sans-serif;
-}
-html[lang="bn"] h1,
-html[lang="bn"] h2,
-html[lang="bn"] h3,
-html[lang="bn"] .mobile-menu nav a,
-html[lang="bn"] .service-index a,
-html[lang="bn"] .footer-invitation {
-  font-family: var(--font-geist-sans), sans-serif;
-  line-height: 1.5;
-  letter-spacing: 0;
-}
-html[lang="bn"] .hero h1 {
-  font-size: clamp(48px, 5.5vw, 84px);
-  line-height: 1.4;
-}
-html[lang="bn"] .hero h1 em {
-  font-style: normal;
-}
-html[lang="bn"] .page-intro h1 {
-  font-size: clamp(35px, 4.1vw, 62px);
-}
-html[lang="bn"] h2 {
-  font-size: clamp(29px, 3.1vw, 44px);
-}
-html[lang="bn"] .card-copy h2,
-html[lang="bn"] .card-copy h3 {
-  font-size: 22px;
-}
-html[lang="bn"] .brand {
-  font-family: var(--font-geist-sans), sans-serif;
-}
-html[lang="bn"] .desktop-nav {
-  gap: 15px;
-}
 @media (max-width: 1399px) {
   .desktop-nav {
     display: none;
@@ -1722,15 +1685,6 @@ html[lang="bn"] .desktop-nav {
   .auth-form-wrap h1 {
     font-size: 46px;
   }
-  html[lang="bn"] .hero h1 {
-    font-size: clamp(42px, 7.8vw, 60px);
-  }
-  html[lang="bn"] .featured-grid .card-copy h3 {
-    font-size: 21px;
-  }
-  html[lang="bn"] .service-index a {
-    font-size: 24px;
-  }
 }
 @media (max-width: 389px) {
   .shell {
@@ -1782,12 +1736,6 @@ html[lang="bn"] .desktop-nav {
   }
   .auth-art-copy h2 {
     font-size: 31px;
-  }
-  html[lang="bn"] .hero h1 {
-    font-size: 40px;
-  }
-  html[lang="bn"] .hero-intro {
-    font-size: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

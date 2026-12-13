@@ -109,7 +109,6 @@ function TotpQrSvg({ uri }: { uri: string }) {
 }
 
 export function SecurityPanel({
-  locale,
   signedIn,
   enrolled = false,
   mfaRequired = false,

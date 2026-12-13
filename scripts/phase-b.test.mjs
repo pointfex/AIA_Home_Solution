@@ -348,7 +348,6 @@ test('publishedCatalogDomains preserves admin sort order and uses English names'
         children: [],
       },
     ],
-    'en',
   );
   assert.deepEqual(domains.map((d) => d.id), ['security', 'lighting']);
   assert.equal(domains[0].name, 'Security Systems');

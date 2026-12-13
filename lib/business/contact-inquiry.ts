@@ -45,10 +45,8 @@ export function isValidInquiryPhone(value: string): boolean {
 
 export function validateContactInquiryFields(
   fields: ContactInquiryFields,
-  locale: "en" | "bn",
 ): ContactFieldErrors {
   const errors: ContactFieldErrors = {};
-  const bn = locale === "bn";
   const name = fields.name.trim();
   const phone = fields.phone.trim();
   const email = fields.email.trim();
@@ -102,8 +100,7 @@ export function parseContactRequirements(raw: string): { topic?: string; message
   return { topic: match[1].trim(), message: match[2].trim() };
 }
 
-export function contactErrorMessage(code: string | undefined, locale: "en" | "bn"): string {
-  const bn = locale === "bn";
+export function contactErrorMessage(code: string | undefined): string {
   switch (code) {
     case "REQUEST_LIMIT_REACHED":
       return ("Too many messages sent recently. Please wait a few minutes and try again.");

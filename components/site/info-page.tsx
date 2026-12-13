@@ -35,7 +35,6 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
   const { title, intro, image, sections, contactLabel = infoContactLabel[locale] } = infoDocument(pages, page, locale);
   const navigation = infoNavigation(pages, locale);
   const path = infoPath(page);
-  const bangla = locale === "bn";
   const policy = infoGroups.policies.some(slug => slug === page);
   const sectionLinks = policy ? sections.flatMap(({ heading }, index) => heading ? [{ heading, id: `info-section-${index + 1}` }] : []) : [];
   return (
@@ -53,7 +52,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
         </header>
         {page === "info" ? (
           <>
-            <InfoSections page={page} sections={sections} locale={locale} />
+            <InfoSections page={page} sections={sections} />
             <div className="info-directory">
               {navigation.groups.map(group => (
                 <section className="info-directory-group" key={group.id} aria-labelledby={`info-group-${group.id}`}>
@@ -87,7 +86,7 @@ export async function InfoPage({ locale, page }: { locale: Locale; page: InfoPag
                   </ul>
                 </nav>
               )}
-              <InfoSections page={page} sections={sections} locale={locale} />
+              <InfoSections page={page} sections={sections} />
             </div>
             <nav className="info-related" aria-label={("Related information")}>
               {navigation.groups.find(group => group.id === (policy ? "policies" : "company"))?.links

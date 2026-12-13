@@ -137,7 +137,7 @@ function HomeListing({ items, empty }: { items: { label: string; href: string }[
 export function HomeContent({ locale }: { locale: Locale }) {
   const site = usePublished();
   const { categories, connected, pages } = site;
-  const { domains, projects, partners, products, featured, services, reviews } = homepageCollections(site, locale);
+  const { domains, projects, partners, products, featured, services, reviews } = homepageCollections(site);
   const home = pages.home?.en?.body;
   const entries = Object.keys(pages).sort().flatMap((slug) => {
     const page = pages[slug]?.en;

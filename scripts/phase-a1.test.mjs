@@ -288,7 +288,7 @@ test("sales and Bengali correspondence escape hostile text and retain independen
 });
 test("invalid calendar dates and reversed quotation validity block rendering", () => {
   for (const date of ["2026-02-30", "2026-13-01", "bad"])
-    assert.throws(() => dateText(date, "en"));
+    assert.throws(() => dateText(date));
   assert.throws(() =>
     renderQuotation(
       { ...data.quotations[0].draft, validUntil: "2026-01-01" },

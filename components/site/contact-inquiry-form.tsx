@@ -29,7 +29,6 @@ const channelOptions: readonly {
 export function ContactInquiryForm({ locale }: { locale: Locale }) {
   const { connected } = usePublished();
   const baseId = useId();
-  const bn = locale === "bn";
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -84,7 +83,7 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
       consent,
       website,
     };
-    const nextErrors = validateContactInquiryFields(fields, locale);
+    const nextErrors = validateContactInquiryFields(fields);
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       setSubmitError(
@@ -108,12 +107,12 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
       };
       if (!response.ok || !data.reference) {
         if ([409, 422, 429].includes(response.status)) idempotencyKey.current = null;
-        setSubmitError(contactErrorMessage(data.error, locale));
+        setSubmitError(contactErrorMessage(data.error));
         return;
       }
       setSubmittedRef(data.reference);
     } catch {
-      setSubmitError(contactErrorMessage(undefined, locale));
+      setSubmitError(contactErrorMessage(undefined));
     } finally {
       setBusy(false);
     }

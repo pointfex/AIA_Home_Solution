@@ -90,7 +90,6 @@ function TotpQrSvg({ uri }: { uri: string }) {
 export function AdminProfileSecurity({
   actor,
   notify,
-  locale = "en",
 }: {
   actor: AccessProfile;
   notify: (message: string) => void;

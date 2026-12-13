@@ -499,7 +499,7 @@ function PageContent({
       <ul>{job.responsibilities.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
       <h2 className="subheading">{d.requirements}</h2>
       <ul>{job.requirements.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
-      {job.applicationsOpen?<CareerApplication slug={job.slug} locale={locale}/>:<p className="content-note">{locale==='bn'?'\u0986\u09ac\u09c7\u09a6\u09a8 \u09ac\u09a8\u09cd\u09a7\u0964':'Applications are closed.'}</p>}
+      {job.applicationsOpen?<CareerApplication slug={job.slug}/>:<p className="content-note">Applications are closed.</p>}
     </div></section>:null;
   }
   if (page === "careers")

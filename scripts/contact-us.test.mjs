@@ -24,7 +24,6 @@ test("Contact inquiry validation, payload shaping, and server schema compatibili
       message: "Short",
       consent: false,
     },
-    "en",
   );
   assert.ok(invalid.name);
   assert.ok(invalid.phone);
@@ -41,7 +40,7 @@ test("Contact inquiry validation, payload shaping, and server schema compatibili
     message: "Looking for smart lighting consultation for a 2400 sqft apartment.",
     consent: true,
   };
-  assert.deepEqual(validateContactInquiryFields(validFields, "en"), {});
+  assert.deepEqual(validateContactInquiryFields(validFields), {});
 
   const payload = buildContactInquiryPayload(validFields, randomUUID());
   const parsed = inquiryInput.safeParse(payload);
@@ -52,8 +51,8 @@ test("Contact inquiry validation, payload shaping, and server schema compatibili
   assert.equal(extracted.topic, "Lighting or smart-home project");
   assert.equal(extracted.message, validFields.message);
 
-  assert.match(contactErrorMessage("REQUEST_LIMIT_REACHED", "en"), /Too many messages/i);
-  assert.match(contactErrorMessage("REQUEST_SUBMISSION_NOT_CONFIGURED", "en"), /phone, WhatsApp, or email/);
+  assert.match(contactErrorMessage("REQUEST_LIMIT_REACHED"), /Too many messages/i);
+  assert.match(contactErrorMessage("REQUEST_SUBMISSION_NOT_CONFIGURED"), /phone, WhatsApp, or email/);
 });
 
 test("Google Maps URL coordinate extraction and phone href formatting", () => {

@@ -1,9 +1,8 @@
 "use client";
 import {useRef,useState,type FormEvent} from 'react';
-import type {Locale} from '@/lib/i18n';
 type Receipt={reference:string;uploadToken?:string;resumeUploaded?:boolean};
-export function CareerApplication({slug,locale}:{slug:string;locale:Locale}){
- const bn=locale==='bn',key=useRef<string|null>(null),receipt=useRef<Receipt|null>(null),payload=useRef<Record<string,unknown>|null>(null),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[done,setDone]=useState(false),[saved,setSaved]=useState(false);
+export function CareerApplication({slug}:{slug:string}){
+ const key=useRef<string|null>(null),receipt=useRef<Receipt|null>(null),payload=useRef<Record<string,unknown>|null>(null),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[done,setDone]=useState(false),[saved,setSaved]=useState(false);
  async function getReceipt(){const response=await fetch('/api/careers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload.current)});const data=await response.json();if(!response.ok)throw Error(data.error);receipt.current=data as Receipt;setSaved(true);return receipt.current;}
  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy||done)return;const form=new FormData(e.currentTarget);if(file&&file.size>3*1024*1024){setMessage(('Resume must be at most 3 MB.'));return;}setBusy(true);setMessage('');try{
   if(!receipt.current){key.current??=crypto.randomUUID();payload.current={jobSlug:slug,name:form.get('name'),email:form.get('email'),phone:form.get('phone'),experience:form.get('experience'),consent:form.get('consent')==='on',website:'',idempotencyKey:key.current,...(file?{resumeUpload:true}:{})};await getReceipt();}

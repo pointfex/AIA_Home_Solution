@@ -8,7 +8,6 @@ import { authClient } from '@/lib/auth-client';
 import { dictionaries, href, type Locale } from '@/lib/i18n';
 type Grant = { id: string; quotationVersion: { id: string; status: string; total: string; quotation: { number: string | null } } };
 export function CustomerAccount({ locale, identity }: { locale: Locale; identity: string }) {
-  const bn = locale === 'bn';
   const home = href(locale);
   const request = href(locale, 'request');
   const browseLabel = ('Browse Catalog');

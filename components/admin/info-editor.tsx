@@ -332,7 +332,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
           <h2>{document.title}</h2>
           {document.intro && <p>{document.intro}</p>}
           {document.image && <InfoImage image={document.image} primary />}
-          <InfoSections page={page} sections={document.sections} locale={locale} />
+          <InfoSections page={page} sections={document.sections} />
         </div>
       </details>
       {error && <p role="alert" className="a-validation">{error}</p>}

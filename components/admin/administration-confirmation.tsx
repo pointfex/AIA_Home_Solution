@@ -38,7 +38,6 @@ function explainError(thrown:unknown){
 export function AdministrationConfirmationProvider({
   children,
   actor,
-  locale="en",
 }:{
   children:ReactNode;
   actor?:AccessProfile;

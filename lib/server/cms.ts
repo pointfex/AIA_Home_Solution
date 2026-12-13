@@ -8,6 +8,7 @@ import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
 import {serializable,HttpError,audit} from "./security";
 export async function saveContent(actorId:string,raw:unknown) {
   const input=contentInput.parse(raw);
+  if(hasLegacyTranslations(input))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   for(const locale of ["en"] as const)for(const key of Object.keys(input.body[locale].copy))if(!Object.hasOwn(dictionaries[locale],key) || Array.isArray(input.body[locale].copy[key])!==Array.isArray(dictionaries[locale][key as keyof typeof dictionaries.en]))throw new HttpError(422,"UNKNOWN_CONTENT_FIELD");
   return serializable(async tx=>{
     await assertPublicIdentitySafe(tx,input);
@@ -39,6 +40,7 @@ export async function publishContent(actorId:string,id:string,revision:number,pu
 }
 export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw:unknown,publish:boolean) {
   const input=companyInput.parse(raw);
+  if(hasLegacyTranslations(input))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const old=await tx.companySettings.findUnique({where:{id:"company"}});
   if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
   if(old&&hasLegacyTranslations([old.draft,...(publish?[old.contact,old.name,old.socialLinks,old.logoVariants]:[])]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
@@ -56,6 +58,7 @@ export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw
 }
 export async function saveService(actorId:string,raw:unknown) {
   const input=serviceInput.parse(raw);
+  if(hasLegacyTranslations(input.editorial))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   return serializable(async tx=>{
     await assertPublicIdentitySafe(tx,input.editorial);
     const old=input.id?await tx.service.findUnique({where:{id:input.id}}):null;

@@ -1,4 +1,3 @@
-import type { Locale } from "./i18n";
 import type { SolutionCategory } from "./public-content";
 
 type Subcategory = {
@@ -105,7 +104,7 @@ function filteredProducts(id: string) {
   return `/products?${new URLSearchParams({ category: id })}`;
 }
 
-export function publishedCatalogDomains(categories: SolutionCategory[], _locale: Locale = "en") {
+export function publishedCatalogDomains(categories: SolutionCategory[]) {
   const taxonomyById = new Map<string, ProductDomain>(catalogTaxonomy.map((domain) => [domain.id, domain]));
 
   return categories
