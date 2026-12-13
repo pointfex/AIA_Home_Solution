@@ -120,7 +120,25 @@ async function handle(request:Request,{params}:Context) {
           }else result=await prisma.customerRequest.findMany({where,include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;}
         case "customers":result=await prisma.customer.findMany({include:{organization:true},where:{archivedAt:null,...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{email:{contains:q,mode:"insensitive"}},{phone:{contains:q}}]}:{})},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "quotations":result=await prisma.quotation.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{} ),...(q?await quotationSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}},request:{select:{reference:true,guest:{select:{name:true,phone:true}}}}},orderBy:{createdAt:"desc"},skip,take:20});break;
-        case "sales":result=await prisma.sale.findMany({where:{demoScope:null,...(q?{reference:{contains:q,mode:"insensitive"}}:{}),...(url.searchParams.get("id")?{id:url.searchParams.get("id")!}:{})},orderBy:{saleDate:"desc"},include:{items:{include:{deliveries:true}},...(hasAccess(actor,'payments.view')?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})},skip,take:20});break;
+        case "sales": {
+          const orderId=url.searchParams.get("id");
+          const where:Prisma.SaleWhereInput={
+            demoScope:null,
+            ...(q?{reference:{contains:q,mode:"insensitive"}}:{}),
+            ...(orderId?{id:orderId}:{}),
+          };
+          const paging={orderBy:{saleDate:"desc" as const},skip,take:20};
+          if(actor.kind==="STAFF"){
+            result=await prisma.sale.findMany({
+              ...paging,
+              where:{...where,state:{in:["COMMITTED","VOIDED"]}},
+              select:{id:true,reference:true,state:true,saleDate:true,total:true},
+            });
+          }else{
+            result=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+          }
+          break;
+        }
         case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:true},orderBy:{receivedAt:"desc"},skip,take:20});break;
         case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
         case "documents":result=await prisma.businessDocument.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});break;
