@@ -3,7 +3,7 @@ import { formatPublicPrice } from "@/lib/business/policy";
 import type { publicLinePrice } from "@/lib/business/public-pricing";
 import { createPortal } from "react-dom";
 import { useLayoutEffect, useState } from "react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import type { Locale } from "@/lib/i18n";
 import type { company } from "@/lib/public-content";
 import { requestCopy } from "@/lib/request-copy";

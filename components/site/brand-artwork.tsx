@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useState, type CSSProperties } from "react";
 import {
   brandName,

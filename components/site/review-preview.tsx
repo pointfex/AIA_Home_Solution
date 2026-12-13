@@ -1,6 +1,6 @@
 import { dictionaries, type Locale } from "@/lib/i18n";
 import { customerReviews } from "@/lib/reviews";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 
 export function ReviewPreview({ locale }: { locale: Locale }) {
   const reviews = customerReviews.filter(

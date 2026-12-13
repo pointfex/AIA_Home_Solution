@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { approvedOrganizations } from "@/lib/trust-content";
 
 export function TrustPreview() {

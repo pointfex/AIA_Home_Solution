@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import { formatPublicPrice } from "@/lib/business/policy";
 import { publicLinePrice } from "@/lib/business/public-pricing";

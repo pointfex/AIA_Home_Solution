@@ -4,6 +4,14 @@ const nextConfig: NextConfig = {
   // Docker builds opt in; ordinary/Vercel builds must not copy local env files.
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
+  images: {
+    // Never let the public optimizer cache permission-checked API responses.
+    localPatterns: [
+      { pathname: "/images/**", search: "" },
+      { pathname: "/branding/**", search: "" },
+      { pathname: "/_next/static/media/**", search: "" },
+    ],
+  },
   outputFileTracingIncludes:{'/api/admin/**/*':['./public/branding/**/*','./public/images/**/*'],'/api/admin/{archive,workflows}/**':['./.next/static/chunks/*.css','./.next/static/media/*.woff2']},
   outputFileTracingExcludes:{'*':['./.onboarding/**/*','./backups/**/*','./.media/**/*']},
   async headers() {
@@ -27,6 +35,13 @@ const nextConfig: NextConfig = {
         ...(process.env.VERCEL_ENV==='production'||(process.env.NODE_ENV==='production'&&process.env.VERCEL_ENV!=='preview')?[{key:'Strict-Transport-Security',value:'max-age=31536000'}]:[]),
       ]},
       ...preview,
+      {
+        source: "/api/media/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "default-src 'none'; sandbox; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
+        ],
+      },
       ...["/en/account", "/bn/account", "/api/portal", "/en/admin/:path*", "/bn/admin/:path*", "/en/security", "/bn/security", "/en/security/:path*", "/bn/security/:path*", "/en/onboarding", "/bn/onboarding", "/api/auth/:path*", "/api/security/:path*", "/en/admin-preview/:path*", "/bn/admin-preview/:path*", "/api/admin/:path*"].map(source => ({
         source,
         headers: [

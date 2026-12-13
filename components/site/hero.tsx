@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import Script from "next/script";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
