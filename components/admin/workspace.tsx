@@ -566,7 +566,7 @@ export function Workspace({
                     ? "Executive overview"
                     : active.label}
                 </h1>
-                <p>{description}</p>
+                {!['requests','consultations','bookings','site-visits','inventory','products'].includes(section)&&<p>{description}</p>}
               </div>
               {section === "dashboard" && (
                 <div className="a-heading-actions">

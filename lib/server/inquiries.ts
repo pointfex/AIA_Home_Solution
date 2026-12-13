@@ -1,6 +1,7 @@
 import "server-only";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {effectiveScopes,hasAccess} from '@/lib/business/access';
+import {hasRequestStock} from "@/lib/business/policy";
 import {inquiryInput} from "@/lib/business/validation";
 import {validPreferredDate} from "@/lib/request-validation";
 import {serializable,HttpError,audit,trustedClientIp,enforceRateLimit} from "./security";
@@ -22,8 +23,13 @@ export async function submitInquiry(request:Request,raw:unknown) {
     const previous=await tx.customerRequest.findUnique({where:{idempotencyKey:input.idempotencyKey}});
     if(previous){const snapshot=previous.contactSnapshot as {requestHash?:string};if(snapshot.requestHash!==hash)throw new HttpError(409,"IDEMPOTENCY_CONFLICT");return {reference:previous.reference,status:previous.status};}
     await enforceRateLimit(tx,key,10,15*60*1000,"REQUEST_LIMIT_REACHED");
-    const products=await tx.product.findMany({where:{slug:{in:input.items.map(i=>i.slug)},status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{id:true,slug:true,publicData:true}});
+    const products=await tx.product.findMany({where:{slug:{in:input.items.map(i=>i.slug)},status:"PUBLISHED",archivedAt:null,category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{id:true,slug:true,publicData:true,inventory:{select:{quantity:true}}}});
     if(products.length!==new Set(input.items.map(i=>i.slug)).size)throw new HttpError(422,"SHORTLIST_PRODUCT_UNAVAILABLE");
+    for(const product of products){
+      const requested=input.items.filter(item=>item.slug===product.slug).reduce((total,item)=>total+item.quantity,0);
+      if((product.publicData as {availabilityStatus?:string}|null)?.availabilityStatus==='out-of-stock'||!hasRequestStock(product.inventory?.quantity.toString()))throw new HttpError(422,'PRODUCT_OUT_OF_STOCK');
+      if(!hasRequestStock(product.inventory?.quantity.toString(),requested))throw new HttpError(422,'INSUFFICIENT_STOCK');
+    }
     const serviceSlugs=[...new Set([...(input.serviceSlugs||[]),...(input.serviceSlug?[input.serviceSlug]:[])])];
     const services=await tx.service.findMany({where:{slug:{in:serviceSlugs},status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{id:true,publicData:true}});
     if(services.length!==serviceSlugs.length)throw new HttpError(422,"SERVICE_UNAVAILABLE");

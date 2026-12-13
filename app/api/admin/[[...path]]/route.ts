@@ -1,10 +1,11 @@
+import {requestDateRange} from "@/lib/business/request-inbox";
 import {revalidateTag} from "next/cache";
 import {ZodError,z} from "zod";
 import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
 import {hasAccess,primaryRole} from "@/lib/business/access";
 import {authorize,principal,HttpError,requireOrigin,jsonBody} from "@/lib/server/security";
-import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory,savePublicPriceVisibility} from "@/lib/server/catalog";
+import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory,savePublicPriceVisibility,saveProductPriceVisibility} from "@/lib/server/catalog";
 import {saveContent,publishContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
 import {administrationMutation,MFA_SETUP_PATH} from "@/lib/server/administration-step-up";
 import {accountStatus} from "@/lib/business/administration";
@@ -102,7 +103,21 @@ async function handle(request:Request,{params}:Context) {
               mfaEnabled:twoFactorEnabled&&twoFactors.length>0};
           }),{headers:privateHeaders});
         }
-        case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};result=await prisma.customerRequest.findMany({where:{...operationalRequests,...(kindFilters[kindParam]||{}),...(q?await requestSearchWhere(q):{})},include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;}
+        case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};let createdAt:ReturnType<typeof requestDateRange>;
+          try {createdAt=requestDateRange(url.searchParams.get('from')||'',url.searchParams.get('to')||'');} catch {throw new HttpError(422,'INVALID_DATE_RANGE');}
+          const base:Prisma.CustomerRequestWhereInput={AND:[operationalRequests,...(url.searchParams.get('id')?[{id:url.searchParams.get('id')!.slice(0,200)}]:[]),kindFilters[kindParam]||{},q?await requestSearchWhere(q):{}]};
+          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}]};
+          if(url.searchParams.get('summary')==='true'){
+            const today=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00+06:00');
+            const tomorrow=new Date(today.getTime()+86400000),week=new Date(today.getTime()-6*86400000);
+            const [total,todayCount,weekCount,pending]=await Promise.all([
+              prisma.customerRequest.count({where}),
+              prisma.customerRequest.count({where:{AND:[where,{createdAt:{gte:today,lt:tomorrow}}]}}),
+              prisma.customerRequest.count({where:{AND:[where,{createdAt:{gte:week,lt:tomorrow}}]}}),
+              prisma.customerRequest.count({where:{AND:[where,{status:'PENDING_REVIEW'}]}}),
+            ]);
+            result={total,today:todayCount,week:weekCount,pending};
+          }else result=await prisma.customerRequest.findMany({where,include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;}
         case "customers":result=await prisma.customer.findMany({include:{organization:true},where:{archivedAt:null,...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{email:{contains:q,mode:"insensitive"}},{phone:{contains:q}}]}:{})},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "quotations":result=await prisma.quotation.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{} ),...(q?await quotationSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}},request:{select:{reference:true,guest:{select:{name:true,phone:true}}}}},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "sales":result=await prisma.sale.findMany({where:{demoScope:null,...(q?{reference:{contains:q,mode:"insensitive"}}:{}),...(url.searchParams.get("id")?{id:url.searchParams.get("id")!}:{})},orderBy:{saleDate:"desc"},include:{items:{include:{deliveries:true}},...(hasAccess(actor,'payments.view')?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})},skip,take:20});break;
@@ -137,7 +152,7 @@ async function handle(request:Request,{params}:Context) {
       }
       switch(resource) {
         case 'document-settings':result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveDocumentSettings(tx,actor.id,input));break;
-        case "products":result=action==="price-visibility"?await savePublicPriceVisibility(actor,body):id&&action?await productState(actor,id,revisionInput.parse(body).revision,action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
+        case "products":result=action==="price-visibility"?(id==="settings"?await savePublicPriceVisibility(actor,body):await saveProductPriceVisibility(actor,id!,body)):id&&action?await productState(actor,id,revisionInput.parse(body).revision,action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
         case "categories":result=id&&action?await archiveCategory(actor,id,revisionInput.parse(body).revision):await saveCategory(actor,body);break;
         case "customers":result=await customerAction(actor,id,action,body);break;
         case "inventory":result=action==='threshold'?await saveReorderPoint(actor,id,body):await adjustStock(actor,body);break;
@@ -148,7 +163,7 @@ async function handle(request:Request,{params}:Context) {
         case "users":case "staff":result=await administrationMutation(actor,request.headers,body,(tx,input)=>updateAccess(tx,actor,input));break;
         case "roles":throw new HttpError(405,"ROLE_TIERS_FIXED");
         case "quotations":if(action==='archive'){result=await archiveQuotation(actor,id,body);break;}if(action==='mark-sent'){await authorize('quotations.issue',request.headers);result=await recordQuotationDispatch(actor,id,body);break;}if(action?.startsWith('portal-')){if(actor.root&&!await sensitiveSession(request.headers))throw new HttpError(403,'RECENT_PASSWORD_AND_MFA_REQUIRED');z.object({confirm:z.literal(true)}).strict().parse(body);result=await grantQuotation(actor,id,action==='portal-revoke');break;}if(!action&&body.requestId)await authorize('requests.view',request.headers);if(!action&&body.customerId)await authorize('customers.view',request.headers);result=id&&action?await quoteAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveQuotation(actor,body);break;
-        case "documents":if(action==='archive'){result=await archiveCommercialDocument(actor,id,body);break;}if(!action&&body.sourceQuotationVersionId)await authorize('quotations.view',request.headers);result=id&&action?await documentAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveCommercialDraft(actor,body);break;
+        case "documents":if(!action&&body.requestId)await authorize('requests.view',request.headers);if(action==='archive'){result=await archiveCommercialDocument(actor,id,body);break;}if(!action&&body.sourceQuotationVersionId)await authorize('quotations.view',request.headers);result=id&&action?await documentAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveCommercialDraft(actor,body);break;
         case "sales":if(action==='deliver'){await authorize('sales.view',request.headers);await authorize('inventory.update',request.headers);await authorize('documents.create',request.headers);if(body.saleId!==id)throw new HttpError(422,'SALE_ID_MISMATCH');result=await recordDelivery(actor,body);break;}if(action==='document'){await authorize('documents.create',request.headers);await authorize('payments.view',request.headers);result=await documentFromSale(actor,body);break;}await authorize('documents.view',request.headers);if(action!=='commit')throw new HttpError(501,'SALE_ACTION_NOT_CONNECTED');result=await commitSale(actor,body);break;
         case "payments":if(action==='receipt'){await authorize('documents.create',request.headers);result=await receiptDraft(actor,body);}else{if(request.method!=='POST'||id)throw new HttpError(405,'METHOD_REJECTED');result=await recordPayment(actor,body);}break;
         case "payment-methods":result=await savePaymentMethod(actor,body);break;

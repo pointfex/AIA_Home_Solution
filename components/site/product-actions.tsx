@@ -41,6 +41,7 @@ export function ProductActions({
   const c = requestCopy(locale);
   const { products: productConcepts } = usePublished();
   const product = productConcepts.find((p) => p.slug === id);
+  const unavailable=!product||product.availabilityStatus==='out-of-stock';
   const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
@@ -62,6 +63,7 @@ export function ProductActions({
   };
 
   const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if(unavailable)return;
     const inDialog = Boolean(event.currentTarget.closest("dialog[open]"));
     addToCart(id, quantity);
     setAdded(true);
@@ -91,7 +93,7 @@ export function ProductActions({
               type="button"
               className="qty-step-btn"
               aria-label={locale === "bn" ? "পরিমাণ কমান" : "Decrease quantity"}
-              disabled={quantity <= 1}
+              disabled={unavailable||quantity <= 1}
               onClick={() => updateQuantity(quantity - 1)}
             >
               <Icon name="minus" />
@@ -99,6 +101,7 @@ export function ProductActions({
             <input
               id={qtyId}
               name={`quantity-${id}`}
+              disabled={unavailable}
               aria-label={c.quantity}
               type="number"
               inputMode="numeric"
@@ -111,7 +114,7 @@ export function ProductActions({
               type="button"
               className="qty-step-btn"
               aria-label={locale === "bn" ? "পরিমাণ বাড়ান" : "Increase quantity"}
-              disabled={quantity >= 99}
+              disabled={unavailable||quantity >= 99}
               onClick={() => updateQuantity(quantity + 1)}
             >
               <Icon name="plus" />
@@ -125,6 +128,7 @@ export function ProductActions({
           className="product-action-primary"
           data-just-added={justAdded ? "true" : undefined}
           onClick={handleAddToCart}
+          disabled={unavailable}
         >
           {justAdded ? (
             <>
@@ -134,15 +138,15 @@ export function ProductActions({
               <span className="cart-add-label">{locale === "bn" ? "কার্টে যুক্ত হয়েছে" : "Added to Cart"}</span>
             </>
           ) : (
-            <span className="cart-add-label">{c.add}</span>
+            <span className="cart-add-label">{unavailable?(locale==='bn'?'স্টকে নেই':'Out of stock'):c.add}</span>
           )}
         </button>
-        <Link
+        {unavailable?<button type="button" className="product-action-secondary" disabled>{locale==='bn'?'কোটেশন অনুরোধ':'Request Quotation'}</button>:<Link
           className="product-action-secondary"
           href={`${href(locale, "request")}?entry=product&type=quotation&product=${encodeURIComponent(id)}&quantity=${quantity}`}
         >
           Request Quotation
-        </Link>
+        </Link>}
         <div className="product-contact">
           <p className="product-contact-label">
             <span>{locale === "bn" ? "সরাসরি জিজ্ঞাসা করুন" : "Ask us directly"}</span>

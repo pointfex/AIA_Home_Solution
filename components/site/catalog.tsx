@@ -11,19 +11,17 @@ import { categoryBranchIds, categoryNodes, flattenCategories } from "@/lib/categ
 
 const cameraTypes = ["Bullet", "Dome", "Turret", "PTZ", "IP", "Analog"] as const;
 const cameraBrands = ["Hikvision", "Dahua"] as const;
-const DEFAULT_PAGE_SIZE = 6;
+const DEFAULT_PAGE_SIZE = 12;
 
 export function Catalog({
   locale,
   products,
   categories,
-  pageSize = DEFAULT_PAGE_SIZE,
   searchPlaceholder,
 }: {
   locale: Locale;
   products: ProductConcept[];
   categories: typeof CategoryList;
-  pageSize?: number;
   searchPlaceholder?: string;
 }) {
   const d = dictionaries[locale];
@@ -68,11 +66,11 @@ export function Catalog({
   const allCategories = flattenCategories(categories);
   const category = allCategories.some((item) => item.id === requested) ? requested : "";
   const selectedIds = categoryBranchIds(categories, category);
-  const collections = ["featured", "new-arrivals", "new-designs"] as const;
+  const collections = ["featured", "new-arrivals", "new-designs", "hikvision"] as const;
   const collection = collections.includes(params.get("collection") as (typeof collections)[number])
     ? params.get("collection")!
     : "";
-  const availability = ["in-stock", "pre-order"].includes(params.get("availability") || "")
+  const availability = ["in-stock", "pre-order", "out-of-stock"].includes(params.get("availability") || "")
     ? params.get("availability")!
     : "";
   const brand = cameraBrands.includes(params.get("brand") as (typeof cameraBrands)[number])
@@ -92,7 +90,7 @@ export function Catalog({
       (!availability || (p.availabilityStatus || "in-stock") === availability) &&
       (!isCctv || !brand || p.brand === brand) &&
       (!isCctv || !cameraType || p.cameraType?.toLowerCase() === cameraType) &&
-      (!collection || p.collections?.includes(collection as "featured" | "new-arrivals" | "new-designs")) &&
+      (!collection || p.collections?.includes(collection as "featured" | "new-arrivals" | "new-designs" | "hikvision")) &&
       `${p.name[locale]} ${p.description[locale]} ${p.brand || ""} ${allCategories.find((item) => item.id === p.category)?.name[locale] || ""}`
         .toLocaleLowerCase(locale)
         .includes(normalized),
@@ -107,7 +105,7 @@ export function Catalog({
     return map;
   }, [categories, products]);
 
-  const resolvedPageSize = Math.max(4, Math.min(48, Math.trunc(pageSize) || DEFAULT_PAGE_SIZE));
+  const resolvedPageSize = DEFAULT_PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(visible.length / resolvedPageSize));
   const requestedPage = Number(params.get("page") || 1);
   const currentPage = Number.isFinite(requestedPage)
@@ -293,6 +291,7 @@ export function Catalog({
               <div className="segmented-pills">
                 {[
                   { id: "", label: locale === "bn" ? "সব" : "All" },
+                  { id: "out-of-stock", label: locale === "bn" ? "স্টকে নেই" : "Out of stock" },
                   { id: "in-stock", label: locale === "bn" ? "স্টকে আছে" : "In Stock" },
                   { id: "pre-order", label: locale === "bn" ? "প্রি-অর্ডার" : "Pre Order" },
                 ].map((opt) => (
@@ -314,6 +313,7 @@ export function Catalog({
                 <label htmlFor={collectionId}>{c.collections}</label>
                 <select id={collectionId} className="branded-select" name="collection" value={collection} onChange={(event) => update("collection", event.target.value)}>
                   <option value="">{c.allCollections}</option>
+                  <option value="hikvision">Hikvision</option>
                   <option value="featured">{c.featured}</option>
                   <option value="new-arrivals">{c.newArrivals}</option>
                   <option value="new-designs">{c.newDesigns}</option>
@@ -358,7 +358,7 @@ export function Catalog({
                 )}
                 {availability && (
                   <button type="button" className="filter-chip" onClick={() => update("availability", "")}>
-                    <span>{availability === "in-stock" ? "In Stock" : "Pre Order"}</span>
+                    <span>{availability === "out-of-stock" ? "Out of stock" : availability === "in-stock" ? "In Stock" : "Pre Order"}</span>
                     <Icon name="close" />
                   </button>
                 )}
