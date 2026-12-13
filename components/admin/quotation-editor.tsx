@@ -20,6 +20,7 @@ export function QuotationEditor({
   quote: q,
   setQuote,
   company,
+  stamp,
   fontCss,
   saved,
   save,
@@ -29,6 +30,7 @@ export function QuotationEditor({
   quote: QuotationDraft;
   setQuote: (q: QuotationDraft) => void;
   company: CompanySnapshot;
+  stamp?: string;
   locale: "en" | "bn";
   fontCss: string;
   saved: { name: string; data: QuotationDraft }[];
@@ -91,7 +93,7 @@ export function QuotationEditor({
     ? connected.linkedLabel || "Client quotation with live A4 preview"
     : "Manual quotation · No customer request required";
   const { html, error, totals } = safePreviewRender(q, (safe) =>
-    renderQuotation(safe, company, fontCss),
+    renderQuotation(safe, company, fontCss, { mode: "draft", stamp }),
   );
   return (
     <>
@@ -130,7 +132,9 @@ export function QuotationEditor({
           >
             Export draft
           </Button>
-          <Button disabled={!!connected&&(!connected.canSave||connected.busy)} onClick={save}>{connected?'Save Quotation':'Save draft locally'}</Button>
+          <Button disabled={!!connected && (!connected.canSave || connected.busy)} onClick={save}>
+            {connected ? connected.busy ? "Saving…" : "Save quotation" : "Save draft locally"}
+          </Button>
         </div>
       </div>
       {saved.length > 0 && (
@@ -496,11 +500,10 @@ export function QuotationEditor({
           {connected?.sideTool}
           {connected?.officialPreview && (
             <div className="a-preview-tabs">
-              <div className="a-preview-tab-group" role="tablist" aria-label="Preview source">
+              <div className="a-preview-tab-group" role="group" aria-label="Preview source">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={previewTab === "official"}
+                  aria-pressed={previewTab === "official"}
                   className={`a-preview-tab ${previewTab === "official" ? "is-active" : ""}`}
                   onClick={() => setPreviewTab("official")}
                 >
@@ -508,8 +511,7 @@ export function QuotationEditor({
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={previewTab === "draft"}
+                  aria-pressed={previewTab === "draft"}
                   className={`a-preview-tab ${previewTab === "draft" ? "is-active" : ""}`}
                   onClick={() => setPreviewTab("draft")}
                 >

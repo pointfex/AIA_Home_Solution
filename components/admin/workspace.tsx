@@ -48,12 +48,14 @@ export function Workspace({
   actor,
   avatar,
   initialDashboard,
+  stamp,
 }: {
   locale: "en";
   initialSection: string;
   actor?: AccessProfile;
   avatar?: AccountAvatar;
   initialDashboard?: LiveDashboardData;
+  stamp?: string;
 }) {
   const [section, setSection] = useState(initialSection),
     [prevInitial, setPrevInitial] = useState(initialSection),
@@ -644,6 +646,7 @@ export function Workspace({
                 )}
                 {section === "memo-studio" && (
                   <MemoStudio
+                    stamp={stamp}
                     draft={memo}
                     setDraft={setMemo}
                     company={settings}
@@ -705,6 +708,7 @@ export function Workspace({
                       )}
                     </div>
                     <QuotationEditor
+                      stamp={stamp}
                       quote={quote}
                       setQuote={setQuote}
                       company={settings}

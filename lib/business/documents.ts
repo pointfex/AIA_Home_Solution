@@ -2,50 +2,31 @@ import {
   calculateQuote,
   lineTotal,
   money,
-  type QuoteInput,
   type QuoteLine,
 } from "./finance.ts";
 import type { CompanySnapshot } from "./company-settings.ts";
 import { paymentSummary, type SalesDraft } from "./sales.ts";
 
-export type QuotationDraft = QuoteInput & {
-  client: string;
-  attention: string;
-  phone?: string;
-  email: string;
-  address: string;
-  project: string;
-  date: string;
-  validUntil: string;
-  terms: string;
-  paymentTerms: string;
-  deliveryTerms: string;
-  notes: string;
-};
+import type { QuotationDraft } from "./quotation-draft.ts";
+export { emptyQuotation, type QuotationDraft } from "./quotation-draft.ts";
+
 // The server supplies issued presentation only after reading authorized immutable snapshots.
-export type DocumentPresentation =
+export type DocumentPresentation = (
   | { mode: "draft" }
   | { mode: "demo-issued"; number: string; issuer?: string }
-  | { mode: "issued"; number: string; issuer?: string };
-export function emptyQuotation(): QuotationDraft {
-  return {
-    client: "",
-    attention: "",
-    phone: "",
-    email: "",
-    address: "",
-    project: "",
-    date: "",
-    validUntil: "",
-    terms: "",
-    paymentTerms: "",
-    deliveryTerms: "",
-    notes: "",
-    items: [],
-    discount: "0",
-    taxPercent: "0",
-    charges: "0",
-  };
+  | { mode: "issued"; number: string; issuer?: string }
+) & { stamp?: string };
+
+const documentTimeZone = "Asia/Dhaka";
+const documentDate = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeZone: documentTimeZone,
+});
+const documentTime = new Intl.DateTimeFormat("en-GB", {
+  timeStyle: "medium", timeZone: documentTimeZone,
+});
+
+export function documentStamp(generatedAt: Date) {
+  return `AI-generated document · Generated ${documentDate.format(generatedAt)}, ${documentTime.format(generatedAt)} (${documentTimeZone})`;
 }
 export function escapeHtml(text: string): string {
   return text.replace(
@@ -103,24 +84,25 @@ function descriptionParts(text: string): string[] {
   return parts;
 }
 export const documentCss = `
-@page{size:A4 portrait;margin:14mm 15mm 17mm;@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Arial;color:#666}}
-*{box-sizing:border-box}html,body{background:#fff!important;color:#222a25}body{margin:0;font:10pt "Geist","Hind Siliguri","Nirmala UI",Arial,sans-serif;line-height:1.5;font-synthesis:none}
-.paper{padding:14mm 15mm 17mm;max-width:210mm;min-height:297mm;margin:auto;background:#fff}.letterhead{display:flex;align-items:center;justify-content:space-between;gap:8mm;border-bottom:1.5pt solid #9d814b;padding-bottom:4mm;margin-bottom:6mm}.logo{width:31mm;height:19mm;object-fit:contain}.company{text-align:right;max-width:125mm;font-size:9pt;line-height:1.6}.company strong{display:block;font-size:12pt;font-weight:600}
-.title-row{display:flex;justify-content:space-between;align-items:center;gap:5mm;margin-bottom:6mm}.title-row h1{font-size:26pt;font-weight:500;letter-spacing:-.8pt;line-height:1.2;margin:0}.eyebrow{font-size:8pt;color:#786039;text-transform:uppercase;letter-spacing:1.2pt;margin:0 0 1mm}.document-badge{font:8pt Arial;letter-spacing:1pt;border:1pt solid #b7a37b;color:#69552e;padding:2mm 3mm}
-.meta{display:grid;grid-template-columns:1.2fr 1fr;gap:7mm;padding:4mm 0 5mm;border-bottom:.5pt solid #d6dad4;margin-bottom:5mm}.meta h2{font-size:8pt;text-transform:uppercase;letter-spacing:1pt;font-weight:500;color:#687266;margin:0 0 2mm}.meta strong{font-size:11pt}.meta p{margin:1mm 0;overflow-wrap:anywhere}.dates>div{display:flex;justify-content:space-between;gap:4mm;margin-bottom:2mm;font-size:9pt}.dates b{font-weight:500}.project{font-size:9pt;margin:0 0 5mm;overflow-wrap:anywhere}
-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9pt}thead{display:table-header-group}th{padding:3mm 2mm;background:#263b30;color:#fff;font-weight:500;text-align:left;font-size:8pt}td{padding:2.5mm 2mm;vertical-align:top;border-bottom:.5pt solid #dce0da;overflow-wrap:anywhere}td small{display:block;font-size:8pt;color:#667065;margin-top:1mm}.num{text-align:right;font-variant-numeric:tabular-nums}tr{break-inside:avoid;page-break-inside:avoid}
-.totals{width:105mm;max-width:100%;margin:5mm 0 5mm auto;break-inside:avoid}.totals>div{display:flex;justify-content:space-between;gap:4mm;padding:1mm 3mm;font-size:9pt}.totals .grand{border-top:1pt solid #a78e5b;background:#f2efe6;padding:3mm;margin-top:2mm;font-weight:600;font-size:12pt;align-items:center}.grand>span{white-space:nowrap}.grand>span:last-child{font-size:11.5pt}.payment-summary{display:flex;justify-content:space-between;gap:5mm;padding:3mm;border:1pt solid #d6dad4;font-size:9pt;margin:4mm 0;break-inside:avoid}.payment-summary strong{display:block;font-size:11pt}.terms{display:grid;grid-template-columns:1fr 1fr;gap:4mm 8mm;margin-top:5mm}.terms section{break-inside:avoid;overflow-wrap:anywhere}.terms h2{font-size:9pt;color:#68522e;margin:0 0 1mm}.terms p{font-size:9pt;margin:0;white-space:pre-wrap}.signature{display:flex;justify-content:space-between;gap:5mm;margin-top:8mm;padding-top:3mm;border-top:.5pt solid #d6dad4;font-size:9pt;break-inside:avoid}.footer{margin-top:6mm;padding-top:3mm;border-top:.5pt solid #d6dad4;font-size:8pt;color:#5e685e;overflow-wrap:anywhere;break-inside:avoid}.letter-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11pt;line-height:1.9}.letter-subject{font-size:12pt;margin:7mm 0}.email-body{max-width:600px;margin:30px auto;padding:35px;border:1px solid #ddd}.email-body h1{font-size:24px}
-.quote-doc .topbar{display:flex;height:2.8mm;margin-bottom:5mm}.quote-doc .topbar span:first-child{flex:65;background:#1f2d26}.quote-doc .topbar span:last-child{flex:35;background:#b98f45}
-.quote-doc{position:relative}.quote-doc>*{position:relative;z-index:1}.quote-doc>.watermark{position:fixed;z-index:0;top:50%;left:50%;width:150mm;height:auto;transform:translate(-50%,-50%) rotate(-28deg);opacity:.055;pointer-events:none}
-.quote-doc .letterhead{border-bottom-color:#b98f45;padding-bottom:3mm;margin-bottom:3mm}.quote-doc .logo{width:38mm;height:17mm;object-position:left center}.quote-doc .company strong{font-size:14pt;font-weight:700;color:#1f2d26}.quote-doc .company{color:#4d584f}
-.quote-doc .eyebrow{color:#a67c2e;font-weight:600;letter-spacing:1.6pt}.quote-doc .title-row h1{font-size:30pt;font-weight:700;letter-spacing:-.6pt;color:#14201a}.quote-doc .document-badge{font:600 8pt "Geist",Arial,sans-serif;letter-spacing:1.4pt;border:1pt solid #dcc994;background:#faf5e8;color:#6b5528;padding:2.4mm 4mm;border-radius:1mm}
-.quote-doc .title-row{margin-bottom:3mm}.quote-doc .meta{grid-template-columns:1.3fr 1fr;border-bottom:0;padding:1mm 0 3mm;margin-bottom:1mm}.quote-doc .meta h2{color:#a67c2e;font-weight:600;letter-spacing:1.4pt}.quote-doc .meta strong{font-size:13pt;font-weight:700;display:block;margin-bottom:1mm}.quote-doc .meta p{color:#4d584f;font-size:9pt}.quote-doc .dates>div{font-size:9pt;color:#5e685e}.quote-doc .dates b{font-weight:700;color:#14201a;text-align:right}
-.quote-doc .project{background:#f7f4ec;border-left:2.5pt solid #b98f45;padding:2.6mm 4mm;margin:0 0 4mm;font-size:9pt;color:#37423a}
-.quote-doc th{background:#1f2d26;padding:2.8mm 2.5mm;font-weight:600;font-size:8pt}.quote-doc td{padding:1.7mm 2.5mm;border-bottom:.5pt solid #e4e6df;font-size:9pt}.quote-doc tbody tr:nth-child(even){background:#f7f6f1}.quote-doc td:nth-child(2){font-weight:600;color:#14201a}.quote-doc td small{font-weight:400;font-size:7.8pt;color:#6a746a}
+:root{--paper-ink:#1c1a17;--paper-muted:#5e574c;--paper-spruce:#1f3a34;--paper-copper:#914524;--paper-border:#e4dccd;--paper-stone:#f7f3ec}
+@page{size:A4 portrait;margin:14mm 15mm 17mm;@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Arial;color:var(--paper-muted)}}
+*{box-sizing:border-box}html,body{background:#fff!important;color:var(--paper-ink)}body{margin:0;font:10pt "Geist","Hind Siliguri","Nirmala UI",Arial,sans-serif;line-height:1.5;font-synthesis:none}
+.paper{padding:14mm 15mm 17mm;max-width:210mm;min-height:297mm;margin:auto;background:#fff}.letterhead{display:flex;align-items:center;justify-content:space-between;gap:8mm;border-bottom:1.5pt solid var(--paper-copper);padding-bottom:4mm;margin-bottom:6mm}.logo{width:31mm;height:19mm;object-fit:contain}.company{text-align:right;max-width:125mm;font-size:9pt;line-height:1.6}.company strong{display:block;font-size:12pt;font-weight:600}
+.title-row{display:flex;justify-content:space-between;align-items:center;gap:5mm;margin-bottom:6mm}.title-row h1{font-size:26pt;font-weight:500;letter-spacing:-.8pt;line-height:1.2;margin:0}.eyebrow{font-size:8pt;color:var(--paper-copper);text-transform:uppercase;letter-spacing:1.2pt;margin:0 0 1mm}.document-badge{font:8pt Arial;letter-spacing:1pt;border:1pt solid var(--paper-border);color:var(--paper-copper);padding:2mm 3mm}
+.meta{display:grid;grid-template-columns:1.2fr 1fr;gap:7mm;padding:4mm 0 5mm;border-bottom:.5pt solid var(--paper-border);margin-bottom:5mm}.meta h2{font-size:8pt;text-transform:uppercase;letter-spacing:1pt;font-weight:500;color:var(--paper-muted);margin:0 0 2mm}.meta strong{font-size:11pt}.meta p{margin:1mm 0;overflow-wrap:anywhere}.dates>div{display:flex;justify-content:space-between;gap:4mm;margin-bottom:2mm;font-size:9pt}.dates b{font-weight:500}.project{font-size:9pt;margin:0 0 5mm;overflow-wrap:anywhere}
+table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:9pt}thead{display:table-header-group}th{padding:3mm 2mm;background:var(--paper-spruce);color:#fff;font-weight:500;text-align:left;font-size:8pt}td{padding:2.5mm 2mm;vertical-align:top;border-bottom:.5pt solid var(--paper-border);overflow-wrap:anywhere}td small{display:block;font-size:8pt;color:var(--paper-muted);margin-top:1mm}.num{text-align:right;font-variant-numeric:tabular-nums}tr{break-inside:avoid;page-break-inside:avoid}
+.totals{width:105mm;max-width:100%;margin:5mm 0 5mm auto;break-inside:avoid}.totals>div{display:flex;justify-content:space-between;gap:4mm;padding:1mm 3mm;font-size:9pt}.totals .grand{border-top:1pt solid var(--paper-copper);background:var(--paper-stone);padding:3mm;margin-top:2mm;font-weight:600;font-size:12pt;align-items:center}.grand>span{white-space:nowrap}.grand>span:last-child{font-size:11.5pt}.payment-summary{display:flex;justify-content:space-between;gap:5mm;padding:3mm;border:1pt solid var(--paper-border);font-size:9pt;margin:4mm 0;break-inside:avoid}.payment-summary strong{display:block;font-size:11pt}.terms{display:grid;grid-template-columns:1fr 1fr;gap:4mm 8mm;margin-top:5mm}.terms section{break-inside:avoid;overflow-wrap:anywhere}.terms h2{font-size:9pt;color:var(--paper-copper);margin:0 0 1mm}.terms p{font-size:9pt;margin:0;white-space:pre-wrap}.signature{display:flex;justify-content:space-between;gap:5mm;margin-top:8mm;padding-top:3mm;border-top:.5pt solid var(--paper-border);font-size:9pt;break-inside:avoid}.footer{margin-top:6mm;padding-top:3mm;border-top:.5pt solid var(--paper-border);font-size:8pt;color:var(--paper-muted);overflow-wrap:anywhere;break-inside:avoid}.letter-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11pt;line-height:1.9}.letter-subject{font-size:12pt;margin:7mm 0}.email-body{max-width:600px;margin:30px auto;padding:35px;border:1px solid var(--paper-border)}.email-body h1{font-size:24px}
+.quote-doc .topbar{display:flex;height:2.8mm;margin-bottom:5mm}.quote-doc .topbar span:first-child{flex:86;background:var(--paper-spruce)}.quote-doc .topbar span:last-child{flex:14;background:var(--paper-copper)}
+.paper{position:relative}.paper>*{position:relative;z-index:1}.paper>.watermark{position:fixed;z-index:0;top:50%;left:50%;width:150mm;height:auto;transform:translate(-50%,-50%) rotate(-28deg);opacity:.055;pointer-events:none}.document-stamp{font:8pt Arial;color:var(--paper-muted);margin:2mm 0 0}.sales-summary{break-inside:avoid}@media print{.document-stamp{display:none}}
+.quote-doc .letterhead{border-bottom-color:var(--paper-copper);padding-bottom:3mm;margin-bottom:3mm}.quote-doc .logo{width:38mm;height:17mm;object-position:left center}.quote-doc .company strong{font-size:14pt;font-weight:700;color:var(--paper-spruce)}.quote-doc .company{color:var(--paper-muted)}
+.quote-doc .eyebrow{color:var(--paper-copper);font-weight:600;letter-spacing:1.6pt}.quote-doc .title-row h1{font-size:30pt;font-weight:700;letter-spacing:-.6pt;color:var(--paper-ink)}.quote-doc .document-badge{font:600 8pt "Geist",Arial,sans-serif;letter-spacing:1.4pt;border:1pt solid var(--paper-border);background:var(--paper-stone);color:var(--paper-copper);padding:2.4mm 4mm;border-radius:1mm}
+.quote-doc .title-row{margin-bottom:3mm}.quote-doc .meta{grid-template-columns:1.3fr 1fr;border-bottom:0;padding:1mm 0 3mm;margin-bottom:1mm}.quote-doc .meta h2{color:var(--paper-copper);font-weight:600;letter-spacing:1.4pt}.quote-doc .meta strong{font-size:13pt;font-weight:700;display:block;margin-bottom:1mm}.quote-doc .meta p{color:var(--paper-muted);font-size:9pt}.quote-doc .dates>div{font-size:9pt;color:var(--paper-muted)}.quote-doc .dates b{font-weight:700;color:var(--paper-ink);text-align:right}
+.quote-doc .project{background:var(--paper-stone);border-left:2.5pt solid var(--paper-copper);padding:2.6mm 4mm;margin:0 0 4mm;font-size:9pt;color:var(--paper-ink)}
+.quote-doc th{background:var(--paper-spruce);padding:2.8mm 2.5mm;font-weight:600;font-size:8pt}.quote-doc td{padding:1.7mm 2.5mm;border-bottom:.5pt solid var(--paper-border);font-size:9pt}.quote-doc tbody tr:nth-child(even){background:var(--paper-stone)}.quote-doc td:nth-child(2){font-weight:600;color:var(--paper-ink)}.quote-doc td small{font-weight:400;font-size:7.8pt;color:var(--paper-muted)}
 .quote-doc th:nth-child(3),.quote-doc td:nth-child(3),.quote-doc th:nth-child(4),.quote-doc td:nth-child(4){text-align:center}
-.quote-doc .sum{display:grid;grid-template-columns:1fr 78mm;gap:9mm;margin:4mm 0 3mm;align-items:start;break-inside:avoid}.quote-doc .words h2{font-size:8pt;text-transform:uppercase;letter-spacing:1.2pt;color:#a67c2e;margin:0 0 1.5mm}.quote-doc .words p{margin:0 0 2mm;font-size:9pt}.quote-doc .words .note{font-style:italic;color:#5e685e;font-size:8.4pt}
-.quote-doc .totals{width:auto;margin:0}.quote-doc .totals>div{padding:1.6mm 3mm}.quote-doc .totals .grand{background:#efe8d7;border-top:1.2pt solid #b98f45;border-bottom:1.2pt solid #b98f45;padding:3mm;font-size:11pt;font-weight:700;color:#14201a}
-.quote-doc .terms{margin-top:3mm;gap:3mm 10mm}.quote-doc .footer{margin-top:2mm;padding-top:1.5mm}.quote-doc .terms h2{color:#a67c2e;font-size:9.5pt;font-weight:700;margin:0 0 1.5mm}.quote-doc .terms ul{margin:0;padding-left:4mm}.quote-doc .terms li{font-size:8.4pt;line-height:1.4;margin-bottom:.6mm;color:#37423a}
+.quote-doc .sum{display:grid;grid-template-columns:1fr 78mm;gap:9mm;margin:4mm 0 3mm;align-items:start;break-inside:avoid}.quote-doc .words h2{font-size:8pt;text-transform:uppercase;letter-spacing:1.2pt;color:var(--paper-copper);margin:0 0 1.5mm}.quote-doc .words p{margin:0 0 2mm;font-size:9pt}.quote-doc .words .note{font-style:italic;color:var(--paper-muted);font-size:8.4pt}
+.quote-doc .totals{width:auto;margin:0}.quote-doc .totals>div{padding:1.6mm 3mm}.quote-doc .totals .grand{background:var(--paper-stone);border-top:1.2pt solid var(--paper-copper);border-bottom:1.2pt solid var(--paper-copper);padding:3mm;font-size:11pt;font-weight:700;color:var(--paper-ink)}
+.quote-doc .terms{margin-top:3mm;gap:3mm 10mm}.quote-doc .footer{margin-top:2mm;padding-top:1.5mm}.quote-doc .terms h2{color:var(--paper-copper);font-size:9.5pt;font-weight:700;margin:0 0 1.5mm}.quote-doc .terms ul{margin:0;padding-left:4mm}.quote-doc .terms li{font-size:8.4pt;line-height:1.4;margin-bottom:.6mm;color:var(--paper-ink)}
 @media print{html,body{background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.paper{padding:30mm 0 0;box-decoration-break:clone;-webkit-box-decoration-break:clone;min-height:0;max-width:none}.letterhead,.title-row,.meta{break-inside:avoid}.paper>.letterhead{position:fixed;top:5mm;left:0;right:0;margin:0}.quote-doc .topbar{position:fixed;top:0;left:0;right:0;margin:0}}`;
 function badge(presentation: DocumentPresentation) {
   if(presentation.mode==='issued'&&!/^(QUO|MEM|INV|RCT|CHL|LTR)-\d{4}-\d{6,}$/.test(presentation.number))throw Error('A persisted document number is required.');
@@ -139,15 +121,16 @@ function frame(
   fontCss: string,
   title: string,
   quote = false,
+  stamp?: string,
 ) {
   const logo = /^\/branding\/[a-z0-9.-]+\.(webp|png)$/.test(company.logo)
     ? company.logo
     : "";
   const website = quote ? company.quote?.website?.trim() || (company.email.includes("@") ? `www.${company.email.split("@")[1]}` : "") : "";
   const contact = [company.phone, company.email, website].filter(Boolean).map(e).join(quote ? " &nbsp;•&nbsp; " : " · ");
-  const footerName=JSON.stringify(company.name).replaceAll('<','\\3c ').replaceAll('>','\\3e ');
+  const pageFooter = `"${(stamp || company.name).replace(/[\\"<>\u0000-\u001f\u007f]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `)}"`;
   const letterhead=`<header class="letterhead">${logo ? `<img class="logo" src="${logo}" alt="${e(company.name)}">` : ""}<div class="company"><strong>${e(company.name)}</strong><div>${e(company.address)}</div><div>${contact}</div></div></header>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}\n@page{@bottom-left{content:${footerName};font:8pt Arial;color:#666}}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote?'<div class="topbar"><span></span><span></span></div>':''}${quote&&logo?`<img class="watermark" src="${logo}" alt="">`:''}${letterhead}${content}<footer class="footer">${e(company.documentFooter || company.name)}</footer></article></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${fontCss}\n${documentCss}\n@page{@bottom-left{content:${pageFooter};font:8pt Arial;color:var(--paper-muted)}}</style></head><body><article class="paper${quote ? " quote-doc" : ""}">${quote?'<div class="topbar"><span></span><span></span></div>':''}${logo?`<img class="watermark" src="${logo}" alt="">`:''}${letterhead}${content}<footer class="footer">${e(company.documentFooter || company.name)}${stamp ? `<p class="document-stamp">${e(stamp)}</p>` : ""}</footer></article></body></html>`;
 }
 function clientBlock(
   draft: QuotationDraft,
@@ -176,26 +159,33 @@ function itemTable(items: QuoteLine[], prices = true) {
     .join("");
   return `<table><colgroup><col style="width:5%"><col style="width:${prices ? 41 : 67}%"><col style="width:8%"><col style="width:${prices ? 8 : 20}%">${prices ? '<col style="width:18%"><col style="width:20%">' : ""}</colgroup><thead><tr><th>#</th><th>${("Product / service description")}</th><th>${("Unit")}</th><th class="num">${("Qty")}</th>${prices ? `<th class="num">${("Unit price")}</th><th class="num">${("Amount (BDT)")}</th>` : ""}</tr></thead><tbody>${rows || `<tr><td colspan="${prices ? 6 : 4}">${("Add items to this document.")}</td></tr>`}</tbody></table>`;
 }
-function totalsBlock(draft: QuotationDraft) {
+function totalsBlock(draft: QuotationDraft, includeBreakdown = true) {
   const t = calculateQuote(draft);
-  return `<section class="totals">${[[("Subtotal"), t.subtotal], ...(t.discount !== "0.00" ? [[("Discount"), t.discount]] : []), ...(t.tax !== "0.00" ? [[`${("Tax")} (${draft.taxPercent}%)`, t.tax]] : []), ...(t.charges !== "0.00" ? [[("Service / delivery"), t.charges]] : [])].map(([k, v]) => `<div><span>${e(k)}</span><span>${money(v)}</span></div>`).join("")}<div class="grand"><span>${("Grand total")}</span><span>BDT ${money(t.total)}</span></div></section>`;
+  const breakdown = includeBreakdown ? [
+    ["Subtotal", t.subtotal],
+    ...(t.discount !== "0.00" ? [["Discount", t.discount]] : []),
+    ...(t.tax !== "0.00" ? [[`Tax (${draft.taxPercent}%)`, t.tax]] : []),
+    ...(t.charges !== "0.00" ? [["Service / delivery", t.charges]] : []),
+  ] : [];
+  return `<section class="totals">${breakdown.map(([label, value]) => `<div><span>${e(label)}</span><span>${money(value)}</span></div>`).join("")}<div class="grand"><span>Grand total</span><span>BDT ${money(t.total)}</span></div></section>`;
 }
 function termsBlock(draft: QuotationDraft, asList = false) {
   const list = (v: string) =>
     `<ul>${v.split(/\r?\n/).map((l) => l.replace(/^\s*[•*-]\s*/, "").trim()).filter(Boolean).map((l) => `<li>${e(l)}</li>`).join("")}</ul>`;
-  return `<div class="terms">${[
+  const sections = [
     [(asList ? "Terms & Conditions" : "Terms"), draft.terms],
     [(asList ? "Payment Terms" : "Payment terms"), draft.paymentTerms],
     [(asList ? "Delivery & Installation" : "Delivery & installation"), draft.deliveryTerms],
     [("Notes"), draft.notes],
   ]
-    .filter(([, v]) => v)
+    .filter(([, v]) => v?.trim())
     .map(([k, v]) => `<section><h2>${k}</h2>${asList ? list(v) : `<p>${e(v)}</p>`}</section>`)
-    .join("")}</div>`;
+    .join("");
+  return sections ? `<div class="terms">${sections}</div>` : "";
 }
 function summaryBlock(draft: QuotationDraft, company: CompanySnapshot) {
   const words = amountInWords(calculateQuote(draft).total);
-  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.en?.trim() || "")||(("Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation."))}</p></div>${totalsBlock(draft)}</section>`;
+  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}<p class="note">${e(company.quote?.note?.en?.trim() || "")||(("Note: This is a commercial quotation. Final invoicing and payment receipts are issued via Sales Memo upon order confirmation."))}</p></div>${totalsBlock(draft, false)}</section>`;
 }
 export function renderQuotation(
   draft: QuotationDraft,
@@ -221,7 +211,7 @@ export function renderQuotation(
       ("Valid until"),
       dateText(draft.validUntil),
     ]);
-  const preparedBy = presentation.mode !== "draft" ? (presentation.issuer || company.quote?.preparedBy || "") : "";
+  const preparedBy = presentation.mode !== "draft" ? (presentation.issuer?.trim() || company.quote?.preparedBy?.trim() || "") : "";
   if (preparedBy) pairs.push([("Prepared by"), preparedBy]);
   return frame(
     `<div class="title-row"><div><p class="eyebrow">${("Commercial proposal")}</p><h1>${("Quotation")}</h1></div>${marker}</div>${clientBlock(draft, pairs)}${itemTable(draft.items)}${summaryBlock(draft, company)}${termsBlock(draft, true)}`,
@@ -229,6 +219,7 @@ export function renderQuotation(
     fontCss,
     "AIA quotation",
     true,
+    presentation.stamp,
   );
 }
 export function renderSalesDocument(
@@ -273,14 +264,14 @@ export function renderSalesDocument(
       )}</tbody></table><section class="totals"><div class="grand"><span>${("Amount received")}</span><span>BDT ${money(payment.paid)}</span></div></section>`;
   else if (draft.kind !== "CHALLAN")
     content +=
-      totalsBlock(draft) +
-      `<div class="payment-summary"><span>${("Paid amount")}<strong>BDT ${money(payment.paid)}</strong></span><span>${("Balance due")}<strong>BDT ${money(payment.balance)}</strong></span><span>${("Payment status")}<strong>${payment.status === "PARTIAL" ? "Partially paid" : payment.status === "PAID" ? "Paid" : "Unpaid"}</strong></span></div>`;
+      `<div class="sales-summary">${totalsBlock(draft)}<div class="payment-summary"><span>${("Paid amount")}<strong>BDT ${money(payment.paid)}</strong></span><span>${("Balance due")}<strong>BDT ${money(payment.balance)}</strong></span><span>${("Payment status")}<strong>${payment.status === "PARTIAL" ? "Partially paid" : payment.status === "PAID" ? "Paid" : "Unpaid"}</strong></span></div></div>`;
   return frame(
-    `<div class="title-row"><div><p class="eyebrow">${("Commercial document")}</p><h1>${names[draft.kind]}</h1></div>${badge(presentation)}</div>${clientBlock(draft, pairs)}${content}${termsBlock(draft)}${draft.issuer ? `<div class="signature"><span>${("Prepared by")}: ${e(draft.issuer)}</span><span>${e(company.name)}</span></div>` : ""}`,
+    `<div class="title-row"><div><p class="eyebrow">${("Commercial document")}</p><h1>${names[draft.kind]}</h1></div>${badge(presentation)}</div>${clientBlock(draft, pairs)}${content}${termsBlock(draft)}${draft.issuer?.trim() ? `<div class="signature"><span>${("Prepared by")}: ${e(draft.issuer)}</span><span>${e(company.name)}</span></div>` : ""}`,
     company,
     fontCss,
     names[draft.kind],
     draft.kind==='MEMO',
+    presentation.stamp,
   );
 }
 export type LetterDraft = {
@@ -305,6 +296,8 @@ export function renderLetter(
     company,
     fontCss,
     "AIA company letter",
+    false,
+    presentation.stamp,
   );
 }
 export function renderEmail(

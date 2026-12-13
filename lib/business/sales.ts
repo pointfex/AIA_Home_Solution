@@ -1,5 +1,5 @@
 import { amount, calculateQuote, decimal, type QuoteLine } from "./finance.ts";
-import { emptyQuotation, type QuotationDraft } from "./documents.ts";
+import { emptyQuotation, type QuotationDraft } from "./quotation-draft.ts";
 
 export type SalesDocumentKind = "MEMO" | "INVOICE" | "RECEIPT" | "CHALLAN";
 export type PaymentEntry = {

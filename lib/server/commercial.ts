@@ -8,7 +8,7 @@ import {quotationSchema,moneyInput} from "@/lib/business/validation";
 import {calculateQuote,lineTotal,amount,decimal} from "@/lib/business/finance";
 import {currentCompanySnapshot,type CompanySnapshot} from "@/lib/business/company-settings";
 import {prisma} from '@/lib/prisma';
-import {renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
+import {documentStamp,renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
 import type {SalesDraft} from '@/lib/business/sales';
 import {serializable,HttpError,audit} from "./security";
 import {hasAccess,type AccessProfile} from "@/lib/business/access";
@@ -18,7 +18,10 @@ const date=(value:string)=>{const d=new Date(value+'T00:00:00Z');if(!Number.isFi
 function quoteExtras(raw:unknown):CompanySnapshot['quote']{const t=(raw&&typeof raw==='object'?raw:{}) as Record<string,unknown>,loc=(v:unknown)=>v&&typeof v==='object'?{en:String((v as {en?:string}).en||'')}:undefined;return {website:typeof t.website==='string'?t.website:undefined,preparedBy:typeof t.preparedBy==='string'?t.preparedBy:undefined,note:loc(t.quotationNote),badge:loc(t.quotationBadge)};}
 async function companySnapshot(tx:Prisma.TransactionClient){const row=await tx.companySettings.findUnique({where:{id:'company'}});if(!row)return currentCompanySnapshot();const contact=row.contact as {address:{en:string};email:string;phone:string},logos=row.logoVariants as {document?:string};return {...currentCompanySnapshot(),name:row.name,address:contact.address.en,email:contact.email,phone:contact.phone,logo:logos.document||currentCompanySnapshot().logo,documentFooter:(row.documentFooter as {en?:string})?.en||'',quote:quoteExtras(row.quotationTerms)};}
 async function reference(tx:Prisma.TransactionClient,scope:string){const year=String(new Date().getUTCFullYear());const [row]=await tx.$queryRaw<{value:bigint}[]>`SELECT aia_next_number(${scope},${year}) AS value`;return `${scope}-${year}-${String(row.value).padStart(6,'0')}`;}
-export async function documentContext(){return companySnapshot(prisma);}
+export async function documentContext(){
+ const company=await companySnapshot(prisma);
+ return {...company,stamp:documentStamp(new Date())};
+}
 export async function recordQuotationDispatch(actor:AccessProfile,id:string,raw:unknown){
  const input=z.object({confirm:z.literal(true),deliveryReference:z.string().trim().min(3).max(500)}).strict().parse(raw);
  return serializable(async tx=>{const version=await tx.quotationVersion.findUnique({where:{id}});if(!version?.issuedAt||version.status!=='ISSUED')throw new HttpError(409,'ISSUED_QUOTATION_REQUIRED');const row=await tx.quotationVersion.update({where:{id},data:{status:'SENT'}});const event=await audit(tx,actor.id,'quotation.manual_dispatch.record','QuotationVersion',id,{deliveryReference:input.deliveryReference,transport:'OWNER_RECORDED_EXTERNAL_DELIVERY',contentHash:version.contentHash});await tx.quotationStatusEvent.create({data:{versionId:id,status:'SENT',auditId:event.id}});return row;});
@@ -49,13 +52,13 @@ export async function issuedPreview(resource:string,id:string){
  if(resource==='quotations'){
   const row=await prisma.quotationVersion.findUnique({where:{id},include:{quotation:true}});
   if(!row?.issuedAt||!row.quotation.number)throw new HttpError(409,'ISSUED_VERSION_REQUIRED');
-  return {html:renderQuotation((row.termsSnapshot as {draft:QuotationDraft}).draft,row.companySnapshot as unknown as CompanySnapshot,'',{mode:'issued',number:row.quotation.number}),hash:row.contentHash};
+  return {html:renderQuotation((row.termsSnapshot as {draft:QuotationDraft}).draft,row.companySnapshot as unknown as CompanySnapshot,'',{mode:'issued',number:row.quotation.number,stamp:documentStamp(new Date())}),hash:row.contentHash};
  }
  const row=await prisma.documentVersion.findUnique({where:{id},include:{document:true}});
  if(!row?.issuedAt||!row.document.reference)throw new HttpError(409,'ISSUED_VERSION_REQUIRED');
  const {draft}=JSON.parse(row.body) as {draft:SalesDraft};
  // Issued output is immutable: use only payments captured in the persisted body.
- return {html:renderSalesDocument(draft,row.companySnapshot as unknown as CompanySnapshot,'',{mode:'issued',number:row.document.reference}),hash:row.contentHash};
+ return {html:renderSalesDocument(draft,row.companySnapshot as unknown as CompanySnapshot,'',{mode:'issued',number:row.document.reference,stamp:documentStamp(new Date())}),hash:row.contentHash};
 }
 export async function saveQuotation(actor:AccessProfile,raw:unknown) {
   const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:quotationSchema}).strict().parse(raw),totals=quoteTotals(input.draft);
