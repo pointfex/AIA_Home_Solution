@@ -16,8 +16,11 @@ export async function customerProfile(actor:AccessProfile,id:string){
 }
 export async function customerAction(actor:AccessProfile,id:string|undefined,action:string|undefined,raw:unknown){
  const input=z.object({id:z.string().optional(),name:z.string().trim().min(1).max(200).optional(),email:z.union([z.email(),z.literal('')]).optional(),phone:z.string().trim().max(40).optional(),expectedUpdatedAt:z.iso.datetime().optional(),note:z.string().trim().min(1).max(4000).optional(),dueAt:z.iso.datetime().optional(),address:z.object({id:z.string().optional(),label:z.string().trim().min(1).max(80),address:z.string().trim().min(1).max(2000)}).strict().optional()}).strict().parse(raw);
+ const targetId=id||input.id;
+ if(!hasAccess(actor,`customers.${action==='archive'?'archive':targetId?'update':'create'}`))throw new HttpError(403,'PERMISSION_DENIED');
+ if(action&&!targetId)throw new HttpError(422,'CUSTOMER_ID_REQUIRED');
  return serializable(async tx=>{
-  const customerId=id||input.id,old=customerId?await tx.customer.findUnique({where:{id:customerId}}):null;
+  const customerId=targetId,old=customerId?await tx.customer.findUnique({where:{id:customerId}}):null;
   if(customerId&&(!old||old.updatedAt.toISOString()!==input.expectedUpdatedAt))throw new HttpError(409,'STALE_REVISION');
   if(old?.archivedAt)throw new HttpError(409,'CUSTOMER_ARCHIVED');
   if(action==='followup'&&!input.note)throw new HttpError(422,'NOTE_REQUIRED');
