@@ -20,6 +20,7 @@ COPY . .
 RUN pnpm build
 
 FROM base AS runner
+LABEL org.opencontainers.image.version="2.0.0"
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
