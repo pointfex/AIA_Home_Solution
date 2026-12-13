@@ -1,6 +1,5 @@
 import {readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
-import {chromium} from 'playwright-core';
 import {prisma} from '@/lib/prisma';
 import {HttpError} from './security';
 import {getObject} from './object-storage';
@@ -31,7 +30,9 @@ export async function pdfBytes(html:string){
  }else if(browserToken)throw new HttpError(503,'PDF_BROWSER_ENDPOINT_REJECTED');
  if(!remote&&(process.env.VERCEL||process.env.AIA_STORAGE_DRIVER!=='local'))throw new HttpError(503,'PDF_BROWSER_NOT_CONFIGURED');
  let browser,context;
- try{browser=remote?await chromium.connectOverCDP(remote,{timeout:20000,headers:remoteHeaders}):await chromium.launch({executablePath:process.env.AIA_PDF_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
+ try{
+  const {chromium}=await import('playwright-core');
+  browser=remote?await chromium.connectOverCDP(remote,{timeout:20000,headers:remoteHeaders}):await chromium.launch({executablePath:process.env.AIA_PDF_EXECUTABLE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
   context=await browser.newContext({javaScriptEnabled:false});await context.route('**/*',route=>route.abort());const page=await context.newPage();page.setDefaultTimeout(15000);await page.setContent(html,{waitUntil:'load',timeout:15000});await page.evaluate(async()=>{await document.fonts.ready;});await page.emulateMedia({media:'print'});const bytes=await page.pdf({format:'A4',printBackground:true,preferCSSPageSize:true});if(bytes.length>10*1024*1024)throw new HttpError(413,'PDF_TOO_LARGE');return bytes;
  }catch(error){if(error instanceof HttpError)throw error;throw new HttpError(503,'PDF_RENDERER_UNAVAILABLE');}finally{await context?.close().catch(()=>{});await browser?.close();}
 }

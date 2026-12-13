@@ -13,7 +13,12 @@ const nextConfig: NextConfig = {
       { pathname: "/_next/static/media/**", search: "" },
     ],
   },
-  outputFileTracingIncludes:{'/api/admin/**/*':['./public/branding/**/*','./public/images/**/*'],'/api/admin/{archive,workflows}/**':['./.next/static/chunks/*.css','./.next/static/media/*.woff2']},
+  serverExternalPackages: ['playwright-core'],
+  outputFileTracingIncludes: {
+    '/**': ['./node_modules/**/playwright-core/browsers.json'],
+    '/api/admin/**/*': ['./public/branding/**/*', './public/images/**/*'],
+    '/api/admin/{archive,workflows}/**': ['./.next/static/chunks/*.css', './.next/static/media/*.woff2'],
+  },
   outputFileTracingExcludes:{'*':['./.onboarding/**/*','./backups/**/*','./.media/**/*']},
   async headers() {
     const preview = process.env.VERCEL_ENV === "preview"
