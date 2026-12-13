@@ -18,11 +18,11 @@ export function AdminWorkspaceSkeleton() {
       <span className="a-sr">Loading workspace…</span>
       <aside className="a-sidebar" aria-hidden="true">
         <div className="a-sidebar-header">
-          <div className="h-10 w-32 rounded-md bg-white/15" />
+          <div className="h-10 w-32 rounded-md bg-(--sf-dark-border)" />
         </div>
         <div className="a-sidebar-scroll space-y-4 p-4">
           {[0, 1, 2, 3, 4, 5].map(index => (
-            <div className="h-9 rounded-md bg-white/10" key={index} />
+            <div className="h-9 rounded-md bg-(--sf-dark-border)" key={index} />
           ))}
         </div>
       </aside>

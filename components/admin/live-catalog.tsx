@@ -332,7 +332,7 @@ export function LiveCatalog({
             </thead>
             <tbody>
               {visibleRows.map((row) => {
-                const availability = row.draft?.availabilityStatus === "out-of-stock" || (hasAccess(actor,"inventory.view") && Number(row.inventory?.quantity||0)<1) ? "Out of stock" : row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
+                const availability = row.draft?.availabilityStatus === "out-of-stock" ? "Out of stock" : row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
                 const visibilityMode = row.draft?.priceVisibility || "inherit";
                 const publicShown = resolvePublicPriceVisibility(showPublicPrice, visibilityMode);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);

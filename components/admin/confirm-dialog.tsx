@@ -64,7 +64,11 @@ export function ConfirmDialog({
         aria-describedby={messageId}
         onKeyDown={(event) => {
           dialog.onKeyDown(event);
-          if (event.key === "Escape" && !busy) onCancel();
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!busy) onCancel();
+          }
         }}
       >
         <header>

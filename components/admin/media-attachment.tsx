@@ -1,16 +1,13 @@
 "use client";
 
 import Image from "@/components/ui/image";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { imagePath } from "@/lib/business/validation";
-import { useRemote } from "./live-api";
 import { Button } from "./ui";
 
 export type MediaAttachment = { src: string; alt: { en: string; bn: string } };
-type LibraryImage = { id: string; alt: MediaAttachment["alt"] | null };
-type LibraryPage = { items: LibraryImage[]; hasNext: boolean };
 type AttachmentProps = {
   label: string;
   src?: string;
@@ -37,81 +34,17 @@ function Thumbnail({ src }: { src: string }) {
   return <Image src={src} alt="" width={120} height={80} unoptimized className="a-media-thumbnail" />;
 }
 
-function MediaLibraryPicker({ onSelect, onClose }: {
-  onSelect: (image: MediaAttachment) => void;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  const [page, setPage] = useState(1);
-  const library = useRemote<LibraryPage>(`media?images=public&page=${page}`);
-  useEffect(() => {
-    const node = dialog.current;
-    node?.showModal();
-    return () => node?.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={dialog}
-      className="a-modal a-media-picker"
-      aria-labelledby={title}
-      onKeyDown={event => event.stopPropagation()}
-      onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={event => {
-        if (event.target !== event.currentTarget) return;
-        const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
-      }}
-    >
-      <header>
-        <h2 id={title}>Choose from Media Library</h2>
-        <Button secondary onClick={onClose}>Close</Button>
-      </header>
-      <div className="a-panel-pad">
-        {library.loading && <p role="status">Loading images…</p>}
-        {library.error && <>
-          <p role="alert">{library.error}</p>
-          <Button secondary onClick={library.reload}>Retry</Button>
-        </>}
-        {!library.loading && !library.error && library.data && (
-          library.data.items.length ? (
-            <ul className="a-media-library-grid">
-              {library.data.items.map(asset => {
-                const image = { src: `/api/media/${asset.id}`, alt: { en: asset.alt?.en || "", bn: asset.alt?.bn || "" } };
-                return <li key={asset.id}>
-                  <button type="button" className="a-button a-button-secondary a-media-option" onClick={() => onSelect(image)}>
-                    <Thumbnail src={image.src} />
-                    <span>{image.alt.en || "Uploaded image"}</span>
-                  </button>
-                </li>;
-              })}
-            </ul>
-          ) : <p>No public images on this page.</p>
-        )}
-      </div>
-      <footer className="a-modal-footer">
-        <Button secondary disabled={page === 1 || library.loading} onClick={() => setPage(page - 1)}>Previous</Button>
-        <span>Page {page}</span>
-        <Button secondary disabled={library.loading || !library.data?.hasNext} onClick={() => setPage(page + 1)}>Next</Button>
-      </footer>
-    </dialog>
-  );
-}
-
 export function MediaAttachmentControl({
   label, src, actor, onChange, disabled = false, removable = true, visibility = "PUBLIC",
-  uploadOnly = false, localPreview = false, description, onUploadingChange,
+  localPreview = false, description, onUploadingChange,
 }: AttachmentProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const cancelUpload = useRef<() => void>(null);
   const callbacks = useRef({ onChange, onUploadingChange });
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [progress, setProgress] = useState<number | "starting" | null>(null);
   const [error, setError] = useState("");
   const canUpload = localPreview || (hasAccess(actor ?? null, "media.create") &&
     (visibility === "PRIVATE" || hasAccess(actor ?? null, "media.publish")));
-  const canBrowse = !localPreview && !uploadOnly && hasAccess(actor ?? null, "media.view");
   const preview = src && (imagePath.safeParse(src).success ||
     (localPreview && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src))) ? src : null;
 
@@ -182,7 +115,7 @@ export function MediaAttachmentControl({
     <fieldset className="a-media-attachment a-wide" disabled={disabled}>
       <legend>{label}</legend>
       {preview && <Thumbnail src={preview} />}
-      {src && !preview && <p className="a-support">Replace this image with an attachment from the library or an upload.</p>}
+      {src && !preview && <p className="a-support">Replace this image with an upload.</p>}
       {canUpload && <input
         ref={fileInput}
         name="imageFile"
@@ -198,8 +131,7 @@ export function MediaAttachmentControl({
         }}
       />}
       <div className="a-register-actions">
-        {canUpload && <Button secondary disabled={busy} onClick={() => fileInput.current?.click()}>{src ? "Replace by upload" : "Upload image"}</Button>}
-        {canBrowse && <Button secondary disabled={busy} onClick={() => setPickerOpen(true)}>Choose from Media Library</Button>}
+        {canUpload && <Button secondary disabled={busy} onClick={() => fileInput.current?.click()}>{src ? "Replace image" : "Upload image"}</Button>}
         {src && removable && <Button secondary disabled={busy} onClick={() => { setError(""); onChange(null); }}>Remove</Button>}
       </div>
       {localPreview && <p className="a-support">Demo images stay in this browser.</p>}
@@ -208,10 +140,6 @@ export function MediaAttachmentControl({
         <span>{progress === 100 && !localPreview ? " Processing image…" : " Uploading image…"}</span>
       </div>}
       {error && <p role="alert" className="a-validation">{error}</p>}
-      {pickerOpen && <MediaLibraryPicker
-        onClose={() => setPickerOpen(false)}
-        onSelect={image => { setError(""); onChange(image); setPickerOpen(false); }}
-      />}
     </fieldset>
   );
 }

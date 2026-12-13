@@ -53,37 +53,39 @@ export function Field({
 
 export function useDialogFocus(open: boolean) {
   const ref = useRef<HTMLElement>(null);
+  function controls(dialog: HTMLElement) {
+    return Array.from(dialog.querySelectorAll<HTMLElement>(
+      "button,input,textarea,select,a[href],[tabindex],summary",
+    )).filter((element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled") &&
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility === "visible",
+    );
+  }
   useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    ref.current
-      ?.querySelector<HTMLElement>("input,textarea,select,button")
-      ?.focus();
+    const dialog = ref.current;
+    if (!open || !dialog) return;
+    const previous = document.activeElement;
+    (controls(dialog)[0] ?? dialog).focus();
     return () => {
-      document.body.style.overflow = overflow;
-      previous?.focus();
+      if (previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus({ preventScroll: true });
+      }
     };
   }, [open]);
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key !== "Tab") return;
-    const nodes = Array.from(
-      ref.current?.querySelectorAll<HTMLElement>(
-        "button,input,textarea,select,a[href]",
-      ) || [],
-    ).filter((el) => el.offsetParent && !el.hasAttribute("disabled"));
-    const first = nodes[0],
-      last = nodes.at(-1);
-    if (event.shiftKey && document.activeElement === first) {
+    const dialog = ref.current;
+    if (event.key !== "Tab" || !dialog) return;
+    const nodes = controls(dialog);
+    const index = nodes.indexOf(document.activeElement as HTMLElement);
+    const end = event.shiftKey ? 0 : nodes.length - 1;
+    if (index === -1 || index === end) {
       event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first?.focus();
+      ((event.shiftKey ? nodes.at(-1) : nodes[0]) ?? dialog).focus();
     }
   }
-  return { ref, onKeyDown };
+  return { ref, tabIndex: -1, onKeyDown };
 }
 
 export function Empty({
@@ -156,14 +158,30 @@ export function DocumentPreview({
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const holder = useRef<HTMLDivElement>(null);
+  const resizeDocument = useRef<ResizeObserver | null>(null);
   const [scale, setScale] = useState(0.6);
+  const [pageHeight, setPageHeight] = useState(1123);
+  const [actualSize, setActualSize] = useState(false);
   useEffect(() => {
     const observer = new ResizeObserver((entries) =>
       setScale(Math.min(1, entries[0].contentRect.width / 794)),
     );
     if (holder.current) observer.observe(holder.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      resizeDocument.current?.disconnect();
+    };
   }, []);
+  function measureDocument() {
+    resizeDocument.current?.disconnect();
+    const body = frame.current?.contentDocument?.body;
+    if (!body) return;
+    const measure = () => setPageHeight(Math.max(1123, Math.ceil(body.getBoundingClientRect().height)));
+    measure();
+    resizeDocument.current = new ResizeObserver(measure);
+    resizeDocument.current.observe(body);
+  }
+  const zoom = actualSize ? 1 : scale;
   return (
     <section className="a-preview">
       <header>
@@ -172,6 +190,9 @@ export function DocumentPreview({
           <h3>{label}</h3>
         </div>
         <div className="a-register-actions">
+          {scale < 1 && <Button secondary onClick={() => setActualSize(!actualSize)}>
+            {actualSize ? "Fit to width" : "Actual size"}
+          </Button>}
           <Button secondary onClick={() => frame.current?.contentWindow?.print()}>
             <Icon name="download" /> Print / Save PDF
           </Button>
@@ -183,19 +204,23 @@ export function DocumentPreview({
         </div>
       </header>
       <div className="a-paper-frame">
-        <div ref={holder} style={{ height: 1123 * scale, overflow: "hidden" }}>
-          <iframe
-            ref={frame}
-            title={label}
-            srcDoc={html}
-            sandbox="allow-same-origin allow-modals"
-            style={{
-              width: 794,
-              height: 1123,
-              transform: `scale(${scale})`,
-              transformOrigin: "top left",
-            }}
-          />
+        <div ref={holder} className="a-paper-viewport" tabIndex={actualSize && scale < 1 ? 0 : undefined}
+          role="region" aria-label={`${label} document`}>
+          <div className="a-paper-sheet" style={{ width: 794 * zoom, height: pageHeight * zoom }}>
+            <iframe
+              ref={frame}
+              title={label}
+              srcDoc={html}
+              onLoad={measureDocument}
+              sandbox="allow-same-origin allow-modals"
+              style={{
+                width: 794,
+                height: pageHeight,
+                transform: `scale(${zoom})`,
+                transformOrigin: "top left",
+              }}
+            />
+          </div>
         </div>
       </div>
       <p className="a-caption">
