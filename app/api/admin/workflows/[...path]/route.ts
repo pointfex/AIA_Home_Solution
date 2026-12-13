@@ -1,5 +1,4 @@
 import {queueEmail,cancelQueuedEmail} from '@/lib/server/email-queue';
-import {issueCreditNote} from '@/lib/server/credit-notes';
 import {ZodError} from 'zod';
 import {prisma} from '@/lib/prisma';
 import {authorize,requireOrigin,jsonBody,HttpError} from '@/lib/server/security';
@@ -38,7 +37,15 @@ async function handle(request:Request,{params}:{params:Promise<{path:string[]}>}
    if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpError(422,"INVALID_INPUT");
    if(resource==='tasks'&&!action)result=await saveTask(actor,id,body);
    else if(resource==='applications'&&id&&!action)result=await updateApplication(actor,id,body);
-   else if(resource==='returns'){if(!id&&!action)result=await createReturn(actor,body);else if(id&&['approve','post','cancel'].includes(action))result=await returnAction(actor,id,action,body);else if(id&&action==='credit-note')result=await issueCreditNote(actor,id,body);else if(id&&action==='refund')result=await recordRefund(actor,id,body);else throw new HttpError(404,'UNKNOWN_ACTION');}
+   else if(resource==='returns'){
+    if(!id&&!action)result=await createReturn(actor,body);
+    else if(id&&['approve','post','cancel'].includes(action))result=await returnAction(actor,id,action,body);
+    else if(id&&action==='credit-note'){
+     const {issueCreditNote}=await import('@/lib/server/credit-notes');
+     result=await issueCreditNote(actor,id,body);
+    }else if(id&&action==='refund')result=await recordRefund(actor,id,body);
+    else throw new HttpError(404,'UNKNOWN_ACTION');
+   }
    else if(resource==='templates'&&!id&&!action)result=await saveEmailTemplate(actor,body);
    else if(resource==='email'&&!id&&!action)result=await composeEmail(actor,body);
    else if(resource==='email'&&id&&action==='cancel'){if(body.confirm!==true||Object.keys(body).length!==1)throw new HttpError(422,'CONFIRMATION_REQUIRED');result=await cancelQueuedEmail(actor,id);}
