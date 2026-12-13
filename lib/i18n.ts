@@ -1,8 +1,6 @@
-export const locales = ["en", "bn"] as const;
-export type Locale = (typeof locales)[number];
-export type Localized = Record<Locale, string>;
-export const isLocale = (value: string): value is Locale =>
-  value === "en" || value === "bn";
+export type Locale = "en";
+// Existing snapshots use both keys until the separately approved data migration.
+export type Localized = { en: string; bn: string };
 export const text = (en: string): Localized => ({ en, bn: "" });
 export function href(_locale: Locale, path = "") {
   return path ? `/${path.replace(/^\/+/, "")}` : "/";
@@ -186,4 +184,4 @@ const en = {
   loading: "Loading your next view…",
 };
 export type Dictionary = { [K in keyof typeof en]: (typeof en)[K] };
-export const dictionaries: Record<Locale, Dictionary> = { en, bn: en };
+export const dictionaries: Record<Locale, Dictionary> = { en };

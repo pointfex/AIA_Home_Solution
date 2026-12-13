@@ -61,7 +61,7 @@ export function RequestFlow({ locale }: { locale: Locale }) {
     () => languageDraftRevision(locale),
     () => 0,
   );
-  if (!hydrated) return <BrandedLoading locale={locale} compact />;
+  if (!hydrated) return <BrandedLoading compact />;
   const entry = requestParams.get("entry") || "direct";
   const selectedService = services.find(
     (s) => s.slug === requestParams.get("service"),

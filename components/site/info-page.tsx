@@ -23,7 +23,7 @@ export async function infoMetadata(locale: Locale, page: InfoPageKey): Promise<M
     openGraph: {
       title: seo.title?.trim() || title,
       description,
-      locale: locale === "bn" ? "bn_BD" : "en_BD",
+      locale: "en_BD",
       siteName: company.name,
       ...(image && { images: [image.src] }),
     },

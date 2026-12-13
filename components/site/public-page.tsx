@@ -120,7 +120,7 @@ function PageContent({
       <section className="section-space">
         <div className="shell request-shell">
           <PageIntro title={requestCopy(locale).consultation} />
-          <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+          <Suspense fallback={<BrandedLoading compact />}>
             <RequestFlow locale={locale} />
           </Suspense>
         </div>
@@ -142,7 +142,7 @@ function PageContent({
             description={adminIntro}
           />
           {showNotice && <p className="notice">{typeof productCopy?.catalogNotice === "string" ? productCopy.catalogNotice : d.catalogNotice}</p>}
-          <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+          <Suspense fallback={<BrandedLoading compact />}>
             <Catalog
               locale={locale}
               products={publishedProducts}
@@ -180,7 +180,7 @@ function PageContent({
               title={d.servicesTitle}
               description={d.servicesIntro}
             />
-            <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+            <Suspense fallback={<BrandedLoading compact />}>
               <ServiceCatalog
                 locale={locale}
                 services={publicServices.filter(
@@ -542,7 +542,7 @@ function PageContent({
             <p className="contact-region-note">{d.contactRegion}</p>
             <ContactDetails locale={locale} showMap />
           </div>
-          <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+          <Suspense fallback={<BrandedLoading compact />}>
             <ContactInquiryForm locale={locale} />
           </Suspense>
         </div>

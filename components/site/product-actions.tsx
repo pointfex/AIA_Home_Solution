@@ -71,7 +71,6 @@ export function ProductActions({
         name: product?.name[locale] || id,
         image: product?.images[0]?.src ?? null,
         quantity,
-        locale,
         storageNote: !storageAvailable,
       });
     }

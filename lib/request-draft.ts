@@ -30,7 +30,7 @@ let handoff: {
   draft: RequestDraft;
   expires: number;
 } | null = null;
-const revisions: Record<Locale, number> = { en: 0, bn: 0 };
+const revisions: Record<Locale, number> = { en: 0 };
 const listeners = new Set<() => void>();
 export function subscribeLanguageDraft(listener: () => void) {
   listeners.add(listener);

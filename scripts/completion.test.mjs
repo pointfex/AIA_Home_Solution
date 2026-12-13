@@ -9,7 +9,14 @@ import {contentInput, publishedContentBodySchema} from "../lib/business/validati
 import {infoPageKeys, infoPath, resolveInfoRoute} from "../lib/info-routes.ts";
 import {hasLegacyTranslations,hasPublicEditorialTranslations} from '../lib/business/legacy-translations.ts';
 import {englishContent} from '../lib/business/english-content.ts';
+import {dictionaries, href, text} from '../lib/i18n.ts';
 import {navigationKeys} from '../lib/navigation.ts';
+test('website copy and links expose English without a locale prefix',()=>{
+  assert.deepEqual(Object.keys(dictionaries),['en']);
+  assert.equal(href('en'),'/');
+  assert.equal(href('en','products'),'/products');
+  assert.deepEqual(text('Example'),{en:'Example',bn:''});
+});
 test('legacy translation guard detects nested content without blocking empty placeholders',()=>{
   assert.equal(hasLegacyTranslations({title:{en:'Title',bn:''},body:{bn:{copy:{},hiddenSections:[]}}}),false);
   assert.equal(hasLegacyTranslations({body:{en:{project:{name:{en:'Title',bn:'old translation'}}}}}),true);

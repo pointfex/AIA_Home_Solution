@@ -53,7 +53,7 @@ export function Workspace({
   avatar,
   initialDashboard,
 }: {
-  locale: "en" | "bn";
+  locale: "en";
   initialSection: string;
   actor?: AccessProfile;
   avatar?: AccountAvatar;

@@ -185,11 +185,9 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
   const locale: Locale = "en";
   const [documents, setDocuments] = useState(() => ({
     en: initialDocument(pages, page, "en", stored),
-    bn: initialDocument(pages, page, "bn", stored),
   }));
   const [legacyLeadership, setLegacyLeadership] = useState(() => ({
     en: stored?.body.en.leadership ?? pages.about?.en?.body.leadership,
-    bn: stored?.body.bn.leadership ?? pages.about?.bn?.body.leadership,
   }));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -224,8 +222,8 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
     });
     const result = contentInput.safeParse({
       id: row?.id, revision: row?.revision ?? 0, kind: "PAGE", slug: page,
-      title: { en: documents.en.title, bn: documents.bn.title },
-      body: { en: body("en"), bn: body("bn") }, seo: { en: seo("en"), bn: seo("bn") },
+      title: { en: documents.en.title },
+      body: { en: body("en") }, seo: { en: seo("en") },
     });
     if (!result.success) {
       const issue = result.error.issues[0];

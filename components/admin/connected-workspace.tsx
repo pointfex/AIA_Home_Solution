@@ -12,6 +12,7 @@ import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {companySettings} from '@/lib/business/company-settings';
 import {dictionaries} from '@/lib/i18n';
 import {requestCopy} from '@/lib/request-copy';
+import {englishContent} from '@/lib/business/english-content';
 
 import {useAdministrationConfirmation} from "./administration-confirmation";
 import {useConfirm} from "./confirm-dialog";
@@ -46,7 +47,7 @@ const LiveApplications=dynamic(()=>import('./live-applications').then(m=>m.LiveA
 const LiveEmailManagement=dynamic(()=>import('./live-email-management').then(m=>m.LiveEmailManagement),{loading:ModuleLoading});
 const LiveReports=dynamic(()=>import('./live-reports').then(m=>m.LiveReports),{loading:ModuleLoading});
 type Row={id:string;revision:number;slug:string;status:string;draft:unknown};
-export function ConnectedContent({actor,section,notify,locale,initialDashboard}:{actor:AccessProfile;section:string;notify:(s:string)=>void;initialDashboard?:LiveDashboardData;locale:'en'|'bn'}){
+export function ConnectedContent({actor,section,notify,locale,initialDashboard}:{actor:AccessProfile;section:string;notify:(s:string)=>void;initialDashboard?:LiveDashboardData;locale:'en'}){
  if(!canOpenModule(actor,section))return <section className="a-panel a-panel-pad"><h2>Access unavailable</h2><p>Your current permissions do not allow this module.</p></section>;
  if(section==='users')return <LiveAccess locale={locale} actor={actor} notify={notify}/>;
  if(section==='audit-logs')return <ActivityHistory/>;
@@ -71,15 +72,16 @@ function Content({section,actor,notify}:{section:string;actor:AccessProfile;noti
  const remote=useRemote<Row[]|Row|null>(section==='company'?'company':`content?slug=${section}`);const [text,setText]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const row=Array.isArray(remote.data)?remote.data[0]:remote.data;
  const emptyCopy={hiddenSections:[]};
- const pageDefaults:Record<string,{title:{en:string;bn:string};enCopy:Record<string,string>;bnCopy:Record<string,string>}>={
-  home:{title:{en:'Home',bn:''},enCopy:Object.fromEntries(Object.entries(dictionaries.en).filter(([k,v])=>typeof v==='string'&&['heroTitle','heroAccent','heroDescription','intro'].includes(k))) as Record<string,string>,bnCopy:Object.fromEntries(Object.entries(dictionaries.bn).filter(([k,v])=>typeof v==='string'&&['heroTitle','heroDescription','intro'].includes(k))) as Record<string,string>},
-  products:{title:{en:'Explore our products.',bn:dictionaries.bn.featured},enCopy:{title:'Explore our products.',catalogIntro:'',searchPlaceholder:dictionaries.en.searchPlaceholder,productsPerPage:'6'},bnCopy:{title:dictionaries.bn.featured,catalogIntro:'',searchPlaceholder:dictionaries.bn.searchPlaceholder,productsPerPage:'6'}},
-  cart:{title:{en:requestCopy('en').cart,bn:requestCopy('bn').cart},enCopy:{title:requestCopy('en').cart,cartNote:requestCopy('en').cartNote},bnCopy:{title:requestCopy('bn').cart,cartNote:requestCopy('bn').cartNote}},
-  request:{title:{en:requestCopy('en').consultation,bn:requestCopy('bn').consultation},enCopy:{localOnly:requestCopy('en').localOnly},bnCopy:{localOnly:requestCopy('bn').localOnly}},
- };
+ const pageDefaults:Record<string,{title:string;copy:Record<string,string>}>=
+  {
+   home:{title:'Home',copy:Object.fromEntries(Object.entries(dictionaries.en).filter(([k,v])=>typeof v==='string'&&['heroTitle','heroAccent','heroDescription','intro'].includes(k))) as Record<string,string>},
+   products:{title:'Explore our products.',copy:{title:'Explore our products.',catalogIntro:'',searchPlaceholder:dictionaries.en.searchPlaceholder,productsPerPage:'6'}},
+   cart:{title:requestCopy('en').cart,copy:{title:requestCopy('en').cart,cartNote:requestCopy('en').cartNote}},
+   request:{title:requestCopy('en').consultation,copy:{localOnly:requestCopy('en').localOnly}},
+  };
  const def=pageDefaults[section];
- const initial=section==='company'?{revision:row?.revision||0,name:companySettings.name,address:companySettings.contact.address,phone:companySettings.contact.phone,email:companySettings.contact.email,whatsapp:companySettings.contact.whatsapp,logo:companySettings.logos.header.light.src,socialLinks:companySettings.socialLinks}:{slug:section,kind:'PAGE',revision:0,title:def?.title||{en:section==='about'?'About AIA':section,bn:''},body:{en:{copy:def?.enCopy||(Object.fromEntries(Object.entries(dictionaries.en).filter(([k,v])=>typeof v==='string'&&k.startsWith(section)))),...emptyCopy},bn:{copy:def?.bnCopy||(Object.fromEntries(Object.entries(dictionaries.bn).filter(([k,v])=>typeof v==='string'&&k.startsWith(section==='about'?'about':section)))),...emptyCopy}},seo:{en:{title:'',description:''},bn:{title:'',description:''}}};
- const value=text??JSON.stringify({...((row?.draft as object)||initial),...(row?{revision:row.revision,...(section==='company'?{}:{id:row.id})}:{})},null,2);
+ const initial=section==='company'?{revision:row?.revision||0,name:companySettings.name,address:companySettings.contact.address,phone:companySettings.contact.phone,email:companySettings.contact.email,whatsapp:companySettings.contact.whatsapp,logo:companySettings.logos.header.light.src,socialLinks:companySettings.socialLinks}:{slug:section,kind:'PAGE',revision:0,title:{en:def?.title||(section==='about'?'About AIA':section)},body:{en:{copy:def?.copy||(Object.fromEntries(Object.entries(dictionaries.en).filter(([k,v])=>typeof v==='string'&&k.startsWith(section)))),...emptyCopy}},seo:{en:{title:'',description:''}}};
+ const value=text??JSON.stringify(englishContent({...((row?.draft as object)||initial),...(row?{revision:row.revision,...(section==='company'?{}:{id:row.id})}:{})}),null,2);
  async function performSave(publish:boolean){
   if(busy)return;
   if(section==='company'){
