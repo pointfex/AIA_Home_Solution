@@ -2,7 +2,7 @@
 
 import Image from "@/components/ui/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { flattenCategories } from "@/lib/category-tree";
 import { type CatalogDomainId } from "@/lib/catalog-taxonomy";
@@ -11,6 +11,83 @@ import { requestCopy } from "@/lib/request-copy";
 import { homepageCollections } from "@/lib/storefront-content";
 import { Hero } from "./hero";
 import { usePublished, useSiteCopy } from "./published-provider";
+
+function reviewInitials(name: string) {
+  const parts = name.trim().replace(/[^\p{L}\p{N}\s]+/gu, " ").split(/\s+/).filter(Boolean);
+  if (!parts.length) return "CR";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function clampReviewRating(rating: number) {
+  if (!Number.isFinite(rating)) return 5;
+  return Math.min(5, Math.max(1, Math.round(rating)));
+}
+
+function AutoScrollStrip({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [canScroll, setCanScroll] = useState(false);
+
+  const checkOverflow = useCallback(() => {
+    const node = trackRef.current;
+    if (!node) return;
+    setCanScroll(node.scrollWidth > node.clientWidth + 4);
+  }, []);
+
+  useEffect(() => {
+    checkOverflow();
+    const node = trackRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(checkOverflow);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [checkOverflow, children]);
+
+  function nudge(direction: -1 | 1) {
+    const node = trackRef.current;
+    if (!node) return;
+    const width = node.querySelector<HTMLElement>(".storefront-hscroll-item")?.offsetWidth ?? node.clientWidth;
+    const gap = parseFloat(getComputedStyle(node.firstElementChild ?? node).columnGap) || 0;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    node.scrollBy({ left: direction * (width + gap), behavior });
+  }
+
+  return (
+    <div className={`storefront-hscroll ${className}`}>
+      <div ref={trackRef} className="storefront-hscroll-track" role="region" aria-label={label} tabIndex={0}>
+        {children}
+      </div>
+      {canScroll && (
+        <div className="storefront-hscroll-controls">
+          <button
+            type="button"
+            className="storefront-hscroll-btn"
+            aria-label={`Scroll ${label} left`}
+            onClick={() => nudge(-1)}
+          >
+            <Icon name="chevron" />
+          </button>
+          <button
+            type="button"
+            className="storefront-hscroll-btn is-next"
+            aria-label={`Scroll ${label} right`}
+            onClick={() => nudge(1)}
+          >
+            <Icon name="chevron" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ClosingCTA({ locale }: { locale: Locale }) {
   const c = requestCopy(locale),
@@ -116,6 +193,57 @@ const assurances = [
   { icon: "shield", title: "After-sales support", description: "Keep your invoice and warranty documents so our team can identify the product and review your request." },
 ] satisfies { icon: IconName; title: string; description: string }[];
 
+const defaultSpaces: {
+  id: string;
+  title: string;
+  description: string;
+  icon: IconName;
+  matchCategories: string[];
+}[] = [
+  {
+    id: "living-lounge",
+    title: "Living & Lounge",
+    description: "Layered architectural lighting, dimming scenes, and whole-room ambiance.",
+    icon: "spark",
+    matchCategories: ["lighting", "smart-home-automation", "audio-entertainment"],
+  },
+  {
+    id: "kitchen-dining",
+    title: "Kitchen & Dining",
+    description: "Task illumination, warm pendant control, and smart switch automation.",
+    icon: "controls",
+    matchCategories: ["switches-sockets", "lighting"],
+  },
+  {
+    id: "bedroom-suites",
+    title: "Bedroom & Private Suites",
+    description: "Soft bedside scenes, curtain automation, and occupancy-aware comfort.",
+    icon: "layers",
+    matchCategories: ["smart-home-automation", "sensors-control", "lighting"],
+  },
+  {
+    id: "office-commercial",
+    title: "Office & Commercial",
+    description: "Energy-efficient workspace lighting, scheduling, and digital infrastructure.",
+    icon: "architecture",
+    matchCategories: ["digital-commercial", "lighting", "sensors-control"],
+  },
+  {
+    id: "entry-security",
+    title: "Entry & Security",
+    description: "Smart door locks, access control, and perimeter CCTV surveillance.",
+    icon: "lock",
+    matchCategories: ["smart-door-locks", "cctv-security"],
+  },
+  {
+    id: "outdoor-facade",
+    title: "Outdoor & Facade",
+    description: "Weather-rated architectural floodlights, pathway lighting, and exterior monitoring.",
+    icon: "globe",
+    matchCategories: ["outdoor-maintenance", "cctv-security", "lighting"],
+  },
+];
+
 function SectionLink({ href, label }: { href: string; label: string }) {
   return <Link className="storefront-section-link" href={href}>{label}<Icon name="arrow" /></Link>;
 }
@@ -155,8 +283,24 @@ export function HomeContent({ locale }: { locale: Locale }) {
       title,
       description: page?.seo.description || category.description.en,
       image: page?.body.heroImage,
+      href: `/products?${new URLSearchParams({ category: category.id })}`,
+      icon: "layers" as IconName,
     }];
   }) : [];
+  const domainIds = new Set(domains.map((domain) => domain.id));
+  const displaySpaces = spaces.length
+    ? spaces
+    : defaultSpaces.map((space) => {
+        const matched = space.matchCategories.find((cat) => domainIds.has(cat));
+        return {
+          id: space.id,
+          title: space.title,
+          description: space.description,
+          image: undefined as string | undefined,
+          href: matched ? `/products?${new URLSearchParams({ category: matched })}` : "/products",
+          icon: space.icon,
+        };
+      });
   const future = pages["future-theme"]?.en;
   const warranty = pages.warranty?.en;
   const warrantyPoints = warranty?.body.copy.approachItems;
@@ -175,22 +319,29 @@ export function HomeContent({ locale }: { locale: Locale }) {
             </div>
             <SectionLink href="/products" label="Browse the catalog" />
           </div>
-          {spaces.length ? (
-            <ul className="storefront-spaces">
-              {spaces.map(({ id, title, description, image }) => (
-                <li key={id}>
-                  <Link href={`/products?${new URLSearchParams({ category: id })}`}>
-                    {image && <Image fill src={image} alt="" sizes="(max-width: 600px) 100vw, (max-width: 1023px) 50vw, 25vw" />}
-                    <span className="storefront-space-copy">
-                      <strong>{title}</strong>
-                      {description && <span>{description}</span>}
-                      <Icon name="diagonal" />
+          <ul className="storefront-spaces">
+            {displaySpaces.map(({ id, title, description, image, href: spaceHref, icon }) => (
+              <li key={id}>
+                <Link href={spaceHref} className={image ? "storefront-space-card has-image" : "storefront-space-card"}>
+                  {image && <span className="storefront-space-image">
+                    <Image fill src={image} alt="" sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 38vw" />
+                  </span>}
+                  {!image && (
+                    <span className="storefront-space-icon" aria-hidden="true">
+                      <Icon name={icon} />
                     </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="storefront-empty">Space collections will appear here when they’re published.</p>}
+                  )}
+                  <span className="storefront-space-copy">
+                    <strong>{title}</strong>
+                    {description && <span>{description}</span>}
+                    <span className="storefront-space-cta">
+                      Explore space <Icon name="arrow" />
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -208,7 +359,14 @@ export function HomeContent({ locale }: { locale: Locale }) {
               {domains.map(({ id, name, href, children }) => (
                 <li className="storefront-domain-card" key={id}>
                   <Link className="storefront-domain-link" href={href}>
-                    <span className="storefront-domain-art"><CatalogDomainIcon domain={id} /></span>
+                    <span className="storefront-domain-art">
+                      <span className="storefront-domain-icon-frame">
+                        <CatalogDomainIcon domain={id} />
+                      </span>
+                      <span className="storefront-domain-art-arrow" aria-hidden="true">
+                        <Icon name="diagonal" />
+                      </span>
+                    </span>
                     <span className="storefront-domain-name"><strong>{name}</strong><Icon name="arrow" /></span>
                   </Link>
                   {children.length > 0 && (
@@ -254,25 +412,67 @@ export function HomeContent({ locale }: { locale: Locale }) {
         <section className="storefront-section" aria-labelledby="storefront-services-title">
           <div className="storefront-wrap">
             <div className="storefront-section-head">
-              <h2 id="storefront-services-title">Services</h2>
+              <div>
+                <h2 id="storefront-services-title">Services</h2>
+                <p>Architectural planning, smart integration, and technical support.</p>
+              </div>
               <SectionLink href="/services" label="View all services" />
             </div>
-            <HomeListing items={services.slice(0, 4).map(service => ({
-              label: service.name.en, href: href("en", `services/${service.slug}`),
-            }))} empty="No services are currently published." />
+            {services.length ? (
+              <AutoScrollStrip label="Services" className="storefront-hscroll-services">
+                <ul className="storefront-service-grid storefront-hscroll-list">
+                  {services.map((service, index) => {
+                    const description = service.description.en.trim();
+                    const scopeCount = service.scope.length;
+                    const imageSrc = service.image?.src?.trim();
+                    return (
+                      <li key={service.slug} className="storefront-service-card storefront-hscroll-item">
+                        <Link href={href("en", `services/${service.slug}`)} className="storefront-service-link">
+                          <div className="storefront-service-top">
+                            {imageSrc ? (
+                              <span className="storefront-service-thumb">
+                                <Image
+                                  src={imageSrc}
+                                  alt=""
+                                  fill
+                                  sizes="56px"
+                                />
+                              </span>
+                            ) : (
+                              <span className="storefront-service-icon" aria-hidden="true">
+                                <Icon name="controls" />
+                              </span>
+                            )}
+                            <span className="storefront-service-index">
+                              {String(index + 1).padStart(2, "0")}
+                              {scopeCount > 0 ? ` · ${scopeCount} ${scopeCount === 1 ? "step" : "steps"}` : ""}
+                            </span>
+                          </div>
+                          <h3>{service.name.en}</h3>
+                          {description && <p className="storefront-service-desc">{description}</p>}
+                          <span className="storefront-service-cta">
+                            Explore service <Icon name="arrow" />
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </AutoScrollStrip>
+            ) : <p className="storefront-empty">No services are currently published.</p>}
           </div>
         </section>
       )}
 
       <section className="storefront-future" aria-labelledby="storefront-future-title">
-        <div className="storefront-wrap storefront-future-grid">
+        <div className="storefront-wrap storefront-future-grid" data-has-image={Boolean(future?.body.heroImage)}>
           <div className="storefront-future-copy">
             <h2 id="storefront-future-title">{future?.title || "Our future theme"}</h2>
             <p>{future?.seo.description || "We see architectural lighting and smart controls as part of the same design. The aim is a space that feels right at different times of day, with lighting that’s easy to adjust as the way you use it changes."}</p>
           </div>
-          <div className="storefront-future-visual" aria-hidden="true">
-            {future?.body.heroImage && <Image src={future.body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 50vw" />}
-          </div>
+          {future?.body.heroImage && <div className="storefront-future-visual" aria-hidden="true">
+            <Image src={future.body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 50vw" />
+          </div>}
         </div>
       </section>
 
@@ -295,23 +495,49 @@ export function HomeContent({ locale }: { locale: Locale }) {
         </div>
       </section>
 
-      <section className="storefront-section" aria-labelledby="storefront-certificates-title">
+      <section className="storefront-section storefront-certificates-section" aria-labelledby="storefront-certificates-title">
         <div className="storefront-wrap">
-          <div className="storefront-section-head"><h2 id="storefront-certificates-title">Certificates</h2></div>
+          <div className="storefront-section-head">
+            <div>
+              <h2 id="storefront-certificates-title">Certificates &amp; accreditations</h2>
+              <p>Quality standards, partner authorizations, and safety compliance.</p>
+            </div>
+            <SectionLink href="/info/certificate" label="View credentials" />
+          </div>
           {certificates.length ? (
-            <ul className="storefront-certificates">
-              {certificates.map(({ slug, title, body, seo }) => (
-                <li key={slug}>
-                  {body.heroImage ? (
-                    <a className="storefront-certificate-image" href={body.heroImage} aria-label={`View certificate: ${title}`}>
-                      <Image src={body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 300px" />
-                    </a>
-                  ) : <Icon name="file" />}
-                  <h3>{title}</h3>
-                  {seo.description && <p>{seo.description}</p>}
-                </li>
-              ))}
-            </ul>
+            <AutoScrollStrip label="Certificates and accreditations" className="storefront-hscroll-certificates">
+              <ul className="storefront-certificates storefront-hscroll-list">
+                {certificates.map(({ slug, title, body, seo }) => {
+                  const cert = body.certificate;
+                  const certImage = cert?.image || body.heroImage;
+                  const issuer = cert?.issuer?.trim();
+                  const yearOrCode = cert?.yearOrCode?.trim();
+                  const description = (cert?.description ?? seo.description ?? "").trim();
+                  return (
+                    <li key={slug} className="storefront-certificate-card storefront-hscroll-item">
+                      {certImage ? (
+                        <a className="storefront-certificate-image" href={certImage} aria-label={`View certificate: ${title}`}>
+                          <Image src={certImage} fill alt="" sizes="(max-width: 760px) 100vw, 320px" />
+                        </a>
+                      ) : (
+                        <div className="storefront-certificate-emblem" aria-hidden="true">
+                          <span className="storefront-certificate-seal">
+                            <Icon name="shield" />
+                          </span>
+                          {yearOrCode && <span className="storefront-certificate-code">{yearOrCode}</span>}
+                        </div>
+                      )}
+                      <div className="storefront-certificate-body">
+                        {certImage && yearOrCode && <span className="storefront-certificate-code">{yearOrCode}</span>}
+                        <h3>{title}</h3>
+                        {issuer && <p className="storefront-certificate-issuer">Issued by {issuer}</p>}
+                        {description && <p className="storefront-certificate-desc">{description}</p>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </AutoScrollStrip>
           ) : <p className="storefront-empty">No certificates are currently published.</p>}
         </div>
       </section>
@@ -320,12 +546,60 @@ export function HomeContent({ locale }: { locale: Locale }) {
         <section className="storefront-section" aria-labelledby="storefront-projects-title">
           <div className="storefront-wrap">
             <div className="storefront-section-head">
-              <h2 id="storefront-projects-title">Projects</h2>
+              <div>
+                <h2 id="storefront-projects-title">Our Works</h2>
+                <p>Completed smart home, lighting, and security installations.</p>
+              </div>
               <SectionLink href="/projects" label="View all projects" />
             </div>
-            <HomeListing items={projects.slice(0, 4).map(project => ({
-              label: project.name.en, href: href("en", `projects/${project.slug}`),
-            }))} empty="No projects are currently published." />
+            {projects.length ? (
+              <div className="storefront-project-grid">
+                {projects.slice(0, 6).map(project => {
+                  const category = project.category.en.trim();
+                  const badge = category || (project.contentKind === "completed-project" ? "Completed project" : "Design concept");
+                  const location = project.location?.en?.trim();
+                  const client = project.client?.en?.trim();
+                  const description = project.description.en.trim();
+                  const coverSrc = project.cover?.src?.trim();
+                  return (
+                    <article key={project.slug} className="storefront-project-card">
+                      <Link href={href("en", `projects/${project.slug}`)} className="storefront-project-link">
+                        <div className="storefront-project-media">
+                          {coverSrc ? (
+                            <Image
+                              src={coverSrc}
+                              alt={project.cover.alt.en || project.name.en}
+                              fill
+                              sizes="(max-width: 767px) 100vw, (max-width: 1199px) 50vw, 33vw"
+                            />
+                          ) : (
+                            <div className="storefront-project-fallback" aria-hidden="true">
+                              <span className="storefront-project-fallback-icon">
+                                <Icon name="architecture" />
+                              </span>
+                            </div>
+                          )}
+                          {badge && <span className="storefront-project-badge">{badge}</span>}
+                        </div>
+                        <div className="storefront-project-body">
+                          {(location || client) && (
+                            <div className="storefront-project-meta">
+                              {location && <span>{location}</span>}
+                              {client && <span>{client}</span>}
+                            </div>
+                          )}
+                          <h3>{project.name.en}</h3>
+                          {description && <p className="storefront-project-desc">{description}</p>}
+                          <span className="storefront-project-cta">
+                            View project <Icon name="arrow" />
+                          </span>
+                        </div>
+                      </Link>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : <p className="storefront-empty">No completed projects are currently published.</p>}
           </div>
         </section>
       )}
@@ -333,16 +607,36 @@ export function HomeContent({ locale }: { locale: Locale }) {
       {!home?.hiddenSections.includes("trust") && (
         <section className="storefront-section storefront-partners" aria-labelledby="storefront-partners-title">
           <div className="storefront-wrap">
-            <div className="storefront-section-head"><h2 id="storefront-partners-title">Clients &amp; partners</h2></div>
+            <div className="storefront-section-head">
+              <h2 id="storefront-partners-title">Clients &amp; partners</h2>
+              <SectionLink href="/our-works?view=clients#clients" label="View all clients" />
+            </div>
             {partners.length ? (
-              <ul className="storefront-partner-list">
-                {partners.map(({ slug, title, body }) => (
-                  <li key={slug}>
-                    {body.heroImage && <span><Image src={body.heroImage} fill alt="" sizes="150px" /></span>}
-                    {title}
-                  </li>
-                ))}
-              </ul>
+              <AutoScrollStrip label="Clients and partners" className="storefront-hscroll-clients">
+                <ul className="storefront-client-grid storefront-hscroll-list">
+                  {partners.map(({ slug, title, body, seo }) => (
+                    <li key={slug} className="storefront-client-card storefront-hscroll-item">
+                      <div className="storefront-client-logo">
+                        {body.heroImage ? (
+                          <Image src={body.heroImage} fill alt="" sizes="160px" />
+                        ) : (
+                          <span className="storefront-client-initials" aria-hidden="true">
+                            {reviewInitials(title)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="storefront-client-meta">
+                        <strong>{title}</strong>
+                        {seo.description ? (
+                          <p className="storefront-client-desc">{seo.description}</p>
+                        ) : (
+                          <span>Client &amp; partner</span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </AutoScrollStrip>
             ) : <p className="storefront-empty">No client or partner profiles are currently published.</p>}
           </div>
         </section>
@@ -351,17 +645,50 @@ export function HomeContent({ locale }: { locale: Locale }) {
       {!home?.hiddenSections.includes("reviews") && (
         <section className="storefront-section storefront-reviews" aria-labelledby="storefront-reviews-title">
           <div className="storefront-wrap">
-            <div className="storefront-section-head"><h2 id="storefront-reviews-title">Client reviews</h2></div>
+            <div className="storefront-section-head"><h2 id="storefront-reviews-title">Customer reviews</h2></div>
             {reviews.length ? (
-              <div className="storefront-review-grid">
-                {reviews.map(({ id, quote, name, rating }) => (
-                  <figure key={id}>
-                    <blockquote>{quote.en}</blockquote>
-                    <figcaption><strong>{name}</strong><span aria-label={`Rated ${rating} out of 5`}>{rating}/5</span></figcaption>
-                  </figure>
-                ))}
-              </div>
-            ) : <p className="storefront-empty">No verified client reviews are currently published.</p>}
+              <AutoScrollStrip label="Customer reviews" className="storefront-hscroll-reviews">
+                <div className="storefront-review-grid storefront-hscroll-list">
+                  {reviews.map(({ id, quote, name, context, rating }) => {
+                    const stars = clampReviewRating(rating);
+                    const roleOrLocation = context?.trim();
+                    return (
+                      <figure key={id} className="storefront-review-card storefront-hscroll-item">
+                        <div className="storefront-review-body">
+                          <div className="storefront-review-top">
+                            <div className="storefront-review-rating" role="img" aria-label={`Rated ${stars} out of 5 stars`}>
+                              {[1, 2, 3, 4, 5].map(star => (
+                                <svg
+                                  key={star}
+                                  viewBox="0 0 20 20"
+                                  aria-hidden="true"
+                                  className={star <= stars ? "storefront-review-star is-filled" : "storefront-review-star"}
+                                >
+                                  <path d="m10 2.2 2.38 4.83 5.33.77-3.85 3.76.91 5.31L10 14.36l-4.77 2.51.91-5.31L2.29 7.8l5.33-.77L10 2.2Z" />
+                                </svg>
+                              ))}
+                            </div>
+                            <span className="storefront-review-verified">Verified</span>
+                          </div>
+                          <blockquote className="storefront-review-quote">
+                            <p>{quote.en}</p>
+                          </blockquote>
+                        </div>
+                        <figcaption className="storefront-review-author">
+                          <span className="storefront-review-avatar" aria-hidden="true">
+                            {reviewInitials(name)}
+                          </span>
+                          <div className="storefront-review-meta">
+                            <strong>{name}</strong>
+                            {roleOrLocation && <span>{roleOrLocation}</span>}
+                          </div>
+                        </figcaption>
+                      </figure>
+                    );
+                  })}
+                </div>
+              </AutoScrollStrip>
+            ) : <p className="storefront-empty">No verified customer reviews are currently published.</p>}
           </div>
         </section>
       )}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { publishedCatalogDomains } from "@/lib/catalog-taxonomy";
+import { infoMenuLabel } from "@/lib/info-content";
 import { homepagePresentation, officeMapLinks, phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import { Brand } from "./brand";
 import { CatalogDomainIcon } from "./home-content";
@@ -13,17 +14,17 @@ const siteLinks = [
   { label: "Home", href: "/" },
   { label: "Products", href: "/products" },
   { label: "Services", href: "/services" },
-  { label: "Our Works", href: "/projects" },
+  { label: "Our Works", href: "/our-works" },
   { label: "Career", href: "/careers" },
   { label: "Contact Us", href: "/contact" },
 ];
 
-const policyLinks = [
-  { label: "About Us", href: "/about" },
-  { label: "Terms & Conditions", href: "/terms" },
-  { label: "Privacy Policy", href: "/privacy" },
-  { label: "Return Policy", href: "/return-policy" },
-];
+const policySlugs = [
+  { slug: "about", href: "/about" },
+  { slug: "terms", href: "/terms" },
+  { slug: "privacy", href: "/privacy" },
+  { slug: "return-policy", href: "/return-policy" },
+] as const;
 
 const quoteUrl = "/request?entry=direct&type=quotation";
 
@@ -56,15 +57,17 @@ export function Footer() {
             </nav>
             <nav aria-labelledby="footer-information">
               <h2 id="footer-information">Company & policies</h2>
-              {policyLinks.map(({ label, href }) => <Link key={href} href={href}>{label}</Link>)}
+              {policySlugs.map(({ slug, href }) => (
+                <Link key={href} href={href}>{infoMenuLabel(site.pages, slug, "en")}</Link>
+              ))}
             </nav>
             <div>
               <h2>Office</h2>
               {footerAddressSummary && <p>{footerAddressSummary}</p>}
               <address className="storefront-footer-contact">
                 {address && <p><Icon name="pin" /><span>{address}</span></p>}
-                {tel && <a href={tel}>{phone}</a>}
-                {email && <a href={`mailto:${email}`}>{email}</a>}
+                {tel && <a href={tel}><Icon name="phone" /><span>{phone}</span></a>}
+                {email && <a href={`mailto:${email}`}><Icon name="mail" /><span>{email}</span></a>}
               </address>
               {hasLocation && (
                 <>

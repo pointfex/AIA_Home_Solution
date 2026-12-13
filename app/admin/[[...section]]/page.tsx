@@ -8,6 +8,7 @@ import {AdminWorkspaceSkeleton} from "@/components/admin/workspace-skeleton";
 import {dashboardData} from "@/lib/server/dashboard";
 import {administrationAlias,canonicalModule,canOpenModule} from "@/lib/business/workspace-access";
 import {workspaceModules} from "@/lib/business/modules";
+import {documentStamp} from "@/lib/business/documents";
 import {prisma} from "@/lib/prisma";
 import {googleAvatarUrl} from "@/lib/business/administration-avatar";
 import "@/app/admin.css";
@@ -36,7 +37,7 @@ async function Workspace({params}:Props){
     id==="dashboard"?dashboardData(actor,30):undefined,
   ]);
   const avatar=profile?{displayName:profile.displayName,image:googleAvatarUrl(profile.image)}:undefined;
-  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialDashboard={initialDashboard}/>;
+  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialDashboard={initialDashboard} stamp={documentStamp(new Date())}/>;
 }
 export default function Page(props:Props){
   return <Suspense fallback={<AdminWorkspaceSkeleton/>}><Workspace {...props}/></Suspense>;

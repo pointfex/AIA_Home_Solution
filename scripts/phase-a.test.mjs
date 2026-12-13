@@ -119,6 +119,23 @@ test('quotation tag treats $ literally and memos keep their compact terms layout
   assert.ok(memo.includes('<h2>Terms</h2><p>Valid 14 days</p>') && !memo.includes('<ul><li>'));
 });
 
+test('commercial templates use the Dhaka render stamp and omit empty sections', async () => {
+  const { documentStamp, renderQuotation, renderSalesDocument } = await import('../lib/business/documents.ts');
+  const stamp = documentStamp(new Date('2026-12-12T19:02:03Z'));
+  assert.equal(stamp, 'AI-generated document · Generated 13 Dec 2026, 01:02:03 (Asia/Dhaka)');
+
+  const draft = { ...emptyQuotation(), terms: ' ', paymentTerms: ' ' };
+  const presentation = { mode: 'draft', stamp };
+  const quote = renderQuotation(draft, company, '', presentation);
+  const memo = renderSalesDocument({ ...draft, kind: 'MEMO', payments: [], issuer: ' ', demo: false }, company, '', presentation);
+  for (const html of [quote, memo]) {
+    assert.ok(html.includes(`@bottom-left{content:"${stamp}"`));
+    assert.ok(html.includes(`<p class="document-stamp">${stamp}</p>`));
+    assert.doesNotMatch(html, /<h2>(Terms|Terms & Conditions|Payment terms|Payment Terms)<\/h2>|Prepared by/i);
+  }
+  assert.match(memo, /class="sales-summary">.*Grand total.*Paid amount.*Balance due/);
+});
+
 test('quotation draft supports client phone validation and prints phone in prepared-for block', async () => {
   const { renderQuotation, emptyQuotation } = await import('../lib/business/documents.ts');
   const { quotationSchema } = await import('../lib/business/validation.ts');

@@ -2,11 +2,11 @@
 
 # AIA Home Solutions BD
 
-**English-Language Public Catalog & RBAC-Protected Business Operations Platform**
+**Version 2.0 · English-Language Public Catalog & RBAC-Protected Business Operations Platform**
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-6.19.3-2D3748?style=for-the-badge&logo=prisma&logoColor=white)](https://www.prisma.io/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![pnpm](https://img.shields.io/badge/pnpm-12.16.1-F69220?style=for-the-badge&logo=pnpm&logoColor=white)](https://pnpm.io/)
@@ -22,8 +22,8 @@
 **AIA Home Solutions BD** is an English-language public catalog and authenticated business management platform built on Next.js 16.5 and PostgreSQL.
 
 - **Public Storefront (`/`)**: Published product, service, and project catalogs; editorial content; verified customer reviews; customer quotation requests; careers; and adaptive light/dark themes.
-- **Business Workspace (`/[lang]/admin`)**: Role-based management of products, inventory, quotations, sales memos, payments, returns, customers, operational/financial reports, audit logs, media library, and A4 PDF document archival.
-- **Customer Portal (`/[lang]/account`)**: Shared dashboard navigation and quotation counts for empty and populated accounts, with sign-out confirmation and A4 quotation PDFs.
+- **Business Workspace (`/admin`)**: Role-based management of products, inventory, quotations, sales memos, payments, returns, customers, operational/financial reports, audit logs, media library, and A4 PDF document archival.
+- **Customer Portal (`/account`)**: Quotation summary, status, detail and A4 preview for issued quotations shared with the signed-in customer.
 - **Security Architecture**: Phone-first sign-in, optional Google OAuth, strict four-tier RBAC (`SUPER_ADMIN`, `ADMIN`, `STAFF`, `CUSTOMER`), and single-use TOTP step-up confirmation on protected Administration writes and administrator password changes.
 
 ---
@@ -32,16 +32,18 @@
 
 | Area | Technology |
 | :--- | :--- |
-| **Framework** | Next.js 16.5 (App Router, Turbopack, `cacheComponents`, `proxy.ts`), React 19.3, TypeScript 5 |
+| **Framework** | Next.js 16.5 (App Router, Turbopack, `cacheComponents`, `proxy.ts`), React 19.3, TypeScript 6 |
 | **Styling** | Tailwind CSS v4 + custom CSS layers in `app/*.css` |
 | **Data & Auth** | PostgreSQL, Prisma 6.19.3, Better Auth 1.7 (`twoFactor`), Zod 4 |
 | **Media & Documents** | S3-compatible storage (Cloudflare R2), `sharp`, `qrcode`, `playwright-core` (A4 PDFs) |
 | **Email** | Resend (queue + webhook + worker) |
-| **Tooling** | pnpm 12.16.1, Node 22.18+ or 24.7+, ESLint 9 |
+| **Tooling** | pnpm 12.16.1, Node 26 LTS, ESLint 9 |
 
 ---
 
 ## Homepage and media
+
+The split homepage hero frames its published image or video beside the headline and actions. The storefront, account, and workspace use the same warm light and dark palettes. [Design system](design.md)
 
 Open **Admin → Homepage** to edit the hero copy, calls to action, YouTube video, fallback image, and footer copy. Use **Preview homepage draft** to review changes privately and **Publish** to update the storefront. The page links to Contact Info, Company Settings and the catalog, service, project and review modules.
 
@@ -49,8 +51,8 @@ Attach images by uploading a JPEG, PNG or WebP up to 3 MB, or by choosing a read
 
 ## Prerequisites
 
-- **Node.js**: `22.18+` in the 22.x series or `24.7+` in the 24.x series (CI uses Node 24). Password verification uses the native Argon2id implementation when available and the portable implementation otherwise.
-- **pnpm**: `12.16.1` via Corepack (`corepack enable`).
+- **Node.js**: `26.15.0` (Node 26 LTS, pinned in `.nvmrc`). Password verification uses the native Argon2id implementation when available and the portable implementation otherwise.
+- **pnpm**: `12.16.1` using a separately installed Corepack or pnpm.
 - **Docker**: Required for running the local PostgreSQL service.
 
 ---
@@ -85,7 +87,7 @@ Open **[http://localhost:3000](http://localhost:3000)**. `proxy.ts` permanently 
 
 ## Environment Variables
 
-For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABASE_URL`, `DIRECT_URL` and any Compose settings in `.env` for Prisma and Docker. Next.js can read auth and storage settings from `.env.local`. Define each setting once and keep both files private. See [Cloudflare R2 setup](docs/cloudflare-r2.md) for bucket placement and storage checks.
+For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABASE_URL`, `DIRECT_URL` and any Compose settings in `.env` for Prisma and Docker. Next.js can read auth and storage settings from `.env.local`. Define each setting once and keep both files private. See [Cloudflare R2 setup](docs/archive/cloudflare-r2.md) for bucket placement and storage checks.
 
 | Group | Variables |
 | :--- | :--- |
@@ -103,7 +105,9 @@ For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABAS
 ```text
 ├── proxy.ts            # English canonical routing and legacy redirects
 ├── app/
-│   ├── [lang]/         # Localized pages: public, login, onboarding, security, account, admin
+│   ├── (public)/      # English storefront routes
+│   ├── admin/         # Authenticated workspace routes
+│   ├── account/       # Customer portal
 │   └── api/            # Auth proxy, admin dispatcher, security, onboarding, portal, requests, careers, media, email
 ├── components/         # site/, auth/, admin/, ui/
 ├── lib/
@@ -111,7 +115,7 @@ For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABAS
 │   └── server/         # Server-only auth, RBAC, MFA, CMS, catalog, storage, email queue
 ├── prisma/             # schema.prisma and migrations
 ├── scripts/            # Tests, DB tools, verification scripts
-└── docs/               # Architecture, deployment, database, status, and changelog
+└── docs/               # Architecture, product specification, and historical archive
 ```
 
 ---
@@ -120,13 +124,13 @@ For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABAS
 
 - **Authentication & Phone Binding**: Better Auth resolves a phone number or email to a credential account and accepts Google OAuth when configured. Google sign-in sends `prompt=select_account`. Users who sign in with Google complete phone binding before entering the workspace or customer portal.
 - **Role-Based Access Control (RBAC)**: The server validates the live session and role tier (`SUPER_ADMIN`, `ADMIN`, `STAFF`, `CUSTOMER`) on every protected request. The database protects the provisioned `SUPER_ADMIN` record, `STAFF` accounts are restricted to assigned operational views, and `CUSTOMER` accounts use the quotation portal.
-- **Transactional TOTP Step-Up Verification**: Administrator sign-in does not prompt for TOTP. Instead, `SUPER_ADMIN` and `ADMIN` accounts enroll an authenticator (`/[lang]/security/mfa-setup`) and supply a fresh 6-digit code when saving protected Administration changes—including account management, company settings, and document defaults—or when changing their own passwords. Each code is consumed atomically in the same database transaction as the write. Customer password changes require their current password.
-- **Admin Profile & Security (`/[lang]/admin/settings?tab=account`)**:
+- **Transactional TOTP Step-Up Verification**: Super Admin sessions require a verified authenticator. Protected Administration changes and administrator password changes require a fresh 6-digit code. Each code is consumed atomically in the same database transaction as the write. Customer password changes require their current password.
+- **Admin Profile & Security (`/admin/settings?tab=account`)**:
   - Strictly restricted to `SUPER_ADMIN` and `ADMIN` roles (`STAFF` and `CUSTOMER` receive HTTP `403` and do not see the UI entry point).
   - Eligible administrators can update `displayName` while `phone` and `email` remain read-only and immutable (`PATCH /api/admin/profile` rejects `phone` modifications with `403 PHONE_IMMUTABLE`).
   - Password changes require the current password plus a fresh 6-digit MFA code and revoke other active sessions.
   - Authenticator rotation requires a current 6-digit MFA code, generates a new QR code, setup key, and recovery codes, and commits only after verifying a code from the new app so cancelling mid-rotation never locks out the account.
-- **Initial MFA Enrollment (`/[lang]/security/mfa-setup`)**: Hides the password step once the QR code, setup key, and recovery codes are generated, rendering recovery codes in a responsive wrap-safe grid across mobile and desktop themes.
+- **Initial MFA Enrollment (`/security/mfa-setup`)**: Hides the password step once the QR code, setup key, and recovery codes are generated, rendering recovery codes in a responsive wrap-safe grid across mobile and desktop themes.
 - **Public Storefront Integrity**: Reads published catalog data, verified reviews, and approved editorial records, keeping views cleanly empty when no published records match.
 
 ---
@@ -140,7 +144,7 @@ For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABAS
 | `pnpm start` | Serve the production build |
 | `pnpm lint` | Run ESLint 9 |
 | `pnpm exec tsc --noEmit` | Run TypeScript type check |
-| `pnpm test` | Run all 7 `node --test` suites |
+| `pnpm test` | Run the repository test suites |
 | `pnpm db:generate` | Generate Prisma Client |
 | `pnpm db:migrate` | Create and apply development migration |
 | `pnpm db:deploy` | Apply pending migrations to target database |
@@ -168,11 +172,11 @@ pnpm audit --audit-level low
 
 - **CI & Layout Verification**: The pull-request workflow uses an unreachable placeholder database and disables the business feature for the production build. Use a disposable PostgreSQL database for authenticated integration checks. With a local server running, `node scripts/verify-header-navigation.mjs` checks the header, footer and hero at `320px`, `375px`, `1024px`, and `1440px` (set `AIA_TEST_BASE` for a different loopback URL or `AIA_TEST_CHROME` for an installed Chrome executable). Set `AIA_TEST_REQUIRE_HERO_VIDEO=true` to require a published video fixture and exercise the background player with its network responses mocked.
 - **Engineering Notes**:
-  - Pages reading `headers()`, `cookies()`, or runtime env flags must call `await connection()` inside a `<Suspense>`-wrapped child (see `app/[lang]/login/page.tsx`).
+  - Pages reading `headers()`, `cookies()`, or runtime env flags must call `await connection()` inside a `<Suspense>`-wrapped child (see `app/login/page.tsx`).
   - Mutating API handlers must call `requireOrigin(request)` and validate payloads with Zod `.strict()` schemas.
-  - Keep `suppressHydrationWarning` on `<html>` and `<body>` in `app/[lang]/layout.tsx`.
+  - Keep `suppressHydrationWarning` on `<html>` and `<body>` in `app/layout.tsx`.
   - Next.js 16 differs from older versions; consult `node_modules/next/dist/docs/` before using its APIs.
-  - On the `dev` branch, update [`docs/dev-changelog.md`](docs/dev-changelog.md).
+  - On the `dev` branch, update [`docs/dev-changelog.md`](docs/archive/dev-changelog.md).
 
 ---
 
@@ -182,18 +186,22 @@ Docker (standalone output via `BUILD_STANDALONE=1`) and Vercel (native Next.js o
 
 ### Vercel + Supabase Checklist
 
-1. **Runtime & Package Manager**: Pin Node `24.x` and set `ENABLE_EXPERIMENTAL_COREPACK=1` in Vercel project settings so `pnpm@12.16.1` runs `prisma generate && next build && node scripts/package-pdf-assets.mjs`. Leave `BUILD_STANDALONE` unset on Vercel (Prisma automatically targets `rhel-openssl-3.0.x` on Vercel and `debian-openssl-3.0.x` in Docker; set `PRISMA_CLI_BINARY_TARGETS` only if sharing a local build across mismatched Linux OpenSSL distros).
+1. **Runtime & Package Manager**: Select Node `26.x` and set `ENABLE_EXPERIMENTAL_COREPACK=1` in Vercel project settings so `pnpm@12.16.1` runs `prisma generate && next build && node scripts/package-pdf-assets.mjs`. Leave `BUILD_STANDALONE` unset on Vercel (Prisma automatically targets `rhel-openssl-3.0.x` on Vercel and `debian-openssl-3.0.x` in Docker; set `PRISMA_CLI_BINARY_TARGETS` only if sharing a local build across mismatched Linux OpenSSL distros).
 2. **Supabase URLs**: Set `DATABASE_URL` to the Supabase **Transaction pooler** (`:6543/postgres?pgbouncer=true`) and `DIRECT_URL` to the **Session pooler** (`:5432/postgres`), URL-encoding reserved password characters (such as `@` → `%40`).
 3. **Auth & MFA**: Set `BETTER_AUTH_URL` to the canonical `https://` production origin (non-HTTPS URLs outside loopback fail closed), provide a random 32+ byte `BETTER_AUTH_SECRET`, and set `AIA_BUSINESS_ENABLED=true` and `AIA_MFA_ENABLED=true`.
 4. **Migrations & Super Admin Bootstrap**: From a trusted operator shell targeting the target database, run `prisma migrate deploy` (uses `DIRECT_URL`), then run `node --env-file=.env.local scripts/provision-root.mjs` once with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PHONE` set, complete onboarding + TOTP MFA enrollment, and delete the local `.onboarding/` directory immediately.
 
 ---
 
+### VPS or Docker
+
+Build the repository Dockerfile and run the final `runner` stage. Inject runtime variables through the VPS orchestrator or a private env file. Put the container behind an HTTPS reverse proxy on port 3000. Keep PostgreSQL private and back it up independently. Configure a private R2 bucket and a supported remote Chromium endpoint for archived PDFs. See the [Docker and VPS deployment guide](docs/archive/deployment.md).
+
 ## Documentation
 
-| Category | Links |
-| :--- | :--- |
-| **Release & Status** | [Dev changelog](docs/dev-changelog.md) · [Phase B status](docs/phase-b-status.md) · [Release checklist](docs/phase-b-release-checklist.md) · [Final release readiness](docs/final-release-readiness.md) |
-| **Architecture & Data** | [Product blueprint](docs/product-blueprint.md) · [Data store plan](docs/data-store-logic.md) · [Database & backups](docs/database.md) |
-| **Deployment** | [Docker / Dokploy deployment](docs/deployment.md) · [Vercel preview preparation](docs/vercel-preview-preparation.md) |
-| **Historical Reports** | [Phase A](docs/phase-a-report.md) · [Phase A.1](docs/phase-a1-report.md) |
+- [Design system](design.md)
+- [Architecture](docs/architecture.md)
+- [Version 2.0 product specification](docs/product-spec-v2.md)
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+- [Historical documentation](docs/archive/README.md)

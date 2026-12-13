@@ -8,7 +8,7 @@ export function InfoImage({ image, primary = false }: {
   primary?: boolean;
 }) {
   return <div className="info-image">
-    <Image src={image.src} alt={image.alt} fill sizes={primary
+    <Image src={image.src} alt={image.alt} fill loading={primary ? "eager" : undefined} sizes={primary
       ? "(max-width: 767px) 100vw, 640px"
       : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 400px"} />
   </div>;
@@ -31,7 +31,11 @@ export function InfoSections({ page, sections }: {
             <span className="info-certificate-action"><Icon name="diagonal" /></span>
           </a>
         ) : <InfoImage image={image} />)}
-        {text && <p className="info-section-text">{text}</p>}
+        {text && <div className="info-section-text">
+          {text.split(/\r?\n(?:[^\S\n]*\r?\n)+/).map((paragraph, position) => (
+            paragraph.trim() && <p key={position}>{paragraph}</p>
+          ))}
+        </div>}
         {list && <ul>{list.split(/\r?\n/).map((item, position) => item.trim() && <li key={position}>{item.trim()}</li>)}</ul>}
       </section>
     ))}

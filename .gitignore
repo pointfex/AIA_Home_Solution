@@ -121,3 +121,16 @@ skills-lock.json
 
 # Local design reference
 /colours.pdf
+
+# Local editor, test and scratch artifacts
+.idea
+.vscode
+.codex
+*.old
+*.bak.*
+playwright/.cache
+blob-report
+screenshots
+uploads
+tmp
+.tmp

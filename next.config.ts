@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   // Docker builds opt in; ordinary/Vercel builds must not copy local env files.
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   images: {
     // Never let the public optimizer cache permission-checked API responses.
     localPatterns: [
@@ -31,7 +32,15 @@ const nextConfig: NextConfig = {
         {key:'X-Frame-Options',value:'DENY'},
         {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
         {key:'Permissions-Policy',value:'camera=(), microphone=(), geolocation=()'},
-        {key:'Content-Security-Policy',value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"},
+        {key:'Content-Security-Policy',value:[
+          "frame-ancestors 'none'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "form-action 'self'",
+          "frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com https://maps.google.com https://www.google.com",
+          // The App Router and theme initialization emit inline scripts.
+          `script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
+        ].join('; ')},
         ...(process.env.VERCEL_ENV==='production'||(process.env.NODE_ENV==='production'&&process.env.VERCEL_ENV!=='preview')?[{key:'Strict-Transport-Security',value:'max-age=31536000'}]:[]),
       ]},
       ...preview,

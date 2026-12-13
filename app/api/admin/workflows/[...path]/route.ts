@@ -35,6 +35,7 @@ async function handle(request:Request,{params}:{params:Promise<{path:string[]}>}
    else{if(id||action)throw new HttpError(404,'UNKNOWN_ACTION');result=await emailHistory();}
   }else{
    const body=await jsonBody(request);
+   if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpError(422,"INVALID_INPUT");
    if(resource==='tasks'&&!action)result=await saveTask(actor,id,body);
    else if(resource==='applications'&&id&&!action)result=await updateApplication(actor,id,body);
    else if(resource==='returns'){if(!id&&!action)result=await createReturn(actor,body);else if(id&&['approve','post','cancel'].includes(action))result=await returnAction(actor,id,action,body);else if(id&&action==='credit-note')result=await issueCreditNote(actor,id,body);else if(id&&action==='refund')result=await recordRefund(actor,id,body);else throw new HttpError(404,'UNKNOWN_ACTION');}

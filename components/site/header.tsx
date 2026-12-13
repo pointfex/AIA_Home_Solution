@@ -16,8 +16,8 @@ type Destination = { label: string; href: string };
 
 const works: Destination[] = [
   { label: "Overview", href: "/our-works" },
-  { label: "Clients", href: "/our-works#clients" },
-  { label: "Projects", href: "/projects" },
+  { label: "Clients", href: "/our-works?view=clients#clients" },
+  { label: "Projects", href: "/our-works?view=projects#projects" },
 ];
 
 function matchesRoute(path: string, href: string) {
@@ -49,8 +49,15 @@ function Disclosure({ label, name, className = "", active, lang, hover = false, 
     function dismiss(event: PointerEvent) {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setMode(null);
     }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) setMode(null);
+    }
     document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
   }, [open]);
 
   return (
@@ -63,7 +70,7 @@ function Disclosure({ label, name, className = "", active, lang, hover = false, 
       }}
       onPointerLeave={() => {
         if (!root.current?.contains(document.activeElement)) {
-          setMode((current) => current === "hover" ? null : current);
+          setMode((current) => current === "hover" || current === "restore-focus" ? null : current);
         }
       }}
       onBlur={(event) => {
@@ -183,14 +190,14 @@ function Navigation({ path, info, close }: { path: string; info: InfoNavigation;
 
   return (
     <>
-      {link("HOME", "/")}
-      <Disclosure label="PRODUCT" hover={!mobile} active={matchesRoute(path, "/products")}>
+      {link("Home", "/")}
+      <Disclosure label="Products" hover={!mobile} active={matchesRoute(path, "/products")}>
         {(dismiss) => <ProductCategories close={close ?? dismiss} />}
       </Disclosure>
-      {link("SERVICE", "/services")}
-      {group("OUR WORKS", works)}
-      {link("CAREER", "/careers")}
-      {link("CONTACT US", "/contact")}
+      {link("Services", "/services")}
+      {group("Our Works", works)}
+      {link("Careers", "/careers")}
+      {link("Contact", "/contact")}
       <Disclosure className="storefront-info-disclosure" lang={info.locale}
         label={<span>{info.label}</span>} hover={!mobile} active={matchesRoute(path, info.href)}>
         {(dismiss) => (
@@ -241,7 +248,7 @@ function QuoteCart({ active }: { active: boolean }) {
 
 function LoginLink() {
   return (
-    <Link className="storefront-account" href="/login" aria-label="Account">
+    <Link className="storefront-account" href="/login" aria-label="Sign in or create an account">
       <Icon name="user" />
     </Link>
   );

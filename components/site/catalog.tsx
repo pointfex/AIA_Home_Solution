@@ -70,9 +70,9 @@ export function Catalog({
   const collection = collections.includes(params.get("collection") as (typeof collections)[number])
     ? params.get("collection")!
     : "";
-  const availability = ["in-stock", "pre-order", "out-of-stock"].includes(params.get("availability") || "")
-    ? params.get("availability")!
-    : "";
+  const requestedAvailability = params.get("availability");
+  const availability = requestedAvailability === "in-stock" || requestedAvailability === "pre-order"
+    ? requestedAvailability : "";
   const brand = cameraBrands.includes(params.get("brand") as (typeof cameraBrands)[number])
     ? params.get("brand")!
     : "";
@@ -291,7 +291,6 @@ export function Catalog({
               <div className="segmented-pills">
                 {[
                   { id: "", label: "All" },
-                  { id: "out-of-stock", label: "Out of stock" },
                   { id: "in-stock", label: "In Stock" },
                   { id: "pre-order", label: "Pre Order" },
                 ].map((opt) => (
@@ -356,7 +355,7 @@ export function Catalog({
                 )}
                 {availability && (
                   <button type="button" className="filter-chip" onClick={() => update("availability", "")}>
-                    <span>{availability === "out-of-stock" ? "Out of stock" : availability === "in-stock" ? "In Stock" : "Pre Order"}</span>
+                    <span>{availability === "in-stock" ? "In Stock" : "Pre Order"}</span>
                     <Icon name="close" />
                   </button>
                 )}
@@ -428,16 +427,20 @@ export function Catalog({
           </nav>
         )}
 
-        {!visible.length && <div className="empty-state">
-          <p>{d.noResults}</p>
-          <button
-            type="button"
-            className="button button-outline"
-            onClick={clearAll}
-          >
-            {d.clear}
-          </button>
-        </div>}
+        {!visible.length && (
+          <div className="empty-state">
+            <p>{products.length === 0 ? "No products are currently published." : d.noResults}</p>
+            {products.length > 0 && hasFilters && (
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={clearAll}
+              >
+                {d.clear}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

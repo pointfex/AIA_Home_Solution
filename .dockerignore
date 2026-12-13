@@ -93,4 +93,17 @@ skills-lock.json
 
 # Local design reference
 /colours.pdf
-.env.example
+
+# Local editor, test and scratch artifacts
+**/.DS_Store
+**/.idea
+**/.codex
+**/*.old
+**/*.bak.*
+**/playwright/.cache
+**/blob-report
+**/screenshots
+**/uploads
+**/tmp
+**/.tmp
+!/.env.example

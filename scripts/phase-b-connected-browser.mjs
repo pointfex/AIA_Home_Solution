@@ -25,7 +25,7 @@ try{
   const requests=await b.evaluate('fetch("/api/admin/requests").then(r=>r.json())');assert(!requests.some(r=>r.guest?.name==='LOCAL VERIFICATION ONLY'&&r.guest?.email?.endsWith('@example.invalid')));
   assert.equal(result.requests,await db.customerRequest.count({where:{archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}}}));
  });
- const output='docs/phase-b-review';mkdirSync(output,{recursive:true});
+ const output='docs/archive/phase-b-review';mkdirSync(output,{recursive:true});
  for(const width of [1440,390])for(const theme of ['light','dark'])await check(`Premium dashboard at ${width}px in ${theme}`,async()=>{
   await b.viewport(width,1050);await b.navigate(base+'/en/admin/dashboard');await b.until('!!document.querySelector(".a-kpi")');
   await b.evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)};document.documentElement.style.colorScheme=${JSON.stringify(theme)}`);

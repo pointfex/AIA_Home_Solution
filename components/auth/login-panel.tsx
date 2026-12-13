@@ -19,6 +19,7 @@ import {
 } from "@/lib/business/auth-identity.mjs";
 import {href,type Locale} from "@/lib/i18n";
 import {media} from "@/lib/public-content";
+import {ThemeToggle} from "@/components/site/theme-toggle";
 
 type AuthMode="signin"|"register";
 type FieldErrors={
@@ -52,10 +53,10 @@ const apiErrors:Record<string,string>={
 function GoogleMark(){
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.01h3.89c2.28-2.1 3.53-5.19 3.53-8.88Z"/>
-      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.89-3.01c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.77-2.11-6.72-4.96H1.27v3.11A12 12 0 0 0 12 24Z"/>
-      <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4.01-3.11Z"/>
-      <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.79l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.11C6.23 6.87 8.88 4.76 12 4.76Z"/>
+      <path fill="var(--sf-oauth-blue)" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.01h3.89c2.28-2.1 3.53-5.19 3.53-8.88Z"/>
+      <path fill="var(--sf-oauth-green)" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.89-3.01c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.77-2.11-6.72-4.96H1.27v3.11A12 12 0 0 0 12 24Z"/>
+      <path fill="var(--sf-oauth-yellow)" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4.01-3.11Z"/>
+      <path fill="var(--sf-oauth-red)" d="M12 4.76c1.76 0 3.34.61 4.58 1.79l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.11C6.23 6.87 8.88 4.76 12 4.76Z"/>
     </svg>
   );
 }
@@ -184,6 +185,8 @@ export function LoginPanel({
       setFieldErrors(errors);
       setMessage("Please fix the highlighted fields before continuing.");
       setMessageTone("error");
+      const form = event.currentTarget;
+      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     setBusy(true);
@@ -264,6 +267,7 @@ export function LoginPanel({
             <Icon name="arrow"/>
             Back to Website
           </Link>
+          <ThemeToggle className="auth-theme-toggle button button-outline" />
         </div>
 
         <div className="auth-card-shell">
@@ -285,11 +289,10 @@ export function LoginPanel({
             </header>
 
             {!bindPhone&&(
-              <div className="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
+              <div className="auth-mode-tabs" role="group" aria-label="Account options">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={!isRegister}
+                  aria-pressed={!isRegister}
                   className="auth-mode-tab"
                   disabled={busy}
                   onClick={()=>switchMode("signin")}
@@ -298,8 +301,7 @@ export function LoginPanel({
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={isRegister}
+                  aria-pressed={isRegister}
                   className="auth-mode-tab"
                   disabled={busy}
                   onClick={()=>switchMode("register")}
@@ -343,7 +345,7 @@ export function LoginPanel({
               </>
             )}
 
-            <form onSubmit={submit} noValidate>
+            <form onSubmit={submit} noValidate aria-busy={busy} aria-labelledby={`${baseId}-title`}>
               <fieldset disabled={busy||!configured}>
                 <legend className="sr-only">{title}</legend>
 
@@ -585,7 +587,7 @@ export function LoginPanel({
         <footer className="auth-bottom">
           <p>© 2026 AI Home Solution BD Limited</p>
           <nav className="auth-footer-links" aria-label="Legal and site links">
-            <Link href={href(locale,"terms")}>Terms &amp; Conditions</Link>
+            <Link href={href(locale,"info/terms")}>Terms &amp; Conditions</Link>
             <Link href={href(locale,"info/privacy")}>Privacy Policy</Link>
             <Link href={href(locale)}>Back to Website</Link>
           </nav>

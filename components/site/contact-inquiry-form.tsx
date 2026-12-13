@@ -89,6 +89,10 @@ export function ContactInquiryForm({ locale }: { locale: Locale }) {
       setSubmitError(
         ("Please check the highlighted fields before sending."),
       );
+      const formEl = event.currentTarget;
+      requestAnimationFrame(() => {
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
       return;
     }
 

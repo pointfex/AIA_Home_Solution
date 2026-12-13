@@ -117,11 +117,6 @@ export function Hero({ preview }: { preview?: ReturnType<typeof homepagePresenta
 
   return (
     <section className="storefront-hero" aria-labelledby={titleId}>
-      <div className="storefront-hero-backdrop" aria-hidden="true">
-        <Image src={image} alt="" fill sizes="100vw" fetchPriority={preview ? "auto" : "high"} loading="eager" />
-      </div>
-      {playing && videoId && <HeroVideo key={videoId} videoId={videoId} onFailure={onVideoFailure} />}
-      <div className="storefront-hero-scrim" aria-hidden="true" />
       <div className="storefront-wrap storefront-hero-inner">
         <div className="storefront-hero-copy">
           <p className="storefront-eyebrow">{eyebrow}</p>
@@ -144,6 +139,12 @@ export function Hero({ preview }: { preview?: ReturnType<typeof homepagePresenta
               </button>
             )}
           </div>
+        </div>
+        <div className="storefront-hero-media">
+          <div className="storefront-hero-backdrop" aria-hidden="true">
+            <Image src={image} alt="" fill sizes="(max-width: 767px) 100vw, 55vw" fetchPriority={preview ? "auto" : "high"} loading="eager" />
+          </div>
+          {playing && videoId && <HeroVideo key={videoId} videoId={videoId} onFailure={onVideoFailure} />}
         </div>
       </div>
     </section>

@@ -12,11 +12,8 @@ import {
   type SalesDraft,
   type PaymentEntry,
 } from "@/lib/business/sales";
-import {
-  demoToday,
-  type DemoDataset,
-  type DemoProduct,
-} from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
+import { previewDate as demoToday } from "./preview-calendar";
 import {
   blurNormalizeDecimal,
   CatalogPicker,
@@ -30,6 +27,7 @@ export function MemoStudio({
   draft,
   setDraft,
   company,
+  stamp,
   fontCss,
   dataset,
   products,
@@ -41,6 +39,7 @@ export function MemoStudio({
   draft: SalesDraft;
   setDraft: (d: SalesDraft) => void;
   company: CompanySnapshot;
+  stamp?: string;
   fontCss: string;
   dataset: DemoDataset;
   products: DemoProduct[];
@@ -92,8 +91,8 @@ export function MemoStudio({
       company,
       fontCss,
       previewMode === "draft"
-        ? { mode: "draft" }
-        : { mode: "demo-issued", number: `DEMO-${safe.kind}-2026-PREVIEW` },
+        ? { mode: "draft", stamp }
+        : { mode: "demo-issued", number: `DEMO-${safe.kind}-2026-PREVIEW`, stamp },
     ),
   );
   let summary: ReturnType<typeof paymentSummary> | null = null;
@@ -195,7 +194,7 @@ export function MemoStudio({
             {connected ? "Reset form" : "New custom memo"}
           </Button>
           <Button disabled={!!connected && (!connected.canSave || connected.busy)} onClick={save}>
-            {connected ? `Save ${titles[draft.kind]}` : "Save local draft"}
+            {connected ? connected.busy ? "Saving…" : `Save ${titles[draft.kind]}` : "Save local draft"}
           </Button>
         </div>
       </div>

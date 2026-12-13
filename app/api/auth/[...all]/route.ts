@@ -7,7 +7,7 @@ import {hashPassword,verifyPassword} from "@/lib/server/auth-password";
 import {recoveryDigest} from "@/lib/server/auth-recovery";
 import {MFA_SETUP_PATH,verifyAndConsumeAdminTotp} from "@/lib/server/administration-step-up";
 import {sensitiveSession} from "@/lib/server/sensitive-session";
-import {audit,currentIdentity,enforceRateLimit,HttpError,jsonBody,requireOrigin,serializable,trustedClientIp} from "@/lib/server/security";
+import {audit,currentIdentity,enforceRateLimit,HttpError,jsonBody,limitPublicRequest,requireOrigin,serializable,trustedClientIp} from "@/lib/server/security";
 import {
   EMAIL_MAX,
   FULL_NAME_MAX,
@@ -72,17 +72,16 @@ async function limit(request:Request,operation:string,identity=trustedClientIp(r
   await serializable(tx=>enforceRateLimit(tx,`auth:${operation}:${key}`,10,15*60*1000));
 }
 
-async function register(request:Request,raw:unknown){
+async function register(raw:unknown){
   const input=registration.parse(raw);
-  await limit(request,"register");
   const credential=await hashPassword(input.password);
   const address=input.email?.toLowerCase();
   await serializable(async tx=>{
     const existingPhone=await tx.user.findUnique({where:{phone:input.phone},select:{id:true}});
-    if(existingPhone)throw new HttpError(409,"PHONE_ALREADY_REGISTERED");
+    if(existingPhone)return;
     if(address){
       const existingEmail=await tx.user.findUnique({where:{email:address},select:{id:true}});
-      if(existingEmail)throw new HttpError(409,"EMAIL_ALREADY_REGISTERED");
+      if(existingEmail)return;
     }
     const role=await tx.role.upsert({where:{name:"Customer"},create:{name:"Customer",kind:"CUSTOMER"},update:{}});
     if(role.kind!=="CUSTOMER")throw new HttpError(503,"REGISTRATION_UNAVAILABLE");
@@ -92,6 +91,9 @@ async function register(request:Request,raw:unknown){
       customer:{create:{name:input.name,email:address,phone:input.phone}},
     }});
     await tx.account.create({data:{providerId:"credential",accountId:user.id,userId:user.id,password:credential}});
+  }).catch(error=>{
+    const target=error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2002"?error.meta?.target:undefined;
+    if(!Array.isArray(target)||!target.some(field=>field==="phone"||field==="email"))throw error;
   });
   return Response.json({registered:true},{status:201,headers:privateHeaders});
 }
@@ -190,8 +192,10 @@ async function handle(request:Request) {
     if(path==="/two-factor/generate-backup-codes"&&!await sensitiveSession(request.headers))throw new HttpError(403,"RECENT_PASSWORD_AND_MFA_REQUIRED");
     if(request.method==="POST"){
       requireOrigin(request);
+      if(path==="/register")await limitPublicRequest(request,"register",10);
+      if(path==="/sign-in/email"||path==="/sign-in/social")await limitPublicRequest(request,"sign-in",20);
       const raw=await jsonBody(request);
-      if(path==="/register")return await register(request,raw);
+      if(path==="/register")return await register(raw);
       if(path==="/bind-phone")return await bindPhone(request,raw);
       if(path==="/change-password")return await changeOwnPassword(request,raw);
       let body:unknown=raw;
@@ -201,12 +205,9 @@ async function handle(request:Request) {
         const input=login.parse(raw);
         const normalized=normalizePhone(input.email);
         const matched=normalized
-          ? await prisma.user.findUnique({where:{phone:normalized},select:{email:true,disabledAt:true,suspendedAt:true}})
-          : await prisma.user.findUnique({where:{email:email.parse(input.email)},select:{email:true,disabledAt:true,suspendedAt:true}});
-        if(matched?.disabledAt){
-          throw new HttpError(403,matched.suspendedAt?"ACCOUNT_SUSPENDED":"ACCOUNT_DEACTIVATED");
-        }
-        body={...input,email:matched?.email??"unknown"+internalEmailSuffix};
+          ? await prisma.user.findUnique({where:{phone:normalized},select:{email:true,disabledAt:true}})
+          : await prisma.user.findUnique({where:{email:email.parse(input.email)},select:{email:true,disabledAt:true}});
+        body={...input,email:matched&&!matched.disabledAt?matched.email:"unknown"+internalEmailSuffix};
       }
       if(path==="/sign-in/social"){
         z.object({provider:z.literal("google")}).strict().parse(raw);

@@ -1,5 +1,5 @@
 // PLAN ONLY. There is no database adapter in Phase A.1 and no CLI apply path.
-import { demoSeedPlan } from "../lib/business/demo-seed.ts";
+import { demoSeedPlan } from "./fixtures/workspace-seed.ts";
 if (process.argv.includes("--apply"))
   throw Error(
     "Database seeding is unavailable. Review and approve an isolated target and implement/test its adapter in Phase B.",

@@ -1,6 +1,6 @@
 "use client";
 import {useSearchParams} from 'next/navigation';
-import {useDeferredValue,useState} from 'react';
+import {useDeferredValue,useEffect,useState} from 'react';
 import {Icon} from '@/components/ui/icon';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatAdminError} from '@/lib/admin/format-error';
@@ -71,9 +71,16 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const [requestPage,setRequestPage]=useState(1),[chosenRequest,setChosenRequest]=useState<RequestRow|null>(null);
  const requestMatches=useRemote<RequestRow[]>(hasAccess(actor,'requests.view')?`requests?page=${requestPage}&q=${encodeURIComponent(requestLookupTerm)}`:null);
  const [savedModal,setSavedModal]=useState<{id:string;number:string;revision?:number;client:string;total:string}|null>(null);
+ const [unsaved,setUnsaved]=useState(false);
+ useEffect(()=>{
+  if(!unsaved)return;
+  function warn(event:BeforeUnloadEvent){event.preventDefault();event.returnValue='';}
+  window.addEventListener('beforeunload',warn);
+  return ()=>window.removeEventListener('beforeunload',warn);
+ },[unsaved]);
  const savedDialog=useDialogFocus(!!savedModal);
  const listQuery=searchTerm?`${resource}?page=${page}&q=${encodeURIComponent(searchTerm)}`:`${resource}?page=${page}`;
- const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot>(`${resource}/context`);
+ const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot & {stamp:string}>(`${resource}/context`);
  const sourcesQuery=!quotation&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
  const sources=useRemote<RecordRow[]>(sourcesQuery);
  const productsRemote=useRemote<{rows:ProductCatalogRow[]}>(hasAccess(actor,'products.view')?'products?page=1':null);
@@ -128,9 +135,9 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   const v=row.versions[0];
   if(!context.data)return '';
   try{
-   if(quotation&&v?.termsSnapshot?.draft)return renderQuotation(v.termsSnapshot.draft,context.data,'');
+   if(quotation&&v?.termsSnapshot?.draft)return renderQuotation(v.termsSnapshot.draft,context.data,'',{mode:'draft',stamp:context.data.stamp});
    const docDraft=parseVersionDraft(v) as SalesDraft|null;
-   if(!quotation&&docDraft)return renderSalesDocument({...docDraft,payments:docDraft.payments||[]},context.data,'');
+   if(!quotation&&docDraft)return renderSalesDocument({...docDraft,payments:docDraft.payments||[]},context.data,'',{mode:'draft',stamp:context.data.stamp});
   }catch{return '';}
   return '';
  }
@@ -144,10 +151,24 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   }
   setHtml(renderDraftPdf(row));
  }
- function reset(q?:QuotationDraft|SalesDraft){setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
- function open(row:RecordRow){const v=row.versions[0];setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
- async function openDocumentation(row:RecordRow){open(row);await loadDocumentationPdf(row);}
- function closeDocumentation(){reset();}
+ function reset(q?:QuotationDraft|SalesDraft){setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function open(row:RecordRow){const v=row.versions[0];setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function replaceDraft(action:()=>void|Promise<void>){
+  if(busy)return;
+  if(!unsaved){void action();return;}
+  confirmAction({
+   title:'Discard unsaved changes?',
+   message:'The current editor changes will be lost.',
+   confirmLabel:'Discard changes',
+   cancelLabel:'Keep editing',
+   variant:'danger',
+   onConfirm:action,
+  });
+ }
+ function openDocumentation(row:RecordRow){replaceDraft(async()=>{open(row);await loadDocumentationPdf(row);});}
+ function closeDocumentation(){replaceDraft(()=>reset());}
+ function changeQuotation(value:QuotationDraft){setUnsaved(true);setDraft(value);}
+ function changeMemo(value:SalesDraft){setUnsaved(true);setMemo(value);}
  async function work(action:()=>Promise<unknown>,successMsg='Changes saved successfully.'){if(busy)return;setBusy(true);try{await action();records.reload();notify(successMsg);}catch(e){notify(formatAdminError(e));}finally{setBusy(false);}}
  async function refresh(id:string,withPdf=false){const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(id)}`);if(rows[0]){open(rows[0]);if(withPdf)await loadDocumentationPdf(rows[0]);}}
  async function save(){
@@ -244,14 +265,14 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
      <Field label="Search messages & requests">
       <input name="sourceRequestSearch" type="search" maxLength={120} placeholder="Name, phone, email or request number" value={requestLookup} onChange={e=>{setRequestLookup(e.target.value);setRequestPage(1);}}/>
      </Field>
-     {activeRequestId&&<div className="a-side-quote-item"><div className="a-side-quote-meta"><strong>Linked request</strong><span>{linkedRequest?.reference||activeRequestId}</span></div><Button secondary onClick={()=>{setDismissedPreload(true);setRequestId('');setCustomerId('');setChosenRequest(null);notify('Request link removed. Form details kept.');}}>Remove</Button></div>}
+     {activeRequestId&&<div className="a-side-quote-item"><div className="a-side-quote-meta"><strong>Linked request</strong><span>{linkedRequest?.reference||activeRequestId}</span></div><Button secondary onClick={()=>{setUnsaved(true);setDismissedPreload(true);setRequestId('');setCustomerId('');setChosenRequest(null);notify('Request link removed. Form details kept.');}}>Remove</Button></div>}
      <div className="a-side-quote-results" role="region" aria-label="Matching messages and requests" aria-busy={requestMatches.loading}>
       {requestMatches.loading?<p role="status" className="a-support">Searching requests…</p>:requestMatches.error?<p role="alert">{requestMatches.error}</p>:!requestMatches.data?.length?<p className="a-support">No matching messages or requests.</p>:requestMatches.data.map(row=><div className="a-side-quote-item" key={row.id}>
        <div className="a-side-quote-meta"><strong>{row.contactSnapshot.name||row.guest?.name||'Guest'}</strong><span>{row.reference} · {row.contactSnapshot.phone||row.guest?.phone||row.contactSnapshot.email||row.guest?.email||'No contact number'}</span></div>
        <Button secondary disabled={row.id===activeRequestId} onClick={()=>{
         setDismissedPreload(true);setChosenRequest(row);setRequestId(row.id);setCustomerId(row.customerId||'');setAppliedSourceLabel('');
-        if(quotation)setDraft(requestToQuotation(draft,row,locale));
-        else setMemo({...memo,...requestToQuotation(memo,row,locale),sourceQuotation:null});
+        if(quotation)changeQuotation(requestToQuotation(draft,row,locale));
+        else changeMemo({...memo,...requestToQuotation(memo,row,locale),sourceQuotation:null});
         notify(`Added request ${row.reference} with customer details and items.`);
        }}>{row.id===activeRequestId?'Added':'Add'}</Button>
       </div>)}
@@ -293,7 +314,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
             const qDraft=qv?.termsSnapshot?.draft;
             const nextDraft=qDraft?structuredClone(qDraft):newQuote();
             setDismissedPreload(true);setRequestId('');setChosenRequest(null);setCustomerId(row.customerId||'');
-            setMemo({
+            changeMemo({
              ...nextDraft,
              kind:section==='invoices'?'INVOICE':'MEMO',
              date:draftDate,
@@ -318,6 +339,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
     {customers.data&&customers.data.length>0&&<Field label="CRM customer">
      <select name="linkedCustomerId" value={activeCustomerId} onChange={e=>{
       setDismissedPreload(true);
+      setUnsaved(true);
       const nextId=e.target.value;
       setCustomerId(nextId);setRequestId('');setChosenRequest(null);
       if(!nextId){notify('Customer link cleared.');return;}
@@ -376,7 +398,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
     <p className="a-overline">{documentationTitle.toUpperCase()}</p>
     <h2>{`Issued & Saved ${pluralTitle}`}</h2>
    </div>
-   <Button secondary onClick={()=>{reset();setView('prepare');}}><Icon name="plus"/> New {singularTitle.toLowerCase()}</Button>
+   <Button secondary onClick={()=>replaceDraft(()=>{reset();setView('prepare');})}><Icon name="plus"/> New {singularTitle.toLowerCase()}</Button>
   </header>
   <div className="a-filters">
    <label className="a-search-field">
@@ -446,7 +468,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   </div>
  </div>}
 
- {view==='prepare'&&editorVisible&&(quotation?<QuotationEditor quote={draft} setQuote={setDraft} company={context.data!} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel}}/>:<MemoStudio draft={memo} setDraft={setMemo} company={context.data!} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,save:()=>void save(),onNew:reset}}/>)}
+ {unsaved&&<p className="a-support" data-unsaved-commercial>Unsaved changes</p>}
+ {view==='prepare'&&editorVisible&&(quotation?<QuotationEditor quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel}}/>:<MemoStudio draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>)}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>
   <section {...savedDialog} className="a-modal a-confirm-dialog a-saved-dialog" role="dialog" aria-modal="true" aria-labelledby="quote-saved-title">
