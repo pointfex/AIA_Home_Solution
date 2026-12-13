@@ -99,7 +99,7 @@ export function LoginPanel({
   const [messageTone,setMessageTone]=useState<"error"|"success">(initialMessageType??"error");
   const [fieldErrors,setFieldErrors]=useState<FieldErrors>({});
 
-  const prefix=`/`;
+  const loginPath=href(locale,"login");
   const isRegister=mode==="register"&&!bindPhone;
   const strength=evaluatePasswordStrength(password);
 
@@ -195,7 +195,7 @@ export function LoginPanel({
     try{
       if(bindPhone){
         await send("bind-phone",{phone:normalizePhone(phone)!});
-        location.replace(`${prefix}/login`);
+        location.replace(loginPath);
         return;
       }
       if(isRegister){
@@ -208,11 +208,11 @@ export function LoginPanel({
           password,
           ...(cleanEmail.value?{email:cleanEmail.value}:{}),
         });
-        location.replace(`${prefix}/login?registered=1`);
+        location.replace(`${loginPath}?registered=1`);
         return;
       }
       await send("sign-in/email",{email:identifier.trim(),password});
-      location.replace(`${prefix}/login`);
+      location.replace(loginPath);
     }catch(error){
       setMessage(error instanceof Error?error.message:"The request could not be completed. Please try again.");
       setMessageTone("error");
@@ -569,7 +569,7 @@ export function LoginPanel({
                   disabled={busy}
                   onClick={async()=>{
                     setBusy(true);
-                    try{await send("sign-out",{});location.replace(`${prefix}/login`);}
+                    try{await send("sign-out",{});location.replace(loginPath);}
                     catch(error){
                       setMessage(error instanceof Error?error.message:"Sign-out failed.");
                       setMessageTone("error");
