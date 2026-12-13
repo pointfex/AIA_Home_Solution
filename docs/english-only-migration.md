@@ -19,4 +19,10 @@ Until cleanup is approved, saves or publications that would replace affected sto
 
 Admin CMS requests omit legacy `bn` fields, and the public-content write endpoints reject non-empty legacy translations. Existing stored drafts remain protected by the migration guard. Other legacy storage shapes still need the separately reviewed data migration.
 
+## Baseline proposal
+
+`prisma/proposals/english-only-baseline.sql` is an inactive proposal assembled from the current 11 migration files in order. It retains their SQL and transaction boundaries and changes only the credit-note locale constraint for new installations. `scripts/english-baseline.test.mjs` checks that relationship and fails if the active chain changes. The retained transaction boundaries can leave partial state if execution fails; atomicity and recovery are unverified. SQL parsing alone cannot prove that the proposal runs or preserves triggers, permissions, row security, and data behavior.
+
+Before replacing the active history, obtain approval to test migrations in disposable databases. Verify a fresh installation, compare its schema and security objects with the current chain, and verify a restored copy of an existing installation. Design and review the existing database's Prisma history reconciliation separately; do not apply the baseline to an existing database. Keep the current migration chain until both paths and rollback are verified.
+
 Before deletion, obtain and independently restore-test database and object-storage backups. The owner's choice includes deleting affected business records, issued documents, and linked files, so review the exact affected counts and consequences. `AGENTS.md` requires explicit approval before applying any database migration or destructive database command; this document does not grant that approval. Do not remove append-only or protected-user guards as a shortcut.
