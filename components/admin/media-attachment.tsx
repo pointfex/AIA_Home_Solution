@@ -187,7 +187,7 @@ export function MediaAttachmentControl({
         ref={fileInput}
         name="imageFile"
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         aria-label={`Upload ${label}`}
         hidden
         disabled={busy}

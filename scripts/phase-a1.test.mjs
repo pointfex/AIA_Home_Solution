@@ -222,13 +222,13 @@ test("Root Admin matrix denies non-root changes, root elevation and unknown scop
   assert(!admin.scopes.includes("roles.manage"));
   assert(!staff.scopes.includes("company.edit"));
 });
-test("issued-layout specimens have one DEMO badge, a number, white paper and no draft clutter", () => {
+test("issued-layout specimens retain their sample number without draft/demo badges", () => {
   const html = renderQuotation(data.quotations[0].draft, company, "", {
     mode: "demo-issued",
     number: "DEMO-QUO-2026-001",
   });
   assert(html.includes("background:#fff!important"));
-  assert.equal((html.match(/class="document-badge">DEMO/g) || []).length, 1);
+  assert.equal((html.match(/class="document-badge">DEMO/g) || []).length, 0);
   assert(!html.includes("DRAFT"));
   assert(!html.includes("Approval Pending"));
   assert(html.includes("DEMO-QUO-2026-001"));
@@ -318,4 +318,16 @@ test("schema extension remains a review proposal with independent financial reco
       .length,
     1,
   );
+});
+
+test('commercial draft PDFs omit draft/demo badges and share branded print headers',()=>{
+ const quotation=renderQuotation(data.quotations[0].draft,company);
+ const memo=renderSalesDocument(quotationToMemo(data.quotations[0]),company);
+ for(const html of [quotation,memo]){
+  assert(!html.includes('class="document-badge">DRAFT'));
+  assert(!html.includes('class="document-badge">DEMO'));
+  assert(html.includes('class="watermark"'));
+  assert(html.includes('.paper>.letterhead{position:fixed'));
+  assert(html.includes('counter(page) " / " counter(pages)'));
+ }
 });

@@ -91,12 +91,18 @@ export async function quoteAction(actor:AccessProfile,id:string,action:'submit'|
     await tx.quotationStatusEvent.create({data:{versionId:id,status:next,auditId:event.id}});return row;
   });
 }
-const memoInput=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:quotationSchema,issuer:z.string().max(160)}).strict();
+const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:quotationSchema,issuer:z.string().max(160)}).strict();
 export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
   const input=memoInput.parse(raw);quoteTotals(input.draft);const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
     let sourceCustomerId:string|null=null;
     if(input.sourceQuotationVersionId){const source=await tx.quotationVersion.findUnique({where:{id:input.sourceQuotationVersionId},include:{quotation:true}});sourceCustomerId=source?.quotation.customerId||null;if(!source||!['APPROVED','ISSUED','SENT','VIEWED','ACCEPTED'].includes(source.status))throw new HttpError(422,'APPROVED_SOURCE_REQUIRED');}
+    if(input.requestId){
+      const request=await tx.customerRequest.findUnique({where:{id:input.requestId}});
+      if(!request||request.archivedAt)throw new HttpError(422,'REQUEST_NOT_FOUND');
+      if(sourceCustomerId&&request.customerId&&sourceCustomerId!==request.customerId)throw new HttpError(422,'SOURCE_CUSTOMER_MISMATCH');
+      sourceCustomerId=sourceCustomerId||request.customerId;
+    }
     const old=input.id?await tx.businessDocument.findUnique({where:{id:input.id},include:{versions:{orderBy:{revision:'desc'},take:1}}}):null;
     if(old?.archivedAt)throw new HttpError(409,'DOCUMENT_ARCHIVED');
     if(input.id&&(!old||old.versions[0]?.revision!==input.expectedRevision))throw new HttpError(409,'STALE_REVISION');
@@ -104,7 +110,7 @@ export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
     const doc=old||await tx.businessDocument.create({data:{kind:input.kind,customerId:sourceCustomerId}});if(doc.kind!==input.kind)throw new HttpError(422,'DOCUMENT_KIND_IMMUTABLE');
     const company=await companySnapshot(tx),body=JSON.stringify({draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
     const version=await tx.documentVersion.create({data:{documentId:doc.id,revision:(old?.versions[0]?.revision||0)+1,status:'DRAFT',authorId:actor.id,subject:`${input.kind} · ${input.draft.client}`,body,locale:'en',recipientSnapshot:{client:input.draft.client,phone:input.draft.phone||'',address:input.draft.address,email:input.draft.email},companySnapshot:company,senderSnapshot:{name:input.issuer},contentHash:hash({body,company})}});
-    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision});return {id:doc.id,versionId:version.id,revision:version.revision};
+    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:input.requestId||null});return {id:doc.id,versionId:version.id,revision:version.revision};
   });
 }
 export async function documentAction(actor:AccessProfile,id:string,action:'submit'|'approve'|'issue',raw:unknown) {

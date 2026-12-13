@@ -56,7 +56,7 @@ test('documents escape hostile text, reject arbitrary logo URLs, and retain snap
   assert.ok(!html.includes('<script>') && !html.includes('https://untrusted'));
   snapshot.name = 'Updated company';
   assert.ok(html.includes('Original company') && !html.includes('Updated company'));
-  assert.ok(html.includes('class="document-badge">DRAFT') && html.includes('Not issued'));
+  assert.ok(!html.includes('class="document-badge">DRAFT') && !html.includes('Not issued'));
   assert.ok(!html.includes('Approval pending'));
   assert.ok(renderLetter({ recipient: '', designation: '', organization: '', address: '', subject: '<img>', body: 'বাংলা', date: '', sender: '', senderDesignation: '' }, company).includes('&lt;img&gt;'));
 });

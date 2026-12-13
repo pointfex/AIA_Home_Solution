@@ -266,6 +266,7 @@ test('public price visibility resolves global switch and per-product overrides a
   assert.equal(resolvePublicPriceVisibility(true, 'inherit'), true);
   assert.equal(resolvePublicPriceVisibility(true, 'hide'), false);
   assert.equal(formatPublicPrice('', 'BDT'), '');
+  assert.equal(formatPublicPrice('98999999999999.01','BDT'),'BDT 98,999,999,999,999.01');
   assert.equal(formatPublicPrice('12500', 'BDT'), 'BDT 12,500');
   assert.equal(formatPublicPrice('12500.5', 'BDT'), 'BDT 12,500.50');
   assert.equal(priceVisibilitySettingsInput.safeParse({ showPublicPrice: true, expected: false }).success, true);
@@ -354,4 +355,34 @@ test('publishedCatalogDomains preserves admin sort order and uses English names'
   assert.deepEqual(domains[0].children.map((c) => c.id), ['bullet-outdoor-cameras', 'dome-turret-ip-cameras']);
   assert.equal(domains[0].children[0].name, 'Outdoor Bullet');
   assert.equal(domains[0].children[1].name, 'Dome IP');
+});
+
+test('public request prices use exact decimals and omit absent or invalid prices', async () => {
+  const {publicLinePrice}=await import('../lib/business/public-pricing.ts');
+  assert.equal(publicLinePrice(undefined,2),undefined);
+  assert.equal(publicLinePrice({amount:'private',currency:'BDT'},2),undefined);
+  assert.equal(publicLinePrice({amount:'10',currency:'BDT'},100),undefined);
+  assert.deepEqual(publicLinePrice({amount:'100.05',currency:'BDT'},3),{unitPrice:'100.05',lineTotal:'300.15',currency:'BDT'});
+  assert.deepEqual(publicLinePrice({amount:'0',currency:'BDT'},1),{unitPrice:'0.00',lineTotal:'0.00',currency:'BDT'});
+});
+
+test('product text limits are enforced server-side for both languages', () => {
+  const product={slug:'lamp',category:'lighting',name:{en:'Lamp',bn:''},description:{en:'',bn:''},illustration:'linear',images:[],specifications:[],status:'draft',contentKind:'verified-product'};
+  assert.equal(productPublicSchema.safeParse(product).success,true);
+  assert.equal(productPublicSchema.safeParse({...product,name:{en:'',bn:''}}).success,false);
+  for(const [key,max] of [['name',160],['description',3000]])for(const lang of ['en','bn']){
+    assert.equal(productPublicSchema.safeParse({...product,[key]:{...product[key],[lang]:'x'.repeat(max)}}).success,true);
+    assert.equal(productPublicSchema.safeParse({...product,[key]:{...product[key],[lang]:'x'.repeat(max+1)}}).success,false);
+  }
+  assert.equal(productPublicSchema.safeParse({...product,specifications:[{label:{en:'x'.repeat(121),bn:''},value:{en:'',bn:''}}]}).success,false);
+  assert.equal(productPublicSchema.safeParse({...product,publicPrice:{amount:'5000',currency:'BDT'}}).success,false);
+});
+
+test('out-of-stock products cannot accept requests, including excessive or duplicate quantities', async()=>{
+ const {hasRequestStock}=await import('../lib/business/policy.ts');
+ for(const qty of [undefined,null,'0','-1','invalid','Infinity','0.5'])assert.equal(hasRequestStock(qty),false);
+ assert.equal(hasRequestStock('8.0000',8),true);
+ assert.equal(hasRequestStock('8.0000',9),false);
+ assert.equal(hasRequestStock('8',5+5),false);
+ assert.equal(hasRequestStock('8',0),false);
 });

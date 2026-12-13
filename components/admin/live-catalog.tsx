@@ -1,7 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import type { z } from "zod";
-import type { productInput, categoryInput, productPublicSchema } from "@/lib/business/validation";
+import { productInput, type categoryInput, type productPublicSchema } from "@/lib/business/validation";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { resolvePublicPriceVisibility } from "@/lib/business/policy";
 import { formatAdminError, validateSlugField } from "@/lib/admin/format-error";
@@ -100,7 +100,6 @@ function orderedTwoLayerCategories(rows?: CategoryRow[] | null) {
 export function LiveCatalog({
   actor,
   notify,
-  section = "products",
 }: {
   actor: AccessProfile;
   notify: (s: string) => void;
@@ -108,15 +107,14 @@ export function LiveCatalog({
 }) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [collectionFilter, setCollectionFilter] = useState<"" | CollectionKind>("");
   const [editing, setEditing] = useState<ProductDraft | null>(null);
   const [error, setError] = useState("");
+  const [imageUploading, setImageUploading] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const records = useRemote<ProductsPayload>(
-    `products?page=${page}&q=${encodeURIComponent(query)}&status=${statusFilter}&category=${encodeURIComponent(categoryFilter)}`,
+    `products?page=${page}&q=${encodeURIComponent(query)}&category=${encodeURIComponent(categoryFilter)}`,
   );
   const categories = useRemote<CategoryRow[]>("categories");
   const dialog = useDialogFocus(!!editing);
@@ -129,6 +127,7 @@ export function LiveCatalog({
   const activeCategories = twoLayerCategories.filter(({ row }) => row.status !== "ARCHIVED");
 
   function open(row?: ProductRow) {
+    setImageUploading(false);
     setError("");
     const category = categories.data?.find((c) => c.id === row?.categoryId) || activeCategories[0]?.row || categories.data?.[0];
     const draft = row?.draft;
@@ -170,7 +169,7 @@ export function LiveCatalog({
         expected: showPublicPrice,
       });
       records.reload();
-      notify(next ? "Public prices are now ON (visible on product catalog)." : "Public prices are now OFF (hidden on public website).");
+      notify(next ? "Default public prices are now ON. Product overrides still apply." : "Default public prices are now OFF. Product overrides still apply.");
     } catch (e) {
       notify(formatAdminError(e));
     } finally {
@@ -180,12 +179,15 @@ export function LiveCatalog({
 
   async function save(event: FormEvent, publishNow = false) {
     event.preventDefault();
-    if (!editing || busy) return;
-    if (!editing.editorial.name.en.trim()) return setError("Product Name is required.");
-    const slugError = validateSlugField(editing.editorial.slug, "smart-curtain-motor");
-    if (slugError) return setError(slugError);
-    if (!editing.sku.trim()) return setError("Product Code (SKU) is required.");
-    if (!editing.categoryId) return setError("Please select a category.");
+    if (!editing || busy || imageUploading) return;
+    const fail=(message:string)=>{setError(message);notify(message);};
+    const missing:string[]=[];
+    if(!editing.editorial.name.en.trim())missing.push('Product Name is required.');
+    const slugError=validateSlugField(editing.editorial.slug,'smart-curtain-motor');
+    if(slugError)missing.push(slugError);
+    if(!editing.sku.trim())missing.push('Product Code (SKU) is required.');
+    if(!editing.categoryId)missing.push('Please select a category.');
+    if(missing.length)return fail('Please complete the product details:\n'+missing.join('\n'));
     setBusy(true);
     setError("");
     try {
@@ -205,9 +207,17 @@ export function LiveCatalog({
             .filter((spec) => spec.label.en || spec.value.en),
         },
       };
+      const validated=productInput.safeParse(payload);
+      if(!validated.success){
+        const labels:Record<string,string>={sku:"Product Code (SKU)",categoryId:"Category","editorial.name":"Product name","editorial.description":"Description","editorial.slug":"Web page link","unit":"Unit","unitPrice":"Unit price","editorial.manufacturerUrl":"Manufacturer URL","editorial.specifications":"Specifications","editorial.images":"Images"};
+        fail("Please check product details:\n"+validated.error.issues.map(issue=>{const path=issue.path.join('.');const label=Object.entries(labels).find(([prefix])=>path===prefix||path.startsWith(prefix+'.'))?.[1]||path;return `${label}: ${issue.message}`;}).join('\n'));return;
+      }
       const saved = await api<{ id: string; revision: number }>("products", editing.id ? "PUT" : "POST", payload);
+      setEditing(current=>current?{...current,id:saved.id,revision:saved.revision}:null);
+      records.reload();
       if (publishNow && hasAccess(actor, "products.publish")) {
-        await api(`products/${saved.id}/publish`, "POST", { revision: saved.revision });
+        try {await api(`products/${saved.id}/publish`, "POST", { revision: saved.revision });}
+        catch(error){throw new Error('Product draft saved, but publishing failed. '+formatAdminError(error));}
       }
       setEditing(null);
       records.reload();
@@ -217,7 +227,7 @@ export function LiveCatalog({
           : "Product draft saved. Publish it when ready for the public website.",
       );
     } catch (e) {
-      setError(formatAdminError(e));
+      const message=formatAdminError(e);setError(message);notify(message);
     } finally {
       setBusy(false);
     }
@@ -260,57 +270,14 @@ export function LiveCatalog({
     });
   }
 
-  const visibleRows = (records.data?.rows || []).filter((row) =>
-    !collectionFilter ? true : Boolean(row.draft?.collections?.includes(collectionFilter)),
-  );
-  const sectionHeaderLabel =
-    section === "collections"
-      ? `Collections & badges · ${records.data?.total || 0} products`
-      : section === "private-pricing"
-        ? `Private & public pricing · ${records.data?.total || 0} products`
-        : `PostgreSQL catalog · ${records.data?.total || 0} products`;
-
+  const visibleRows = records.data?.rows || [];
   return (
     <>
-      <div className="a-section-tools">
-        <span>{sectionHeaderLabel}</span>
-        <div className="a-register-actions">
-          <button
-            type="button"
-            className="a-button"
-            data-secondary={!showPublicPrice || undefined}
-            aria-pressed={showPublicPrice}
-            disabled={!canTogglePublicPrice || busy || records.loading || !records.data}
-            onClick={() => void toggleGlobalPrice()}
-          >
-            {showPublicPrice ? "View Price: ON (Click to Hide)" : "View Price: OFF (Click to Show)"}
-          </button>
-          <Button disabled={!hasAccess(actor, "products.create") || !categories.data?.length || busy} onClick={() => open()}>
-            Add product
-          </Button>
-        </div>
-      </div>
       {!categories.loading && !categories.data?.length && (
         <p className="a-notice">Create a category before adding products.</p>
       )}
       <section className="a-panel">
-        <div className="a-filters">
-          <select
-            name="productStatusFilter"
-            aria-label="Product publication filter"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Active products</option>
-            {(["DRAFT", "PUBLISHED", "ARCHIVED"] as const).map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
+        <div className="a-filters a-product-filters">
           <select
             name="productCategoryFilter"
             aria-label="Product category filter"
@@ -327,21 +294,9 @@ export function LiveCatalog({
               </option>
             ))}
           </select>
-          <select
-            name="productCollectionFilter"
-            aria-label="Product collection filter"
-            value={collectionFilter}
-            onChange={(e) => setCollectionFilter(e.target.value as "" | CollectionKind)}
-          >
-            <option value="">All collections</option>
-            {COLLECTIONS.map((col) => (
-              <option key={col} value={col}>
-                Collection: {col}
-              </option>
-            ))}
-          </select>
           <input
             name="productSearchQuery"
+            maxLength={120}
             aria-label="Search products"
             placeholder="Search by product name or code (SKU)…"
             value={query}
@@ -350,6 +305,13 @@ export function LiveCatalog({
               setPage(1);
             }}
           />
+          <details className="a-catalog-actions" onClick={event=>{if((event.target as Element).closest('button')){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}} onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}>
+            <summary>Actions <Icon name="chevron"/></summary>
+            <div className="a-catalog-actions-menu">
+              <Button disabled={!hasAccess(actor,"products.create")||!categories.data?.length||busy} onClick={()=>open()}>New product</Button>
+              <button type="button" className="a-button a-button-secondary" aria-pressed={showPublicPrice} disabled={!canTogglePublicPrice||busy||records.loading||!records.data} onClick={()=>void toggleGlobalPrice()}>{showPublicPrice?'Hide default prices':'Show default prices'}</button>
+            </div>
+          </details>
         </div>
         {records.error && (
           <p role="alert" className="a-validation">
@@ -357,7 +319,7 @@ export function LiveCatalog({
           </p>
         )}
         <div className="a-table-wrap" tabIndex={0} role="region" aria-label="Products register">
-          <table className="a-table a-table-responsive">
+          <table className="a-table a-table-responsive a-product-register">
             <thead>
               <tr>
                 <th>Product / SKU</th>
@@ -370,7 +332,7 @@ export function LiveCatalog({
             </thead>
             <tbody>
               {visibleRows.map((row) => {
-                const availability = row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
+                const availability = row.draft?.availabilityStatus === "out-of-stock" || (hasAccess(actor,"inventory.view") && Number(row.inventory?.quantity||0)<1) ? "Out of stock" : row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
                 const visibilityMode = row.draft?.priceVisibility || "inherit";
                 const publicShown = resolvePublicPriceVisibility(showPublicPrice, visibilityMode);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
@@ -399,7 +361,7 @@ export function LiveCatalog({
                       </small>
                     </td>
                     <td data-label="Availability">
-                      <span className={`a-status-label ${availability === "Pre Order" ? "status-warn" : "status-good"}`}>
+                      <span className={`a-status-label ${availability === "Out of stock" ? "status-muted" : availability === "Pre Order" ? "status-warn" : "status-good"}`}>
                         {availability}
                       </span>
                     </td>
@@ -432,6 +394,9 @@ export function LiveCatalog({
                       <td data-label="Private / Public BDT" className="a-money">
                         <span>{row.privatePrice?.unitPrice || "Unset"}</span>
                         <small>{row.privatePrice?.unitPrice ? (publicShown ? "Public: ON" : "Public: OFF") : "No price set"}</small>
+                        {canTogglePublicPrice && <select name={`price-visibility-${row.id}`} aria-label={`Price visibility for ${row.draft?.name.en||row.slug}`} value={visibilityMode} disabled={busy||row.status==='ARCHIVED'} onChange={async e=>{
+                          setBusy(true);try{await api(`products/${row.id}/price-visibility`,'POST',{revision:row.revision,visibility:e.target.value});records.reload();notify('Public price visibility updated.');}catch(error){notify(formatAdminError(error));}finally{setBusy(false);}
+                        }}><option value="inherit">Default ({showPublicPrice?'ON':'OFF'})</option><option value="show">Show price</option><option value="hide">Hide price</option></select>}
                       </td>
                     )}
                     <td data-label="Actions">
@@ -454,7 +419,7 @@ export function LiveCatalog({
                           </>
                         )}
                         {hasAccess(actor, "products.archive") && (
-                          <Button secondary disabled={busy || row.status === "ARCHIVED"} onClick={() => confirmState(row, "archive")}>
+                          <Button secondary danger disabled={busy || row.status === "ARCHIVED"} onClick={() => confirmState(row, "archive")}>
                             Archive
                           </Button>
                         )}
@@ -468,9 +433,7 @@ export function LiveCatalog({
         </div>
         {!records.loading && !visibleRows.length && (
           <p className="a-table-empty">
-            {collectionFilter
-              ? `No products in the "${collectionFilter}" collection on this page.`
-              : "No business products yet. Add a product draft to begin."}
+            No products match the current search or category.
           </p>
         )}
         <footer className="a-pagination">
@@ -534,6 +497,7 @@ export function LiveCatalog({
                   <Field label="Description">
                     <textarea
                       name="product-description-en"
+                      maxLength={3000}
                       rows={3}
                       value={editing.editorial.description.en}
                       onChange={(e) =>
@@ -551,6 +515,7 @@ export function LiveCatalog({
                 <Field label="Web Page Link * · lowercase letters, numbers, hyphens">
                   <input
                     name="productSlug"
+                    maxLength={101}
                     required
                     value={editing.editorial.slug}
                     onChange={(e) =>
@@ -592,6 +557,7 @@ export function LiveCatalog({
                 <Field label="Unit">
                   <input
                     name="productUnit"
+                    maxLength={20}
                     required
                     value={editing.unit}
                     onChange={(e) => setEditing({ ...editing, unit: e.target.value })}
@@ -606,11 +572,12 @@ export function LiveCatalog({
                         ...editing,
                         editorial: {
                           ...editing.editorial,
-                          availabilityStatus: e.target.value as "in-stock" | "pre-order",
+                          availabilityStatus: e.target.value as "in-stock" | "pre-order" | "out-of-stock",
                         },
                       })
                     }
                   >
+                    <option value="out-of-stock">Out of stock</option>
                     <option value="in-stock">In Stock</option>
                     <option value="pre-order">Pre Order</option>
                   </select>
@@ -618,6 +585,7 @@ export function LiveCatalog({
                 <Field label="Public price visibility">
                   <select
                     name="productPriceVisibility"
+                    disabled={!hasAccess(actor,"pricing.update")}
                     value={editing.editorial.priceVisibility || "inherit"}
                     onChange={(e) =>
                       setEditing({
@@ -638,6 +606,7 @@ export function LiveCatalog({
                   <Field label="Unit price · BDT">
                     <input
                       name="productUnitPrice"
+                      maxLength={15}
                       inputMode="decimal"
                       value={editing.unitPrice || ""}
                       onChange={(e) => setEditing({ ...editing, unitPrice: e.target.value || undefined })}
@@ -674,6 +643,7 @@ export function LiveCatalog({
                 <Field label="Manufacturer URL (https://, optional)">
                   <input
                     name="productManufacturerUrl"
+                    maxLength={2048}
                     type="url"
                     placeholder="https://..."
                     value={editing.editorial.manufacturerUrl || ""}
@@ -724,6 +694,7 @@ export function LiveCatalog({
                 <Field label="Display order">
                   <input
                     name="productSortOrder"
+                    max={100000}
                     type="number"
                     min="0"
                     value={editing.sortOrder}
@@ -816,6 +787,7 @@ export function LiveCatalog({
                   </Button>
                 </fieldset>
                 <LiveImageFields
+                  onUploadingChange={setImageUploading}
                   key={editing.id ?? "new-product"}
                   images={editing.editorial.images}
                   actor={actor}
@@ -826,18 +798,19 @@ export function LiveCatalog({
                   }
                 />
               </div>
+              {imageUploading && <p role="status" className="a-support">Wait for the image upload to finish before saving.</p>}
               {error && (
                 <p role="alert" className="a-validation">
                   {error}
                 </p>
               )}
               <footer className="a-modal-footer">
-                <button disabled={busy} type="submit" className="a-button" data-secondary={hasAccess(actor, "products.publish") || undefined}>
+                <button disabled={busy||imageUploading} type="submit" className="a-button" data-secondary={hasAccess(actor, "products.publish") || undefined}>
                   {busy ? "Saving…" : "Save Draft"}
                 </button>
                 {hasAccess(actor, "products.publish") && (
                   <button
-                    disabled={busy}
+                    disabled={busy||imageUploading}
                     type="button"
                     className="a-button"
                     onClick={(e) => void save(e as unknown as FormEvent, true)}

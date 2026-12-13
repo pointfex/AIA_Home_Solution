@@ -129,7 +129,6 @@ function PageContent({
   if (page === "products" && !slug) {
     const publishedProducts = productConcepts.filter((p) => p.status === "published");
     const productCopy = pages.products?.[locale]?.body.copy;
-    const rawPageSize = typeof productCopy?.productsPerPage === "string" ? Number(productCopy.productsPerPage) : NaN;
     const adminSearchPlaceholder = typeof productCopy?.searchPlaceholder === "string" ? productCopy.searchPlaceholder : undefined;
     const adminTitle = typeof productCopy?.title === "string" ? productCopy.title : d.featured;
     const adminIntro = typeof productCopy?.catalogIntro === "string" && productCopy.catalogIntro.trim() ? productCopy.catalogIntro : undefined;
@@ -147,7 +146,6 @@ function PageContent({
               locale={locale}
               products={publishedProducts}
               categories={categories}
-              pageSize={Number.isFinite(rawPageSize) ? rawPageSize : 6}
               searchPlaceholder={adminSearchPlaceholder}
             />
           </Suspense>
