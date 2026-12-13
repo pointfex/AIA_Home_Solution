@@ -62,15 +62,15 @@ Attach images by uploading a JPEG, PNG or WebP up to 3 MB, or by choosing a read
 pnpm install --frozen-lockfile
 
 # 2. Configure local environment variables
-cp environment.example .env.local    # fill in local database and auth values
+cp .env.example .env          # fill in local database and auth values
 
 # 3. Start local PostgreSQL on 127.0.0.1
-docker compose --env-file .env.local up -d postgres
+docker compose up -d postgres
 
 # 4. Generate Prisma client, deploy migrations, and seed official categories
 pnpm db:generate
-node --env-file=.env.local node_modules/prisma/build/index.js migrate deploy
-node --env-file=.env.local prisma/seed-catalog-taxonomy.ts
+pnpm db:deploy
+node --env-file=.env prisma/seed-catalog-taxonomy.ts
 
 # 5. Start the development server
 pnpm dev
@@ -85,7 +85,7 @@ Open **[http://localhost:3000](http://localhost:3000)**. `proxy.ts` redirects `/
 
 ## Environment Variables
 
-Copy [`environment.example`](environment.example) to `.env.local`. Never commit `.env`, `.env.local`, or other secrets.
+For a new checkout, copy [`.env.example`](.env.example) to `.env`. Keep `DATABASE_URL`, `DIRECT_URL` and any Compose settings in `.env` for Prisma and Docker. Next.js can read auth and storage settings from `.env.local`. Define each setting once and keep both files private. See [Cloudflare R2 setup](docs/cloudflare-r2.md) for bucket placement and storage checks.
 
 | Group | Variables |
 | :--- | :--- |

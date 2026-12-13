@@ -93,4 +93,4 @@ skills-lock.json
 
 # Local design reference
 /colours.pdf
-environment.example
+.env.example
