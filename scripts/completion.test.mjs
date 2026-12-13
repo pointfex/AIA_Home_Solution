@@ -7,7 +7,7 @@ import {renderCreditNote} from '../lib/business/credit-note.ts';
 import {navigationSchema} from '../lib/business/editorial.ts';
 import {contentInput, publishedContentBodySchema} from "../lib/business/validation.ts";
 import {infoPageKeys, infoPath, resolveInfoRoute} from "../lib/info-routes.ts";
-import {hasLegacyTranslations,hasPublicEditorialTranslations} from '../lib/business/legacy-translations.ts';
+import {hasLegacyTranslations,hasPublicEditorialTranslations,hasPublicImageTranslations} from '../lib/business/legacy-translations.ts';
 import {englishContent} from '../lib/business/english-content.ts';
 import {dictionaries, href, text} from '../lib/i18n.ts';
 import {navigationKeys} from '../lib/navigation.ts';
@@ -37,6 +37,13 @@ test('English checks cover public editorial content and permit private evidence'
   assert.equal(hasPublicEditorialTranslations({action:'save',review:{quote:{en:bangla}}}),true);
   assert.equal(hasPublicEditorialTranslations({action:'save',navigation:[{label:{en:'Home',bn:bangla}}]}),true);
   assert.equal(hasPublicEditorialTranslations({action:'save',review:{quote:{en:'Good'}}}),false);
+});
+test('public image descriptions are English while private descriptions remain permitted',()=>{
+  const bangla='\u09ac\u09be\u0982\u09b2\u09be';
+  assert.equal(hasPublicImageTranslations('PUBLIC',{en:'Light',bn:''}),false);
+  assert.equal(hasPublicImageTranslations('PUBLIC',{en:'Light',bn:'translation'}),true);
+  assert.equal(hasPublicImageTranslations('PUBLIC',{en:bangla,bn:''}),true);
+  assert.equal(hasPublicImageTranslations('PRIVATE',{en:bangla,bn:'translation'}),false);
 });
 test('Email sending defaults closed; provider uses stable idempotency and bounded errors',async()=>{assert(!emailSendingConfigured({}));assert(!emailSendingConfigured({AIA_EMAIL_SENDING_ENABLED:'true'}));let captured;const provider=new ResendProvider('unit-key','sender@example.invalid',async(url,request)=>{captured={url,request};return Response.json({id:'unit-provider-id'});});const email={id:'unit',revision:1,subject:'Safe subject',html:'<p>Escaped content</p>',from:'sender@example.invalid',replyTo:null,to:['recipient@example.invalid'],cc:[],bcc:[]};assert.equal((await provider.send(email,'stable-key')).providerId,'unit-provider-id');assert.equal(captured.request.headers['Idempotency-Key'],'stable-key');assert.equal(captured.url,'https://api.resend.com/emails');await assert.rejects(provider.send({...email,from:'other@example.invalid'},'key'),DeliveryError);const busy=new ResendProvider('key',email.from,async()=>new Response('',{status:429}));await assert.rejects(busy.send(email,'key'),e=>e.retryable&&e.code==='PROVIDER_HTTP_429');});
 test('Webhook verification uses exact bytes, timestamp bounds, versioned signatures and replay IDs',()=>{const secret='whsec_'+Buffer.alloc(32,7).toString('base64'),raw=Buffer.from('{"type":"email.delivered","data":{"email_id":"unit-id"}}'),now=Date.now(),time=String(Math.floor(now/1000)),id='unit-event',sign=createHmac('sha256',Buffer.alloc(32,7)).update(id+'.'+time+'.').update(raw).digest('base64'),headers=new Headers({'svix-id':id,'svix-timestamp':time,'svix-signature':'v2,ignored v1,'+sign});assert.deepEqual(verifyEmailWebhook(raw,headers,secret,now),{eventId:id,providerId:'unit-id',type:'email.delivered'});assert.throws(()=>verifyEmailWebhook(Buffer.concat([raw,Buffer.from(' ')]),headers,secret,now));assert.throws(()=>verifyEmailWebhook(raw,headers,secret,now+301000));});

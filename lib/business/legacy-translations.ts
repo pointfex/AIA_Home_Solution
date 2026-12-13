@@ -17,3 +17,7 @@ export function hasLegacyTranslations(value: unknown): boolean {
 export function hasPublicEditorialTranslations(value: { action: string; review?: unknown; navigation?: unknown }): boolean {
   return value.action === "save" && hasLegacyTranslations([value.review, value.navigation]);
 }
+
+export function hasPublicImageTranslations(visibility: "PUBLIC" | "PRIVATE", alt: unknown): boolean {
+  return visibility === "PUBLIC" && hasLegacyTranslations(alt);
+}
