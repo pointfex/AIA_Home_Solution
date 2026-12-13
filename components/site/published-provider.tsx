@@ -36,6 +36,6 @@ export function PublishedProvider({value,children}:{value:PublicSnapshot;childre
 }
 export const usePublished=()=>useContext(PublishedContext);
 export function useSiteCopy(locale:Locale){
-  const data=usePublished(),path=usePathname().split('/').filter(Boolean)[1]||'home';
+  const data=usePublished(),path=usePathname().split('/').filter(Boolean)[0]||'home';
   return {...dictionaries[locale],...data.pages.global?.[locale]?.body.copy,...data.pages[path]?.[locale]?.body.copy} as typeof dictionaries[typeof locale];
 }

@@ -120,7 +120,7 @@ function PageContent({
       <section className="section-space">
         <div className="shell request-shell">
           <PageIntro title={requestCopy(locale).consultation} />
-          <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+          <Suspense fallback={<BrandedLoading compact />}>
             <RequestFlow locale={locale} />
           </Suspense>
         </div>
@@ -141,7 +141,7 @@ function PageContent({
             description={adminIntro}
           />
           {showNotice && <p className="notice">{typeof productCopy?.catalogNotice === "string" ? productCopy.catalogNotice : d.catalogNotice}</p>}
-          <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+          <Suspense fallback={<BrandedLoading compact />}>
             <Catalog
               locale={locale}
               products={publishedProducts}
@@ -178,7 +178,7 @@ function PageContent({
               title={d.servicesTitle}
               description={d.servicesIntro}
             />
-            <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+            <Suspense fallback={<BrandedLoading compact />}>
               <ServiceCatalog
                 locale={locale}
                 services={publicServices.filter(
@@ -497,7 +497,7 @@ function PageContent({
       <ul>{job.responsibilities.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
       <h2 className="subheading">{d.requirements}</h2>
       <ul>{job.requirements.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
-      {job.applicationsOpen?<CareerApplication slug={job.slug} locale={locale}/>:<p className="content-note">{locale==='bn'?'\u0986\u09ac\u09c7\u09a6\u09a8 \u09ac\u09a8\u09cd\u09a7\u0964':'Applications are closed.'}</p>}
+      {job.applicationsOpen?<CareerApplication slug={job.slug}/>:<p className="content-note">Applications are closed.</p>}
     </div></section>:null;
   }
   if (page === "careers")
@@ -540,7 +540,7 @@ function PageContent({
             <p className="contact-region-note">{d.contactRegion}</p>
             <ContactDetails locale={locale} showMap />
           </div>
-          <Suspense fallback={<BrandedLoading locale={locale} compact />}>
+          <Suspense fallback={<BrandedLoading compact />}>
             <ContactInquiryForm locale={locale} />
           </Suspense>
         </div>
@@ -550,15 +550,11 @@ function PageContent({
             ["quotation", d.quotation],
             [
               "office",
-              locale === "bn"
-                ? "অফিসে সাক্ষাতের অনুরোধ"
-                : "Request an office visit",
+              ("Request an office visit"),
             ],
             [
               "assessment",
-              locale === "bn"
-                ? "সাইট পরিদর্শনের অনুরোধ"
-                : "Request a site assessment",
+              ("Request a site assessment"),
             ],
           ].map(([type, label]) => (
             <Link
@@ -575,41 +571,29 @@ function PageContent({
           </Link>
         </div>
         <div className="contact-faq">
-          <h2>{locale === "bn" ? "অনুরোধ সম্পর্কে" : "About your request"}</h2>
+          <h2>{("About your request")}</h2>
           <details>
             <summary>
-              {locale === "bn"
-                ? "যোগাযোগ বা পরামর্শের জন্য পণ্য বাছতে হবে?"
-                : "Do I need to select a product first?"}
+              {("Do I need to select a product first?")}
             </summary>
             <p>
-              {locale === "bn"
-                ? "না। উপরের ফর্ম থেকে সরাসরি সাধারণ বার্তা পাঠাতে পারেন বা পরামর্শের অনুরোধ প্রস্তুত করতে পারেন।"
-                : "No. You can send a general message directly using the form above or prepare a general consultation request."}
+              {("No. You can send a general message directly using the form above or prepare a general consultation request.")}
             </p>
           </details>
           <details>
             <summary>
-              {locale === "bn"
-                ? "পছন্দের সময় কি নিশ্চিত বুকিং?"
-                : "Is my preferred time a confirmed booking?"}
+              {("Is my preferred time a confirmed booking?")}
             </summary>
             <p>{requestCopy(locale).scheduleNote}</p>
           </details>
           <details>
             <summary>
-              {locale === "bn"
-                ? "বার্তা পাঠালে কি সরাসরি AIA টিম পাবে?"
-                : "Who receives my contact inquiry?"}
+              {("Who receives my contact inquiry?")}
             </summary>
             <p>
-              {locale === "bn"
-                ? connected
-                  ? "হ্যাঁ। আপনার পাঠানো বার্তা সরাসরি AIA-এর অ্যাডমিন ও স্টাফ ইনবক্সে পৌঁছে যায় এবং একটি রেফারেন্স নম্বর দেওয়া হয়।"
-                  : "অনলাইনে বার্তা পাঠানো এখনো চালু হয়নি। সরাসরি ফোন, WhatsApp বা ইমেইলে যোগাযোগ করুন।"
-                : connected
+              {(connected
                   ? "Yes. Submitting the form sends your message directly to the AIA Admin & Staff inbox and returns a reference number."
-                  : "Online submission is currently unavailable. Please contact AIA directly by phone, WhatsApp, or email."}
+                  : "Online submission is currently unavailable. Please contact AIA directly by phone, WhatsApp, or email.")}
             </p>
           </details>
         </div>

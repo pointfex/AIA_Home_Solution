@@ -38,7 +38,6 @@ function explainError(thrown:unknown){
 export function AdministrationConfirmationProvider({
   children,
   actor,
-  locale="en",
 }:{
   children:ReactNode;
   actor?:AccessProfile;
@@ -46,7 +45,7 @@ export function AdministrationConfirmationProvider({
 }){
   const router=useRouter();
   const [request,setRequest]=useState<Confirmation|null>(null);
-  const setupHref=`/${locale}/security/mfa-setup`;
+  const setupHref=`/security/mfa-setup`;
   const unenrolledAdmin=Boolean(actor?.kind&&requiresMfa(actor.kind)&&actor.mfaEnrolled===false);
 
   const openConfirmation=useCallback((next:Confirmation)=>{

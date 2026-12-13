@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import {
-  Anek_Bangla,
   Cormorant_Garamond,
   Geist,
   Hind_Siliguri,
@@ -14,12 +13,12 @@ import { FloatingTools } from "@/components/site/floating-tools";
 import { NavigationScroll } from "@/components/site/navigation-scroll";
 import { PublishedFrame } from "@/components/site/published-frame";
 import { Suspense } from "react";
-import "../globals.css";
-import "../refinements.css";
-import "../business.css";
-import "../branding.css";
-import "../public-updates.css";
-import "../design-tokens.css";
+import "./globals.css";
+import "./refinements.css";
+import "./business.css";
+import "./branding.css";
+import "./public-updates.css";
+import "./design-tokens.css";
 import "@/components/site/storefront.css";
 
 const geistSans = Geist({
@@ -35,25 +34,14 @@ const editorial = Cormorant_Garamond({
   display: "swap",
 });
 
-const bengali = Hind_Siliguri({
-  variable: "--font-bengali",
+// Private customer-entered text can contain Bengali and must render in PDFs.
+const documentFallback = Hind_Siliguri({
+  variable: "--font-document-fallback",
   subsets: ["bengali"],
   weight: ["400", "500", "600"],
   display: "swap",
   preload: false,
 });
-
-const bengaliHeadings = Anek_Bangla({
-  variable: "--font-bengali-heading",
-  subsets: ["bengali"],
-  weight: ["400", "500"],
-  display: "swap",
-  preload: false,
-});
-
-export function generateStaticParams() {
-  return [{ lang: "en" }];
-}
 
 export const metadata: Metadata = {
   title: {
@@ -81,7 +69,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${editorial.variable} ${bengali.variable} ${bengaliHeadings.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${editorial.variable} ${documentFallback.variable} h-full antialiased`}
       suppressHydrationWarning
       data-scroll-behavior="smooth"
     >

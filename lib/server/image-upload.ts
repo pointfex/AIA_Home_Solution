@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { z, ZodError } from 'zod';
+import { hasPublicImageTranslations } from '@/lib/business/legacy-translations';
 import { prisma } from '@/lib/prisma';
 import { assertPublicIdentitySafe } from '@/lib/server/identity-privacy';
 import { sanitizeImage } from '@/lib/server/media-validation';
@@ -64,6 +65,7 @@ export async function uploadImage(request: Request) {
     const { file, altEn, altBn, visibility } = await readUploadForm(request);
     if (visibility === 'PUBLIC') await authorize('media.publish', request.headers);
     const alt = { en: altEn, bn: altBn };
+    if (hasPublicImageTranslations(visibility, alt)) throw new HttpError(422, 'ENGLISH_CONTENT_REQUIRED');
     await assertPublicIdentitySafe(prisma, alt);
 
     let image;

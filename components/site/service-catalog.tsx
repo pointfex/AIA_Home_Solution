@@ -81,7 +81,7 @@ export function ServiceCatalog({
         locale={locale}
         nodes={[
           ...categoryNodes(categories, locale),
-          { id: "others", label: locale === "bn" ? "অন্যান্য" : "Others" },
+          { id: "others", label: ("Others") },
         ]}
         selected={category}
         onSelect={select}
@@ -130,14 +130,10 @@ export function ServiceCatalog({
       {category === "others" ? (
         <div className="empty-state">
           <h2>
-            {locale === "bn"
-              ? "আপনার বিশেষ চাহিদার কথা বলুন।"
-              : "Tell us what you have in mind."}
+            {("Tell us what you have in mind.")}
           </h2>
           <p>
-            {locale === "bn"
-              ? "কাজের বিবরণ জানান। AIA কাজের পরিধি ও উপযোগিতা পর্যালোচনা করবে।"
-              : "Describe your custom requirement. AIA will need to review scope and suitability."}
+            {("Describe your custom requirement. AIA will need to review scope and suitability.")}
           </p>
           <Link
             className="small-action"
@@ -150,9 +146,7 @@ export function ServiceCatalog({
         !visible.length && (
           <div className="empty-state">
             <p>
-              {locale === "bn"
-                ? "মিলে যাওয়া কোনো সেবা পাওয়া যায়নি। অন্য অনুসন্ধান বা বিভাগ চেষ্টা করুন।"
-                : "No matching services. Try another search or category."}
+              {("No matching services. Try another search or category.")}
             </p>
             <button type="button" className="button button-ghost" onClick={clearFilters}>
               {d.clear}

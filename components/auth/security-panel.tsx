@@ -109,7 +109,6 @@ function TotpQrSvg({ uri }: { uri: string }) {
 }
 
 export function SecurityPanel({
-  locale,
   signedIn,
   enrolled = false,
   mfaRequired = false,
@@ -147,7 +146,7 @@ export function SecurityPanel({
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [copiedCodes, setCopiedCodes] = useState(false);
   const router = useRouter();
-  const setupHref = `/${locale}/security/mfa-setup`;
+  const setupHref = `/security/mfa-setup`;
 
   function showStatus(text: string, error = false) {
     setMessage(text);
@@ -258,7 +257,7 @@ export function SecurityPanel({
         setUri("");
         setBackup([]);
         setPassword("");
-        location.replace(new URL(`/${locale}/login`, location.origin).href);
+        location.replace(new URL(`/login`, location.origin).href);
         return;
       }
       await call("/api/auth/two-factor/verify-totp", {
@@ -268,7 +267,7 @@ export function SecurityPanel({
       setCode("");
       setUri("");
       setBackup([]);
-      location.replace(`/${locale}/${customerOnly ? "account" : "admin"}`);
+      location.replace(`/${customerOnly ? "account" : "admin"}`);
     } catch (err) {
       showStatus((err as Error).message, true);
     } finally {
@@ -303,7 +302,7 @@ export function SecurityPanel({
     setBusy(true);
     try {
       await call("/api/auth/sign-out", {});
-      location.replace(`/${locale}/login`);
+      location.replace(`/login`);
     } catch (err) {
       showStatus((err as Error).message, true);
       setBusy(false);
@@ -686,12 +685,12 @@ export function SecurityPanel({
         )}
 
         <div className="security-links">
-          <Link className="text-link" href={`/${locale}/${customerOnly ? "account" : "admin"}`}>
+          <Link className="text-link" href={`/${customerOnly ? "account" : "admin"}`}>
             {customerOnly ? "Return to account" : "Return to workspace"}
           </Link>
           {signedIn
             ? <button className="text-link" type="button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
-            : <Link className="text-link" href={`/${locale}/login`}>Sign in</Link>}
+            : <Link className="text-link" href={`/login`}>Sign in</Link>}
         </div>
       </div>
     </main>

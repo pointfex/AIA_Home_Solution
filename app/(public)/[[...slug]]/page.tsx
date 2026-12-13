@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { dictionaries, href, isLocale } from "@/lib/i18n";
+import { dictionaries, href } from "@/lib/i18n";
 import {
   navigation,
   publicServices,
@@ -12,7 +12,7 @@ import { InfoPage, infoMetadata } from "@/components/site/info-page";
 import { infoPath, infoSlugs, resolveInfoRoute } from "@/lib/info-routes";
 import { requestCopy } from "@/lib/request-copy";
 
-type Props = { params: Promise<{ lang: string; slug?: string[] }> };
+type Props = { params: Promise<{ slug?: string[] }> };
 const routes = [
   "",
   ...navigation.filter((key) => key !== "home" && key !== "about"),
@@ -31,8 +31,8 @@ export function generateStaticParams() {
   return routes.map((route) => ({ slug: route ? route.split("/") : [] }));
 }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { lang, slug = [] } = await params;
-  if (!isLocale(lang)) return {};
+  const { slug = [] } = await params;
+  const lang = "en";
   const info = resolveInfoRoute(slug);
   if (info) return infoMetadata(lang, info);
   const {products:productConcepts,services:publicServices,company,portfolio,pages}=await publishedSite();
@@ -86,8 +86,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 async function ResolvedPage({ params }: Props) {
-  const { lang, slug = [] } = await params;
-  if (!isLocale(lang)) notFound();
+  const { slug = [] } = await params;
+  const lang = "en";
   if (!slug.length) return <HomeContent locale={lang} />;
   const info = resolveInfoRoute(slug);
   if (info) return <InfoPage locale={lang} page={info} />;

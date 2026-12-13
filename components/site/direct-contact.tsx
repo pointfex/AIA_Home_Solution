@@ -15,7 +15,7 @@ export function ContactNotice({ locale, kind = "quotation" }: { locale: Locale; 
 }
 export function UpdateAnnouncement({ locale }: { locale: Locale }) {
   const whatsapp = inquiryWhatsApp(company.contact.whatsappMessage[locale]);
-  return <aside className="update-announcement" aria-label={locale === "bn" ? "ওয়েবসাইটের আপডেট" : "Website update"}>
+  return <aside className="update-announcement" aria-label={("Website update")}>
     <div className="shell"><p>{contactText(locale, "announcement")}</p><span><a href={`mailto:${company.contact.email}`}>{contactText(locale, "email")}</a>{whatsapp && <> · <a href={whatsapp} target="_blank" rel="noopener noreferrer">{contactText(locale, "whatsapp")}</a></>}</span></div>
   </aside>;
 }

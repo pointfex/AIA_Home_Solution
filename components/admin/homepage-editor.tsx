@@ -10,6 +10,7 @@ import { Hero } from "@/components/site/hero";
 import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
+import { englishContent } from "@/lib/business/english-content";
 import { contentInput, imagePath, officeLocationSchema } from "@/lib/business/validation";
 import { href, type Locale } from "@/lib/i18n";
 import { homepageCollections, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
@@ -32,22 +33,20 @@ type PageBody = ContentDraft["body"]["en"];
 type HomepageFields = NonNullable<PageBody["homepage"]>;
 
 function pageDraft(page: Page, row?: PageRow): ContentDraft {
-  const stored = contentInput.safeParse(row?.draft);
+  const stored = contentInput.safeParse(englishContent(row?.draft));
   if (stored.success) return { ...stored.data, id: row?.id, revision: row?.revision ?? 0 };
   if (row?.draft != null) throw stored.error;
 
   const en = row?.translations?.find(translation => translation.locale === "en");
-  const bn = row?.translations?.find(translation => translation.locale === "bn");
   const initial = {
     id: row?.id,
     revision: row?.revision ?? 0,
     slug: page,
     kind: "PAGE" as const,
-    title: { en: en?.title ?? (page === "home" ? "Home" : "Contact"), bn: bn?.title ?? "" },
-    body: { en: en?.body ?? {}, bn: bn?.body ?? {} },
+    title: { en: en?.title ?? (page === "home" ? "Home" : "Contact") },
+    body: { en: en?.body ?? {} },
     seo: {
       en: { title: "", description: "", ...(en?.seo as object) },
-      bn: { title: "", description: "", ...(bn?.seo as object) },
     },
   };
   return contentInput.parse(initial);
@@ -77,13 +76,10 @@ function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["no
   function save(
     publish: boolean,
     body: PageBody = draft.body.en,
-    options?: { bnBody?: PageBody; onSaved?: () => void },
+    options?: { onSaved?: () => void },
   ) {
     if (busy || remote.loading || !canEdit || (publish && !canPublish)) return;
-    const nextBody = options?.bnBody
-      ? { en: body, bn: options.bnBody }
-      : { ...draft.body, en: body };
-    const parsed = contentInput.safeParse({ ...draft, body: nextBody });
+    const parsed = contentInput.safeParse({ ...draft, body: { ...draft.body, en: body } });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;
@@ -197,7 +193,7 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
                 onChange={event => edit({ [key]: { ...visual[key], label: event.target.value } })} />
             </Field>
             <Field label={`${label} CTA link`}>
-              <input name={`${key}Link`} maxLength={2048} value={visual[key].href} placeholder="/en/products"
+              <input name={`${key}Link`} maxLength={2048} value={visual[key].href} placeholder="/products"
                 onChange={event => edit({ [key]: { ...visual[key], href: event.target.value } })} />
             </Field>
           </div>
@@ -344,9 +340,7 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
       setError(`Check ${parsed.error.issues[0].path.join(" ")}. ${parsed.error.issues[0].message}`);
       return;
     }
-    const bnBody = editor.draft?.body.bn ? { ...editor.draft.body.bn, officeLocation: undefined } : undefined;
     savePage(publish, { ...body, officeLocation: parsed.data }, {
-      bnBody,
       onSaved: () => {
         setCoordinateEdits(undefined);
         setMapsLinkNote("");

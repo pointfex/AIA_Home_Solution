@@ -9,12 +9,10 @@ import { Button, Field, DocumentPreview, download } from "./ui";
 
 export function DocumentStudio({
   company,
-  locale,
   fontCss,
   notify,
 }: {
   company: CompanySnapshot;
-  locale: "en" | "bn";
   fontCss: string;
   notify: (s: string) => void;
 }) {
@@ -65,7 +63,7 @@ export function DocumentStudio({
   let previewHtml = "",
     previewError = "";
   try {
-    previewHtml = renderLetter(draft, company, locale, fontCss);
+    previewHtml = renderLetter(draft, company, fontCss);
   } catch (e) {
     previewError = (e as Error).message;
   }

@@ -7,9 +7,6 @@
   font: 400 16px/1.65 var(--sf-sans);
   overflow-wrap: anywhere;
 }
-
-.info-page:lang(bn), .info-language:lang(bn) { font-family: var(--font-bengali), sans-serif; }
-.info-language:lang(en) { font-family: var(--sf-sans); }
 .info-page p { margin-block-end: 0; }
 
 .info-context {
@@ -32,12 +29,6 @@
 .info-context svg, .info-related svg, .info-jump svg { width: 16px; height: 16px; flex: none; }
 .info-back { margin-inline-start: -12px; }
 .info-back svg { rotate: 180deg; }
-.info-language {
-  justify-content: center;
-  margin-inline-start: auto;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface);
-}
 
 .info-hero {
   display: grid;
@@ -65,7 +56,6 @@
   font-weight: 600;
   line-height: 1.12;
 }
-.info-page:lang(bn) :is(h1, h2, h3) { font-family: var(--font-bengali-heading), sans-serif; line-height: 1.22; letter-spacing: normal; }
 
 .info-hero h1 {
   max-width: 20ch;

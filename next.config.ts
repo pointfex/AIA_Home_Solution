@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "default-src 'none'; sandbox; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
         ],
       },
-      ...["/en/account", "/bn/account", "/api/portal", "/en/admin/:path*", "/bn/admin/:path*", "/en/security", "/bn/security", "/en/security/:path*", "/bn/security/:path*", "/en/onboarding", "/bn/onboarding", "/api/auth/:path*", "/api/security/:path*", "/en/admin-preview/:path*", "/bn/admin-preview/:path*", "/api/admin/:path*"].map(source => ({
+      ...["/account", "/admin/:path*", "/security/:path*", "/onboarding", "/admin-preview/:path*", "/en/account", "/bn/account", "/api/portal", "/en/admin/:path*", "/bn/admin/:path*", "/en/security", "/bn/security", "/en/security/:path*", "/bn/security/:path*", "/en/onboarding", "/bn/onboarding", "/api/auth/:path*", "/api/security/:path*", "/en/admin-preview/:path*", "/bn/admin-preview/:path*", "/api/admin/:path*"].map(source => ({
         source,
         headers: [
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },

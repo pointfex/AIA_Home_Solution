@@ -6,18 +6,16 @@ import { text } from "../i18n";
 // Issued documents must read their stored snapshot instead of these live values.
 export const companySettings = {
   name: "AIA Home Solutions BD",
-  country: text("Bangladesh", "বাংলাদেশ"),
+  country: text("Bangladesh"),
   contact: {
     phone: "+8801601891663",
     email: "info@aiagroupbd.com",
     whatsapp: "+8801601891663",
     whatsappMessage: text(
       "Hello AIA Home Solutions BD, I would like to discuss a home or commercial project.",
-      "AIA Home Solutions BD, আমার বাসা বা বাণিজ্যিক প্রকল্প নিয়ে আলোচনা করতে চাই।",
     ),
     address: text(
       "H#30, Sonargaon Janapath, Uttara, Dhaka 1230",
-      "বাসা #৩০, সোনারগাঁও জনপথ, উত্তরা, ঢাকা ১২৩০",
     ),
   },
   socialLinks: {
@@ -41,17 +39,15 @@ export type CompanySnapshot = {
   quote?: {
     website?: string;
     preparedBy?: string;
-    note?: { en: string; bn: string };
-    badge?: { en: string; bn: string };
+    note?: { en: string };
+    badge?: { en: string };
   };
 };
 
-export function currentCompanySnapshot(
-  locale: "en" | "bn" = "en",
-): CompanySnapshot {
+export function currentCompanySnapshot(): CompanySnapshot {
   return {
     name: companySettings.name,
-    address: companySettings.contact.address[locale],
+    address: companySettings.contact.address.en,
     phone: companySettings.contact.phone,
     email: companySettings.contact.email,
     logo: companySettings.logos.header.light.src,

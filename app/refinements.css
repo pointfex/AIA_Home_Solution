@@ -369,52 +369,6 @@ html[data-theme="light"] .detail-art > p {
   margin-top: 20px;
 }
 
-/* Bengali prose and headings have different optical sizes. Brand/editorial
-   English is explicitly tagged so it retains the approved serif treatment. */
-html[lang="bn"] body {
-  font-family: var(--font-bengali), sans-serif;
-  font-size: 16px;
-  line-height: 1.85;
-}
-html[lang="bn"] h1,
-html[lang="bn"] h2,
-html[lang="bn"] h3,
-html[lang="bn"] .mobile-menu nav a,
-html[lang="bn"] .service-index a,
-html[lang="bn"] .footer-invitation,
-html[lang="bn"] .menu-group-toggle {
-  font-family: var(--font-bengali-heading), var(--font-bengali), sans-serif;
-  font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: 0;
-}
-html[lang="bn"] .hero h1[lang="en"],
-html[lang="bn"] .auth-art h2[lang="en"] {
-  font-family: var(--font-editorial), Georgia, serif;
-  line-height: 1;
-  letter-spacing: -2.7px;
-}
-html[lang="bn"] .hero h1[lang="en"] {
-  font-size: clamp(68px, 7.5vw, 112px);
-}
-html[lang="bn"] .hero h1[lang="en"] em {
-  font-style: italic;
-}
-html[lang="bn"] h2.editorial-brand[lang="en"] {
-  font:
-    400 clamp(36px, 4vw, 58px) / 1.12 var(--font-editorial),
-    Georgia,
-    serif;
-  letter-spacing: -1px;
-}
-html[lang="bn"] .mobile-menu nav .menu-group-content a {
-  font-family: var(--font-bengali), sans-serif;
-  font-size: 16px;
-}
-html[lang="bn"] .menu-group-toggle {
-  font-size: 27px;
-}
-
 /* Stationary icons, separate animated rays, and a single safe-area-aware dock. */
 .floating-tools {
   position: fixed;
@@ -574,10 +528,6 @@ html[lang="bn"] .menu-group-toggle {
     grid-template-columns: 1fr;
     gap: 35px;
   }
-  html[lang="bn"] .hero h1[lang="en"] {
-    font-size: clamp(57px, 10.5vw, 80px);
-    letter-spacing: -1.7px;
-  }
 }
 @media (max-width: 1199px) {
   .contact-layout {
@@ -588,9 +538,6 @@ html[lang="bn"] .menu-group-toggle {
   }
 }
 @media (max-width: 389px) {
-  html[lang="bn"] .hero h1[lang="en"] {
-    font-size: 54px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fixture-light,

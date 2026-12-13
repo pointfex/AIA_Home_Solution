@@ -4,16 +4,12 @@ import { PublishedProvider } from "./published-provider";
 
 export async function PublishedFrame({ children }: { children: React.ReactNode }) {
   const site = await publishedSite();
-  const pages = { ...site.pages };
-  for (const key of infoPageKeys) {
-    const page = pages[key];
-    if (!page) continue;
-    pages[key] = { ...page };
-    for (const locale of ["en", "bn"] as const) {
-      const entry = page[locale];
-      if (!entry?.body.infoPage) continue;
-      pages[key][locale] = { ...entry, body: { ...entry.body, infoPage: undefined } };
-    }
-  }
+  const pages = Object.fromEntries(Object.entries(site.pages).map(([key, page]) => {
+    const entry = page.en;
+    if (!entry) return [key, {}];
+    return [key, { en: infoPageKeys.some(slug => slug === key) && entry.body.infoPage
+      ? { ...entry, body: { ...entry.body, infoPage: undefined } }
+      : entry }];
+  }));
   return <PublishedProvider value={{ ...site, pages }}>{children}</PublishedProvider>;
 }

@@ -15,13 +15,13 @@ import { ThemeToggle } from "./theme-toggle";
 type Destination = { label: string; href: string };
 
 const works: Destination[] = [
-  { label: "Overview", href: "/en/our-works" },
-  { label: "Clients", href: "/en/our-works#clients" },
-  { label: "Projects", href: "/en/projects" },
+  { label: "Overview", href: "/our-works" },
+  { label: "Clients", href: "/our-works#clients" },
+  { label: "Projects", href: "/projects" },
 ];
 
 function matchesRoute(path: string, href: string) {
-  return path === href || (href !== "/en" && path.startsWith(`${href}/`));
+  return path === href || (href !== "/" && path.startsWith(`${href}/`));
 }
 
 function Disclosure({ label, name, className = "", active, lang, hover = false, iconOnly = false, children }: {
@@ -102,7 +102,7 @@ function ProductCategories({ close }: { close: () => void }) {
 
   return (
     <>
-      <Link href="/en/products" onNavigate={close}>All products</Link>
+      <Link href="/products" onNavigate={close}>All products</Link>
       {roots.length === 0 ? (
         <p className="storefront-nav-empty">No categories available yet</p>
       ) : (
@@ -138,11 +138,11 @@ function SearchForm({ initialQuery, close }: { initialQuery: string; close: () =
   }, []);
 
   return (
-    <form className="storefront-search" role="search" aria-label="Product catalog" action="/en/products" onSubmit={(event) => {
+    <form className="storefront-search" role="search" aria-label="Product catalog" action="/products" onSubmit={(event) => {
       event.preventDefault();
       const term = query.trim();
       close();
-      router.push(term ? `/en/products?${new URLSearchParams({ q: term })}` : "/en/products");
+      router.push(term ? `/products?${new URLSearchParams({ q: term })}` : "/products");
     }}>
       <input ref={input} name="q" type="search" aria-label="Search products" placeholder="Search products"
         value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -160,7 +160,7 @@ function SearchForm({ initialQuery, close }: { initialQuery: string; close: () =
 function ProductSearch({ close }: { close: () => void }) {
   const path = usePathname();
   const params = useSearchParams();
-  const query = path === "/en/products" ? params.get("q") ?? "" : "";
+  const query = path === "/products" ? params.get("q") ?? "" : "";
   return <SearchForm key={query} initialQuery={query} close={close} />;
 }
 
@@ -183,14 +183,14 @@ function Navigation({ path, info, close }: { path: string; info: InfoNavigation;
 
   return (
     <>
-      {link("HOME", "/en")}
-      <Disclosure label="PRODUCT" hover={!mobile} active={matchesRoute(path, "/en/products")}>
+      {link("HOME", "/")}
+      <Disclosure label="PRODUCT" hover={!mobile} active={matchesRoute(path, "/products")}>
         {(dismiss) => <ProductCategories close={close ?? dismiss} />}
       </Disclosure>
-      {link("SERVICE", "/en/services")}
+      {link("SERVICE", "/services")}
       {group("OUR WORKS", works)}
-      {link("CAREER", "/en/careers")}
-      {link("CONTACT US", "/en/contact")}
+      {link("CAREER", "/careers")}
+      {link("CONTACT US", "/contact")}
       <Disclosure className="storefront-info-disclosure" lang={info.locale}
         label={<span>{info.label}</span>} hover={!mobile} active={matchesRoute(path, info.href)}>
         {(dismiss) => (
@@ -229,7 +229,7 @@ function QuoteCart({ active }: { active: boolean }) {
   const count = items.reduce((total, { id, quantity }) => total + (publishedIds.has(id) ? quantity : 0), 0);
 
   return (
-    <Link href="/en/cart" className="storefront-cart" data-cart-target aria-current={active ? "page" : undefined}
+    <Link href="/cart" className="storefront-cart" data-cart-target aria-current={active ? "page" : undefined}
       aria-label={`Quotation cart, ${count} ${count === 1 ? "item" : "items"}`}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3" />
@@ -241,7 +241,7 @@ function QuoteCart({ active }: { active: boolean }) {
 
 function LoginLink() {
   return (
-    <Link className="storefront-account" href="/en/login" aria-label="Account">
+    <Link className="storefront-account" href="/login" aria-label="Account">
       <Icon name="user" />
     </Link>
   );
@@ -274,7 +274,7 @@ function ConnectedAccount() {
     try {
       const result = await authClient.signOut();
       if (!result.error) {
-        window.location.replace("/en/login");
+        window.location.replace("/login");
         return;
       }
     } catch {
@@ -290,7 +290,7 @@ function ConnectedAccount() {
     <Disclosure className="storefront-account-menu" name="Account" iconOnly label={<Avatar name={user.name} image={user.image} />}>
       {(dismiss) => (
         <>
-          <Link href="/en/account" prefetch={false} onNavigate={dismiss}>Dashboard / Portal</Link>
+          <Link href="/account" prefetch={false} onNavigate={dismiss}>Dashboard / Portal</Link>
           <button type="button" disabled={signingOut} onClick={signOut}>
             {signingOut ? "Signing out…" : "Sign Out"}
           </button>
@@ -345,7 +345,7 @@ export function Header({ info }: { info: InfoNavigation }) {
             )}
           </Disclosure>
           <ThemeToggle />
-          <QuoteCart active={path === "/en/cart"} />
+          <QuoteCart active={path === "/cart"} />
           {connected ? <ConnectedAccount key={`account:${path}`} /> : <LoginLink />}
           <button className="storefront-menu-trigger" type="button" ref={trigger}
             aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open}

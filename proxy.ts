@@ -4,20 +4,21 @@ import { NextResponse, type NextRequest } from "next/server";
 // Normalize UI URLs. Protected routes still authorize independently.
 export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const [, locale, page, ...rest] = path.split("/");
+  const [, first, ...segments] = path.split("/");
   const target = request.nextUrl.clone();
-  if ((locale === "en" || locale === "bn") && page && !rest.length && isInfoSlug(page)) {
-    target.pathname = `/${locale}/${infoPath(page)}`;
+  if (first === "en" || first === "bn") {
+    const destination = segments.join("/");
+    target.pathname = segments.length === 1 && isInfoSlug(destination)
+      ? `/${infoPath(destination)}`
+      : `/${destination}`;
     return NextResponse.redirect(target, 308);
   }
-  if (locale === "en" || (locale === "bn" && page === "info")) return NextResponse.next();
-  if (locale === "bn") {
-    target.pathname = path.replace(/^\/bn(?=\/|$)/, "/en");
+  if (segments.length === 0 && isInfoSlug(first)) {
+    target.pathname = `/${infoPath(first)}`;
     return NextResponse.redirect(target, 308);
   }
-  target.pathname = `/en${path === "/" ? "" : path}`;
-  return NextResponse.redirect(target);
+  return NextResponse.next();
 }
 export const config = {
-  matcher: ["/bn/:path*", "/((?!api|_next|images|favicon.ico|icon.svg|.*\\..*).*)"],
+  matcher: ["/en/:path*", "/bn/:path*", "/((?!api|_next|images|favicon.ico|icon.svg|.*\\..*).*)"],
 };

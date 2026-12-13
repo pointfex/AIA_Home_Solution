@@ -1,14 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { dictionaries, href, isLocale } from "@/lib/i18n";
+import { dictionaries, href } from "@/lib/i18n";
 export default function NotFound() {
-  const params = useParams(),
-    locale =
-      typeof params.lang === "string" && isLocale(params.lang)
-        ? params.lang
-        : "en",
-    d = dictionaries[locale];
+  const locale = "en", d = dictionaries.en;
   return (
       <main id="main-content" className="state-page shell">
         <p>404</p>

@@ -4,13 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { CART_ADDED_EVENT, type CartAddedDetail } from "@/lib/cart-fly";
-import { href } from "@/lib/i18n";
 
 const VISIBLE_MS = 5600;
-const copy = {
-  en: { title: "Added to your consultation cart", view: "View cart", more: "Continue browsing", close: "Dismiss", qty: "Qty", note: "Saved for this visit only; your browser storage is unavailable." },
-  bn: { title: "আপনার কনসালটেশন কার্টে যুক্ত হয়েছে", view: "কার্ট দেখুন", more: "ব্রাউজ চালিয়ে যান", close: "বন্ধ করুন", qty: "পরিমাণ", note: "শুধু এই ভিজিটের জন্য সংরক্ষিত; ব্রাউজার স্টোরেজ পাওয়া যাচ্ছে না।" },
-} as const;
+const copy = { title: "Added to your consultation cart", view: "View cart", more: "Continue browsing", close: "Dismiss", qty: "Qty", note: "Saved for this visit only; your browser storage is unavailable." } as const;
 
 /** @purpose Global add-to-cart confirmation popup: appears after the fly animation, the progress bar pauses on hover/focus and dismisses it when it ends. */
 export function CartToast() {
@@ -54,7 +50,7 @@ export function CartToast() {
     };
   }, []);
 
-  const c = toast ? copy[toast.locale] : copy.en;
+  const c = copy;
   return (
     <div ref={regionRef} {...({ popover: "manual" } as Record<string, string>)} className="cart-toast-region" role="status" aria-live="polite">
       {toast && (
@@ -80,7 +76,7 @@ export function CartToast() {
             </button>
           </div>
           <div className="cart-toast-actions">
-            <Link className="cart-toast-primary" href={href(toast.locale, "cart")} onClick={() => setToast(null)}>
+            <Link className="cart-toast-primary" href="/cart" onClick={() => setToast(null)}>
               {c.view} <span aria-hidden="true">→</span>
             </Link>
             <button type="button" className="cart-toast-secondary" onClick={() => setToast(null)}>
