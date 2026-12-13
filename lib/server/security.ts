@@ -1,4 +1,5 @@
 import "server-only";
+import {createHmac} from "node:crypto";
 import {isIP} from "node:net";
 import {headers} from "next/headers";
 import {Prisma} from "@prisma/client";
@@ -62,6 +63,10 @@ export function trustedClientIp(request:Request) {
   if(!header)return "direct-client";
   const raw=request.headers.get(header)||"";
   return raw.split(",").map(part=>part.trim()).filter(Boolean).reverse().find(ip=>isIP(ip)>0)||"unknown";
+}
+export async function limitPublicRequest(request: Request, operation: string, max: number) {
+  const client = createHmac("sha256", authConfiguration().secret).update(trustedClientIp(request)).digest("hex");
+  await serializable(tx => enforceRateLimit(tx, `public:${operation}:${client}`, max, 15 * 60_000));
 }
 export async function enforceRateLimit(tx:Prisma.TransactionClient,key:string,max:number,windowMs:number,errorCode="TRY_AGAIN_LATER") {
   const now=BigInt(Date.now()),window=BigInt(windowMs),limit=await tx.rateLimit.findUnique({where:{key}});

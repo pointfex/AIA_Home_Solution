@@ -7,7 +7,7 @@ import {hashPassword,verifyPassword} from "@/lib/server/auth-password";
 import {recoveryDigest} from "@/lib/server/auth-recovery";
 import {MFA_SETUP_PATH,verifyAndConsumeAdminTotp} from "@/lib/server/administration-step-up";
 import {sensitiveSession} from "@/lib/server/sensitive-session";
-import {audit,currentIdentity,enforceRateLimit,HttpError,jsonBody,requireOrigin,serializable,trustedClientIp} from "@/lib/server/security";
+import {audit,currentIdentity,enforceRateLimit,HttpError,jsonBody,limitPublicRequest,requireOrigin,serializable,trustedClientIp} from "@/lib/server/security";
 import {
   EMAIL_MAX,
   FULL_NAME_MAX,
@@ -72,9 +72,8 @@ async function limit(request:Request,operation:string,identity=trustedClientIp(r
   await serializable(tx=>enforceRateLimit(tx,`auth:${operation}:${key}`,10,15*60*1000));
 }
 
-async function register(request:Request,raw:unknown){
+async function register(raw:unknown){
   const input=registration.parse(raw);
-  await limit(request,"register");
   const credential=await hashPassword(input.password);
   const address=input.email?.toLowerCase();
   await serializable(async tx=>{
@@ -193,8 +192,10 @@ async function handle(request:Request) {
     if(path==="/two-factor/generate-backup-codes"&&!await sensitiveSession(request.headers))throw new HttpError(403,"RECENT_PASSWORD_AND_MFA_REQUIRED");
     if(request.method==="POST"){
       requireOrigin(request);
+      if(path==="/register")await limitPublicRequest(request,"register",10);
+      if(path==="/sign-in/email"||path==="/sign-in/social")await limitPublicRequest(request,"sign-in",20);
       const raw=await jsonBody(request);
-      if(path==="/register")return await register(request,raw);
+      if(path==="/register")return await register(raw);
       if(path==="/bind-phone")return await bindPhone(request,raw);
       if(path==="/change-password")return await changeOwnPassword(request,raw);
       let body:unknown=raw;
