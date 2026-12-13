@@ -25,7 +25,7 @@ export async function publishContent(actorId:string,id:string,revision:number,pu
   return serializable(async tx=>{
     const old=await tx.contentEntry.findUnique({where:{id}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
     if(hasLegacyTranslations(old.draft))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
-    if(publish){const previous=await tx.contentTranslation.findUnique({where:{entryId_locale:{entryId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.body,previous.seo]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
+    if(publish){const previous=await tx.contentTranslation.findUnique({where:{entryId_locale:{entryId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.title,previous.body,previous.seo]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     const draft=contentInput.parse(old.draft);
     if(publish){await assertPublicIdentitySafe(tx,draft);await publicMediaReferences(tx,draft);}
     if(draft.kind==="PROJECT"&&(!draft.body.en.project||draft.body.en.project.slug!==draft.slug))throw new HttpError(422,"PROJECT_DETAILS_REQUIRED");
@@ -41,7 +41,7 @@ export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw
   const input=companyInput.parse(raw);
   const old=await tx.companySettings.findUnique({where:{id:"company"}});
   if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
-  if(old&&hasLegacyTranslations([old.draft,old.contact]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
+  if(old&&hasLegacyTranslations([old.draft,...(publish?[old.contact,old.name,old.socialLinks,old.logoVariants]:[])]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
   await assertPublicIdentitySafe(tx,input);if(publish)await publicMediaReferences(tx,input);
   const variants=old?.logoVariants;
   const logoVariants={
@@ -73,8 +73,8 @@ export async function saveService(actorId:string,raw:unknown) {
 export async function publishService(actorId:string,id:string,revision:number,publish:boolean) {
   return serializable(async tx=>{
     const old=await tx.service.findUnique({where:{id},include:{category:true}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
-    if(hasLegacyTranslations([old.draft,old.publicData]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
-    if(publish){const previous=await tx.serviceTranslation.findUnique({where:{serviceId_locale:{serviceId:id,locale:"en"}}});if(previous&&hasLegacyTranslations(previous.scope))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
+    if(hasLegacyTranslations([old.draft,old.publicData,...(publish?[old.slug]:[])]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
+    if(publish){const previous=await tx.serviceTranslation.findUnique({where:{serviceId_locale:{serviceId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.name,previous.description,previous.scope]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     if(old.status==='ARCHIVED')throw new HttpError(409,'SERVICE_ARCHIVED');
     const draft=servicePublicSchema.parse(old.draft);
     if(publish){await assertPublicIdentitySafe(tx,draft);await publicMediaReferences(tx,draft);}

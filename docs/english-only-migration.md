@@ -15,6 +15,6 @@
 
 The database scan cannot inspect binary content, PDFs, images, external object storage, or backups. Inventory these separately, map all affected records and their foreign-key and immutable-trigger dependencies, and review the exact deletion plan before changing data. Stop if any protected administrator would be removed or references would be left broken.
 
-Until cleanup is approved, saves or publications that would replace JSON containing a non-empty `bn` field or Bengali text are blocked with `LEGACY_TRANSLATIONS_REQUIRE_MIGRATION`. This protects legacy drafts and company settings from being silently cleared; affected editors will need the migration before they can save those records.
+Until cleanup is approved, saves or publications that would replace affected stored translation, draft, or company fields containing a non-empty `bn` field or Bengali text are blocked with `LEGACY_TRANSLATIONS_REQUIRE_MIGRATION`. This protects existing content from being silently cleared; affected editors will need the migration before they can save those records.
 
 Before deletion, obtain and independently restore-test database and object-storage backups. The owner's choice includes deleting affected business records, issued documents, and linked files, so review the exact affected counts and consequences. `AGENTS.md` requires explicit approval before applying any database migration or destructive database command; this document does not grant that approval. Do not remove append-only or protected-user guards as a shortcut.

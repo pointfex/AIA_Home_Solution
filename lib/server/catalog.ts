@@ -23,7 +23,7 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
     const category=await tx.category.findUnique({where:{id:input.categoryId}});if(!category||category.status==="ARCHIVED")throw new HttpError(422,"CATEGORY_REQUIRED");
     const old=input.id?await tx.product.findUnique({where:{id:input.id}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
-    if(old&&hasLegacyTranslations([old.draft,old.publicData]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
+    if(old&&hasLegacyTranslations([old.draft,old.publicData,old.sku,old.unit]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(old?.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
     const data={slug:old?.slug||input.editorial.slug,sku:input.sku,categoryId:input.categoryId,unit:input.unit,draft:{...input.editorial,category:category.slug} as Prisma.InputJsonValue,sortOrder:input.sortOrder,revision:(old?.revision||0)+1,contentKind:input.editorial.contentKind};
     const product=old?await tx.product.update({where:{id:old.id},data}):await tx.product.create({data:{...data,status:"DRAFT",translations:{create:[{locale:"en",name:input.editorial.name.en,description:input.editorial.description.en,specifications:input.editorial.specifications as Prisma.InputJsonValue}]},inventory:{create:{quantity:0,reorderPoint:0}}}});
@@ -34,8 +34,8 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
 export async function productState(user:AccessProfile,id:string,revision:number,state:"PUBLISHED"|"DRAFT"|"ARCHIVED") {
   return serializable(async tx=>{
     const old=await tx.product.findUnique({where:{id},include:{category:true}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
-    if(hasLegacyTranslations([old.draft,old.publicData]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
-    if(state==="PUBLISHED"){const previous=await tx.productTranslation.findUnique({where:{productId_locale:{productId:id,locale:"en"}}});if(previous&&hasLegacyTranslations(previous.specifications))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
+    if(hasLegacyTranslations([old.draft,old.publicData,...(state==="PUBLISHED"?[old.slug]:[])]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
+    if(state==="PUBLISHED"){const previous=await tx.productTranslation.findUnique({where:{productId_locale:{productId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.name,previous.description,previous.specifications]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     if(old.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
     const editorial=state==="PUBLISHED"?productPublicSchema.parse(old.draft):null;
     if(state==="PUBLISHED"&&old.category.status!=="PUBLISHED")throw new HttpError(422,"PUBLISH_CATEGORY_FIRST");
@@ -51,6 +51,7 @@ export async function saveCategory(user:AccessProfile,raw:unknown) {
     const old=input.id?await tx.category.findUnique({where:{id:input.id}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
     if(old?.status==='ARCHIVED')throw new HttpError(409,'CATEGORY_ARCHIVED');
+    if(old){if(hasLegacyTranslations(old.slug))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");const previous=await tx.categoryTranslation.findUnique({where:{categoryId_locale:{categoryId:old.id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.name,previous.description]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     if(old?.status==="PUBLISHED"&&!hasAccess(user,"categories.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");
     const duplicateSlug=await tx.category.findFirst({where:{slug:input.slug,...(old?{id:{not:old.id}}:{})},select:{id:true}});
     if(duplicateSlug)throw new HttpError(409,"SLUG_EXISTS");
