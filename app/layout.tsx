@@ -3,6 +3,7 @@ import {
   Cormorant_Garamond,
   Geist,
   Hind_Siliguri,
+  Manrope,
 } from "next/font/google";
 import { dictionaries } from "@/lib/i18n";
 import { company } from "@/lib/public-content";
@@ -24,6 +25,13 @@ import "@/components/site/storefront.css";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  preload: false,
+});
+
+const manrope = Manrope({
+  variable: "--font-manrope",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 const editorial = Cormorant_Garamond({
@@ -69,7 +77,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${editorial.variable} ${documentFallback.variable} h-full antialiased`}
+      className={`${manrope.variable} ${geistSans.variable} ${editorial.variable} ${documentFallback.variable} h-full antialiased`}
       suppressHydrationWarning
       data-scroll-behavior="smooth"
     >
