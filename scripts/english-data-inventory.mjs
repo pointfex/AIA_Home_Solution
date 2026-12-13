@@ -15,7 +15,7 @@ try {
         AND (NOT has_table_privilege(c.oid, 'SELECT') OR row_security_active(c.oid))`;
     if (inaccessible.length) throw new Error("Inventory requires unrestricted read access to all public tables.");
     const columns = await tx.$queryRaw`
-      SELECT c.table_schema, c.table_name, c.column_name
+      SELECT c.table_schema, c.table_name, c.column_name, c.data_type
       FROM information_schema.columns c
       JOIN information_schema.tables t
         ON t.table_schema = c.table_schema AND t.table_name = c.table_name
@@ -25,6 +25,7 @@ try {
       ORDER BY c.table_schema, c.table_name, c.ordinal_position`;
     const matches = [];
     const localeMatches = [];
+    const jsonKeyMatches = [];
     for (const column of columns) {
       const table = `${identifier(column.table_schema)}.${identifier(column.table_name)}`;
       const field = identifier(column.column_name);
@@ -46,8 +47,18 @@ try {
           rows: localeRow.count.toString(),
         });
       }
+      if (column.data_type === 'json' || column.data_type === 'jsonb') {
+        const [jsonRow] = await tx.$queryRawUnsafe(
+          `SELECT count(*) AS count FROM ${table} WHERE jsonb_path_exists(${field}::jsonb, $1::jsonpath)`, '$.**.bn',
+        );
+        if (jsonRow.count > 0n) jsonKeyMatches.push({
+          table: column.table_name,
+          column: column.column_name,
+          rows: jsonRow.count.toString(),
+        });
+      }
     }
-    return { columnsScanned: columns.length, matches, localeMatches };
+    return { columnsScanned: columns.length, matches, localeMatches, jsonKeyMatches };
   }, { isolationLevel: "RepeatableRead", timeout: 120000 });
   console.log(JSON.stringify({
     ...report,
