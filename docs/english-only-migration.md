@@ -13,6 +13,8 @@
 
 `node scripts/english-data-inventory.mjs` produces counts of rows containing Bengali code points in readable text, JSON, and text-array columns in the public schema. It runs a read-only repeatable-read transaction and fails if the current role cannot read a table or is restricted by row-level security. Run it only against the intended database. Results can overlap across columns and do not contain record values.
 
+This scan is not a complete inventory of Bengali records. For example, a row with `locale = 'bn'` or a non-empty `bn` JSON field can contain only Latin characters and therefore produce no match. Before approving a deletion plan, separately enumerate locale-coded records and legacy translation keys, including nested drafts and snapshots, and reconcile those results with the character scan and the dependency and file inventories. A zero count from the character scan is not evidence that cleanup is complete.
+
 The database scan cannot inspect binary content, PDFs, images, external object storage, or backups. Inventory these separately, map all affected records and their foreign-key and immutable-trigger dependencies, and review the exact deletion plan before changing data. Stop if any protected administrator would be removed or references would be left broken.
 
 Until cleanup is approved, saves or publications that would replace affected stored translation, draft, or company fields containing a non-empty `bn` field or Bengali text are blocked with `LEGACY_TRANSLATIONS_REQUIRE_MIGRATION`. This protects existing content from being silently cleared; affected editors will need the migration before they can save those records.
