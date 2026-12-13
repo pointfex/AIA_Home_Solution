@@ -28,6 +28,12 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-13 — Cloudflare Browser Run PDF renderer (`feat/cloudflare-r2-media`)
+
+- Added a separate account-owned token restricted to `Browser Run Write` and stored it with the CDP endpoint in ignored, owner-only `.env.local`. The app sends it in the WebSocket authorization header and rejects configurations that could disclose it to a different host. No token value enters Git or client code.
+- Updated `lib/server/pdf-archive.ts`, `scripts/release-preflight.mjs`, Admin system status, `.env.example`, `README.md`, the R2 guide, and the release checklist to require the token with Cloudflare's CDP endpoint.
+- Verification: live authenticated Browser Run rendered an A4 PDF with a bundled Hind Siliguri font; `pdffonts` confirmed embedding and `pdftotext` recovered Bengali text. Node 24 lint, TypeScript, 76 tests, and the production build with PDF asset packaging passed. Full application archival still requires an issued document in an isolated target and separately verified Preview settings.
+
 ### 2026-12-13 — Environment template and verified Supabase TLS (`feat/cloudflare-r2-media`)
 
 - Renamed the blank template to `.env.example` and updated setup commands, documentation links and ignore rules. The template is tracked in Git and excluded from Docker and Vercel uploads.
