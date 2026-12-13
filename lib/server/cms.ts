@@ -7,6 +7,7 @@ import {dictionaries} from "@/lib/i18n";
 import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
 import {serializable,HttpError,audit} from "./security";
 export async function saveContent(actorId:string,raw:unknown) {
+  if(hasLegacyTranslations(raw))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const input=contentInput.parse(raw);
   if(hasLegacyTranslations(input))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   for(const locale of ["en"] as const)for(const key of Object.keys(input.body[locale].copy))if(!Object.hasOwn(dictionaries[locale],key) || Array.isArray(input.body[locale].copy[key])!==Array.isArray(dictionaries[locale][key as keyof typeof dictionaries.en]))throw new HttpError(422,"UNKNOWN_CONTENT_FIELD");
@@ -39,6 +40,7 @@ export async function publishContent(actorId:string,id:string,revision:number,pu
   });
 }
 export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw:unknown,publish:boolean) {
+  if(hasLegacyTranslations(raw))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const input=companyInput.parse(raw);
   if(hasLegacyTranslations(input))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const old=await tx.companySettings.findUnique({where:{id:"company"}});
@@ -57,6 +59,7 @@ export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw
   await audit(tx,actorId,publish?"company.publish":"company.draft.save","CompanySettings","company",{revision:row.revision});return row;
 }
 export async function saveService(actorId:string,raw:unknown) {
+  if(hasLegacyTranslations(raw))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const input=serviceInput.parse(raw);
   if(hasLegacyTranslations(input.editorial))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   return serializable(async tx=>{

@@ -17,6 +17,6 @@ The database scan cannot inspect binary content, PDFs, images, external object s
 
 Until cleanup is approved, saves or publications that would replace affected stored translation, draft, or company fields containing a non-empty `bn` field or Bengali text are blocked with `LEGACY_TRANSLATIONS_REQUIRE_MIGRATION`. This protects existing content from being silently cleared; affected editors will need the migration before they can save those records.
 
-The current transition still accepts legacy `bn` fields in several CMS payloads and normalizes them to empty values. Remove those fields from the remaining Admin clients and reject non-empty legacy translation fields at the API boundary before treating the English-only contract as complete.
+Admin CMS requests omit legacy `bn` fields, and the public-content write endpoints reject non-empty legacy translations. Existing stored drafts remain protected by the migration guard. Other legacy storage shapes still need the separately reviewed data migration.
 
 Before deletion, obtain and independently restore-test database and object-storage backups. The owner's choice includes deleting affected business records, issued documents, and linked files, so review the exact affected counts and consequences. `AGENTS.md` requires explicit approval before applying any database migration or destructive database command; this document does not grant that approval. Do not remove append-only or protected-user guards as a shortcut.

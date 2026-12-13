@@ -16,6 +16,7 @@ export async function listProducts(user:AccessProfile,page:number,query:string,f
   return {rows,total,page,pageSize:20,showPublicPrice:readShowPublicPrice(settings?.numberingPreferences)};
 }
 export async function saveProduct(user:AccessProfile,raw:unknown) {
+  if(hasLegacyTranslations(raw))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const input=productInput.parse(raw);
   if(hasLegacyTranslations([input.editorial,input.sku,input.unit]))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   if(input.unitPrice!==undefined&&!hasAccess(user,input.id?"pricing.update":"pricing.create"))throw new HttpError(403,"PRIVATE_PRICE_PERMISSION_REQUIRED");
@@ -47,6 +48,7 @@ export async function productState(user:AccessProfile,id:string,revision:number,
   });
 }
 export async function saveCategory(user:AccessProfile,raw:unknown) {
+  if(hasLegacyTranslations(raw))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const input=categoryInput.parse(raw);if(input.publish&&!hasAccess(user,"categories.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");
   if(hasLegacyTranslations(input))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   return serializable(async tx=>{

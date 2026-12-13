@@ -13,3 +13,7 @@ export function hasLegacyTranslations(value: unknown): boolean {
     key === "bn" ? meaningful(entry) : hasLegacyTranslations(entry),
   );
 }
+
+export function hasPublicEditorialTranslations(value: { action: string; review?: unknown; navigation?: unknown }): boolean {
+  return value.action === "save" && hasLegacyTranslations([value.review, value.navigation]);
+}
