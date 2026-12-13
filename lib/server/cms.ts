@@ -17,6 +17,7 @@ export async function saveContent(actorId:string,raw:unknown) {
     if(input.id&&!old)throw new HttpError(404,"CONTENT_NOT_FOUND");
     if(!input.id&&await tx.contentEntry.findUnique({where:{kind_slug:{kind:input.kind,slug:input.slug}},select:{id:true}}))throw new HttpError(409,"CONTENT_SLUG_EXISTS");
     if(old&&old.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
+    if(old?.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
     if(old&&hasLegacyTranslations(old.draft))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(old&&(old.slug!==input.slug||old.kind!==input.kind))throw new HttpError(422,"CONTENT_IDENTITY_IMMUTABLE");
     const row=old?await tx.contentEntry.update({where:{id:old.id},data:{draft:input as Prisma.InputJsonValue,revision:{increment:1},...(input.kind==="REVIEW"?{verifiedAt:null,consentAt:null,status:"DRAFT" as const}:{})}}):await tx.contentEntry.create({data:{kind:input.kind,slug:input.slug,draft:input as Prisma.InputJsonValue,revision:1}});
@@ -26,6 +27,7 @@ export async function saveContent(actorId:string,raw:unknown) {
 export async function publishContent(actorId:string,id:string,revision:number,publish:boolean) {
   return serializable(async tx=>{
     const old=await tx.contentEntry.findUnique({where:{id}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
+    if(old.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
     if(hasLegacyTranslations(old.draft))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(publish){const previous=await tx.contentTranslation.findUnique({where:{entryId_locale:{entryId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.title,previous.body,previous.seo]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     const draft=contentInput.parse(old.draft);
@@ -37,6 +39,14 @@ export async function publishContent(actorId:string,id:string,revision:number,pu
     if(publish)for(const locale of ["en"] as const)await tx.contentTranslation.upsert({where:{entryId_locale:{entryId:id,locale}},create:{entryId:id,locale,title:draft.title[locale],body:draft.body[locale] as Prisma.InputJsonValue,seo:draft.seo[locale]},update:{title:draft.title[locale],body:draft.body[locale] as Prisma.InputJsonValue,seo:draft.seo[locale]}});
     const row=await tx.contentEntry.update({where:{id},data:{status:publish?"PUBLISHED":"DRAFT",revision:{increment:1}}});
     await audit(tx,actorId,publish?"content.publish":"content.unpublish","ContentEntry",id,{revision:row.revision});return row;
+  });
+}
+export async function archiveContent(actorId:string,id:string,revision:number) {
+  return serializable(async tx=>{
+    const old=await tx.contentEntry.findUnique({where:{id}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
+    if(old.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
+    const row=await tx.contentEntry.update({where:{id},data:{status:"ARCHIVED",revision:{increment:1}}});
+    await audit(tx,actorId,old.kind==="PROJECT"?"project.archive":"content.archive","ContentEntry",id,{revision:row.revision});return row;
   });
 }
 export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw:unknown,publish:boolean) {

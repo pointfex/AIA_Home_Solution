@@ -17,6 +17,14 @@ const eslintConfig = defineConfig([
     ".agents/**",
     "supabase/**",
     "backups/**",
+    ".tmp/**",
+    "tmp/**",
+    "screenshots/**",
+    "uploads/**",
+    "coverage/**",
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
   ]),
 ]);
 

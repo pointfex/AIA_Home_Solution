@@ -8,12 +8,12 @@ html[data-theme="dark"] .brand-appearance-theme .brand-on-light { display: none;
 html[data-theme="dark"] .brand-appearance-theme .brand-on-dark { display: block; }
 .brand-appearance-dark { color: var(--sf-white); }
 .brand-appearance-light { color: var(--sf-ink); }
-.brand-image-fallback { display: flex; align-items: center; width: 100%; height: 100%; font: 500 12px/1.5 var(--font-geist-sans), sans-serif; }
+.brand-image-fallback { display: flex; align-items: center; width: 100%; height: 100%; font: 500 12px/1.5 var(--font-manrope), sans-serif; }
 .brand-loading-page { min-width: 0; }
 .branded-loading { display: grid; place-items: center; min-height: clamp(220px, 32svh, 310px); padding: 24px; color: var(--foreground); background: var(--background); }
 .branded-loading-compact { min-height: 220px; }
 .branded-loading-visual { display: block; width: clamp(132px, 26vw, 176px); max-width: 100%; opacity: 0; animation: brand-loading-appear 160ms ease-out 120ms both; }
-.brand-edge-light { pointer-events: none; position: absolute; inset: 0; opacity: .85; background: linear-gradient(105deg, transparent 34%, #d8bc88 44%, #fff1d0 49%, #dec392 54%, transparent 64%); background-size: 200% 100%; background-position: 130% 50%; -webkit-mask: var(--brand-edge-mask) center / contain no-repeat; mask: var(--brand-edge-mask) center / contain no-repeat; animation: brand-edge-travel 6s ease-in-out infinite; }
+.brand-edge-light { pointer-events: none; position: absolute; inset: 0; opacity: .85; background: linear-gradient(105deg, transparent 34%, var(--sf-copper-lift) 44%, var(--sf-copper-tint) 49%, var(--sf-copper-lift) 54%, transparent 64%); background-size: 200% 100%; background-position: 130% 50%; -webkit-mask: var(--brand-edge-mask) center / contain no-repeat; mask: var(--brand-edge-mask) center / contain no-repeat; animation: brand-edge-travel 6s ease-in-out infinite; }
 @keyframes brand-edge-travel { 0% { background-position: 130% 50%; } 100% { background-position: -30% 50%; } }
 @keyframes brand-loading-appear { from { opacity: 0; } to { opacity: 1; } }
 @supports not (mask-image: url("")) { .brand-edge-light { display: none; } }
@@ -25,9 +25,10 @@ html[data-theme="dark"] .brand-appearance-theme .brand-on-dark { display: block;
 @media (prefers-reduced-motion: reduce) {
   .branded-loading-visual { animation: none; opacity: 1; }
   .brand-edge-light { animation: none; display: none; }
-  .aia-preloader { transition-duration: 150ms; }
+  .aia-preloader { animation: aia-preloader-fallback 0s 3s forwards !important; }
   .aia-preloader-inner, .aia-preloader-fill { animation: none; }
 }
+@media (scripting: none) { .aia-preloader { display: none !important; } }
 @media print { .branded-loading, .brand-loading-page, .aia-preloader { display: none !important; } }
 
 /* Full-screen company-logo preloader overlay */
@@ -38,19 +39,19 @@ html[data-theme="dark"] .brand-appearance-theme .brand-on-dark { display: block;
   display: grid;
   place-items: center;
   padding: 24px;
-  color: var(--ui-ink, #0b1217);
-  background:
-    radial-gradient(62% 52% at 50% 42%, color-mix(in srgb, var(--sf-brass, #c89b3c) 11%, transparent), transparent 72%),
-    var(--ui-surface, #f7f7f5);
+  color: var(--ui-ink, var(--sf-ink));
+  background: var(--ui-surface, var(--sf-page));
   opacity: 1;
   visibility: visible;
+  animation: aia-preloader-fallback 0s 3s forwards;
   transition: opacity 420ms cubic-bezier(0.2, 0, 0, 1), transform 420ms cubic-bezier(0.2, 0, 0, 1), visibility 420ms;
 }
+@keyframes aia-preloader-fallback {
+  to { visibility: hidden; pointer-events: none; }
+}
 html[data-theme="dark"] .aia-preloader {
-  color: var(--ui-ink, #f5f6f3);
-  background:
-    radial-gradient(62% 52% at 50% 42%, color-mix(in srgb, var(--sf-brass, #c89b3c) 14%, transparent), transparent 72%),
-    var(--ui-surface, #0b1217);
+  color: var(--ui-ink, var(--sf-white));
+  background: var(--ui-surface, var(--sf-ink));
 }
 .aia-preloader.is-leaving {
   opacity: 0;
@@ -81,14 +82,14 @@ html[data-theme="dark"] .aia-preloader {
   height: 2px;
   border-radius: 999px;
   overflow: hidden;
-  background: var(--ui-border, rgba(11, 18, 23, 0.14));
+  background: var(--ui-border, color-mix(in srgb, var(--sf-ink) 14%, transparent));
 }
 .aia-preloader-fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: 55%;
   border-radius: inherit;
-  background: linear-gradient(90deg, transparent, var(--sf-brass, #c89b3c), transparent);
+  background: linear-gradient(90deg, transparent, var(--sf-brass, var(--sf-copper)), transparent);
   animation: aia-preloader-sweep 1.2s ease-in-out infinite;
 }
 @keyframes aia-preloader-enter {

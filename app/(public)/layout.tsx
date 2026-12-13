@@ -1,6 +1,6 @@
 import { company } from "@/lib/public-content";
-import { mapsUrl, officeAddress } from "@/lib/public-contact";
 import { infoNavigation } from "@/lib/info-content";
+import { officeMapLinks, storefrontOffice } from "@/lib/storefront-content";
 import { publishedSite } from "@/lib/server/published";
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
@@ -11,7 +11,29 @@ export default async function PublicLayout({ children }: {
   children: React.ReactNode;
 }) {
   const lang = "en";
-  const info = infoNavigation((await publishedSite()).pages, lang);
-  const business = { "@context": "https://schema.org", "@type": "LocalBusiness", name: company.name, url: "https://aiagroupbd.com", email: company.contact.email, telephone: company.contact.phone, address: { "@type": "PostalAddress", streetAddress: officeAddress, addressLocality: "Dhaka", postalCode: "1229", addressCountry: "BD" }, hasMap: mapsUrl };
+  const site = await publishedSite();
+  const info = infoNavigation(site.pages, lang);
+  const office = storefrontOffice(site, lang);
+  const { directions, hasLocation } = officeMapLinks(office);
+  const business = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: site.company.name || company.name,
+    url: "https://aiagroupbd.com",
+    ...(office.email ? { email: office.email } : {}),
+    ...(office.phone ? { telephone: office.phone } : {}),
+    ...(office.address
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: office.address,
+            addressLocality: "Dhaka",
+            postalCode: "1229",
+            addressCountry: "BD",
+          },
+        }
+      : {}),
+    ...(hasLocation ? { hasMap: directions } : {}),
+  };
   return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(business).replaceAll("<", "\\u003c") }} /><Header info={info} />{children}<Footer /></>;
 }

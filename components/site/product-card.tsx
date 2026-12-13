@@ -4,7 +4,9 @@ import { useEffect, useId, useRef } from "react";
 import { dictionaries, type Locale } from "@/lib/i18n";
 import { formatPublicPrice } from "@/lib/business/policy";
 import type { ProductConcept } from "@/lib/public-content";
+import { flattenCategories } from "@/lib/category-tree";
 import { Icon } from "@/components/ui/icon";
+import { usePublished } from "./published-provider";
 import { SolutionArt } from "./solution-art";
 import { MediaGallery } from "./media-gallery";
 import { ProductActions } from "./product-actions";
@@ -17,31 +19,35 @@ export function ProductCard({ product, locale, onQuickView }: {
   product: ProductConcept; locale: Locale; onQuickView: () => void;
 }) {
   const d = dictionaries[locale];
+  const { categories } = usePublished();
+  const categoryLabel = flattenCategories(categories).find((cat) => cat.id === product.category)?.name[locale];
   const availability = product.availabilityStatus || "in-stock";
   return (
     <article className="product-card" data-product-id={product.slug}>
       <button type="button" className="product-visual" onClick={onQuickView}
-        aria-label={`Quick View: ${product.name[locale]}`}>
+        aria-label={`View details: ${product.name[locale]}`}>
         {product.images[0] ? <Image src={product.images[0].src} alt={product.images[0].alt[locale]}
           fill sizes="(max-width: 599px) 100vw, (max-width: 1100px) 50vw, 33vw" />
           : <SolutionArt shape={product.illustration} />}
       </button>
       <div className="card-copy">
         <div className="card-meta-row">
-          {product.brand && <p className="card-brand">{product.brand}</p>}
+          {(product.brand || categoryLabel) && <p className="card-brand">{[product.brand, categoryLabel].filter(Boolean).join(" · ")}</p>}
           <span className="availability-badge" data-status={availability}>{availabilityLabel(availability)}</span>
         </div>
         {product.contentKind === "concept" && <p className="card-type">{d.illustration}</p>}
         <h2>{product.name[locale]}</h2>
         <p>{product.description[locale]}</p>
-        {product.publicPrice?.amount.trim() && (
+        {product.publicPrice?.amount.trim() ? (
           <p className="product-price" aria-label="Unit price">
             {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
           </p>
+        ) : (
+          <p className="product-price-request">Request quotation</p>
         )}
         {product.manufacturerUrl && <a className="text-link manufacturer-source" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">Manufacturer reference</a>}
         <button type="button" className="text-link quick-view-trigger" onClick={onQuickView}>
-          Quick View <Icon name="plus" />
+          View details <Icon name="plus" />
         </button>
       </div>
       <ProductActions locale={locale} id={product.slug} />
@@ -111,10 +117,12 @@ export function ProductQuickView({ product, locale, onClose }: {
           </div>
           <h2 id={titleId}>{product.name[locale]}</h2>
           {product.brand && <p className="card-brand">{product.brand}</p>}
-          {product.publicPrice?.amount.trim() && (
+          {product.publicPrice?.amount.trim() ? (
             <p className="product-price product-price-detail" aria-label="Unit price">
               {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
             </p>
+          ) : (
+            <p className="product-price-request">Request quotation</p>
           )}
           <p>{product.description[locale]}</p>
           {product.manufacturerUrl && <a className="text-link" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">Manufacturer reference</a>}

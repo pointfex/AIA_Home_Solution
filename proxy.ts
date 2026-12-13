@@ -7,8 +7,9 @@ export function proxy(request: NextRequest) {
   const [, first, ...segments] = path.split("/");
   const target = request.nextUrl.clone();
   if (first === "en" || first === "bn") {
-    const destination = segments.join("/");
-    target.pathname = segments.length === 1 && isInfoSlug(destination)
+    const clean = segments.filter(Boolean);
+    const destination = clean.join("/");
+    target.pathname = clean.length === 1 && isInfoSlug(destination)
       ? `/${infoPath(destination)}`
       : `/${destination}`;
     return NextResponse.redirect(target, 308);

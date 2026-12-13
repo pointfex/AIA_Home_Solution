@@ -11,7 +11,7 @@ export function SolutionArt({
   return (
     <div className={`solution-art shape-${shape}`} aria-hidden="true">
       <svg viewBox="0 0 400 300" fill="none">
-        <g stroke="#b9ae92" strokeWidth="1.5" fill="#282b27">
+        <g stroke="var(--sf-dark-secondary)" strokeWidth="1.5" fill="var(--sf-spruce)">
           {shape === "lock" && (
             <>
               <rect x="165" y="35" width="70" height="235" rx="13" />
@@ -21,7 +21,7 @@ export function SolutionArt({
                 width="48"
                 height="72"
                 rx="5"
-                fill="#131715"
+                fill="var(--sf-spruce-hover)"
               />
               <circle cx="200" cy="83" r="10" />
               <path d="M187 157h89v16h-89z" />
@@ -35,7 +35,7 @@ export function SolutionArt({
               <path d="M172 72v156m55-156v156" />
               <path
                 d="M138 199h14m38 0h15m39 0h15"
-                stroke="#dbc38e"
+                stroke="var(--sf-copper-lift)"
                 strokeWidth="3"
               />
             </>
@@ -45,8 +45,8 @@ export function SolutionArt({
               <path d="M136 186v42h90v-17h-70v-25z" />
               <path d="M119 98h140l28 36-19 53H133l-24-30z" />
               <ellipse cx="267" cy="151" rx="30" ry="39" />
-              <ellipse cx="267" cy="151" rx="16" ry="24" fill="#0a0e0d" />
-              <circle cx="267" cy="149" r="7" fill="#756e58" />
+              <ellipse cx="267" cy="151" rx="16" ry="24" fill="var(--sf-ink)" />
+              <circle cx="267" cy="149" r="7" fill="var(--sf-secondary)" />
             </>
           )}
           {shape === "sensor" && (
@@ -57,10 +57,10 @@ export function SolutionArt({
                 cx="200"
                 cy="150"
                 r="35"
-                fill="#ddd8c9"
-                stroke="#e5ddc9"
+                fill="var(--sf-mineral)"
+                stroke="var(--sf-border)"
               />
-              <circle cx="200" cy="207" r="2" fill="#d7bc86" />
+              <circle cx="200" cy="207" r="2" fill="var(--sf-amber)" />
             </>
           )}
           {shape === "speaker" && (
@@ -78,7 +78,7 @@ export function SolutionArt({
             <>
               <path d="M172 113h56v141h-56z" />
               <path d="M156 91h88v30h-88z" />
-              <path d="M163 121h74v14h-74z" fill="#e8cc93" />
+              <path d="M163 121h74v14h-74z" fill="var(--sf-copper-tint)" />
               <ellipse cx="200" cy="255" rx="61" ry="5" opacity=".35" />
             </>
           )}
@@ -88,7 +88,7 @@ export function SolutionArt({
               <path d="M122 152V74m156 78V74" strokeWidth="7" />
               <path
                 d="M122 191h9m14 0h9m14 0h9"
-                stroke="#dec99f"
+                stroke="var(--sf-copper-lift)"
                 strokeWidth="4"
               />
               <path d="M223 183h51v17h-51z" />

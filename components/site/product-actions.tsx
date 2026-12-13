@@ -6,6 +6,7 @@ import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { usePublished } from "./published-provider";
 import { inquiryEmail, inquiryWhatsApp, contactText } from "@/lib/public-contact";
+import { storefrontOffice } from "@/lib/storefront-content";
 import { addToCart, useCart } from "@/lib/cart";
 import { announceCartAdded, flyToCart } from "@/lib/cart-fly";
 
@@ -39,16 +40,26 @@ export function ProductActions({
   detail?: boolean;
 }) {
   const c = requestCopy(locale);
-  const { products: productConcepts } = usePublished();
+  const site = usePublished();
+  const { products: productConcepts } = site;
+  const office = storefrontOffice(site, locale);
   const product = productConcepts.find((p) => p.slug === id);
   const unavailable=!product||product.availabilityStatus==='out-of-stock';
   const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
+  const whatsappDigits = office.whatsapp.replace(/\D/g, "");
+  const whatsappHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?${new URLSearchParams({ text: `${message} Quantity: ${quantity}` })}`
+    : inquiryWhatsApp(`${message} Quantity: ${quantity}`);
+  const emailHref = office.email
+    ? `mailto:${office.email}?${new URLSearchParams({ subject: `Product inquiry: ${product?.name[locale] || id}`, body: `${message} Quantity: ${quantity}` })}`
+    : inquiryEmail(`${message} Quantity: ${quantity}`);
+  const [feedback, setFeedback] = useState("");
+  const [cartLimit, setCartLimit] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qtyId = useId();
-  const { storageAvailable } = useCart();
+  const { items, storageAvailable } = useCart();
 
   useEffect(() => {
     return () => {
@@ -58,21 +69,31 @@ export function ProductActions({
 
   const updateQuantity = (next: number) => {
     setQuantity(Math.max(1, Math.min(99, Math.trunc(next) || 1)));
-    setAdded(false);
+    setFeedback("");
+    setCartLimit(false);
     setJustAdded(false);
   };
 
   const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
     if(unavailable)return;
+    const existing = items.find((line) => line.id === id);
+    const remaining = existing ? 99 - existing.quantity : items.length < 100 ? 99 : 0;
+    const added = Math.min(quantity, remaining);
+    setCartLimit(added < quantity);
+    if (added === 0) {
+      setJustAdded(false);
+      setFeedback(existing ? "This product is already at the cart limit of 99." : "Your cart is full. Remove an item to add another.");
+      return;
+    }
     const inDialog = Boolean(event.currentTarget.closest("dialog[open]"));
-    addToCart(id, quantity);
-    setAdded(true);
+    addToCart(id, added);
+    setFeedback(added < quantity ? `Added ${added}. This product has reached the cart limit of 99.` : c.added);
     if (!inDialog) {
       flyToCart(event.currentTarget);
       announceCartAdded({
         name: product?.name[locale] || id,
         image: product?.images[0]?.src ?? null,
-        quantity,
+        quantity: added,
         storageNote: !storageAvailable,
       });
     }
@@ -153,7 +174,7 @@ export function ProductActions({
           <div className="product-contact-row">
             <a
               className="product-consultation product-consultation-whatsapp"
-              href={inquiryWhatsApp(`${message} Quantity: ${quantity}`) || inquiryEmail(message)}
+              href={whatsappHref || emailHref}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -162,7 +183,7 @@ export function ProductActions({
             </a>
             <a
               className="product-consultation product-consultation-email"
-              href={inquiryEmail(`${message} Quantity: ${quantity}`)}
+              href={emailHref}
             >
               <span className="consult-icon"><Icon name="mail" /></span>
               <span>{contactText(locale, "email")}</span>
@@ -170,17 +191,17 @@ export function ProductActions({
           </div>
         </div>
       </div>
-      {detail && added && (
-        <div role="status" className="action-feedback" data-visible="true">
+      <div role="status" className="action-feedback" data-visible={Boolean(feedback) && (detail || cartLimit)}>
+        {feedback && (detail || cartLimit) && <>
           <span>
-            {c.added}
+            {feedback}
             {!storageAvailable ? ` ${c.storageNote}` : ""}
           </span>
           <Link className="action-feedback-link" href={href(locale, "cart")}>
             {("View cart")} →
           </Link>
-        </div>
-      )}
+        </>}
+      </div>
     </div>
   );
 }

@@ -177,8 +177,11 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
   const destination = (module: string) => href(locale, `admin/${module}`);
 
   return <div className="a-administration-stack">
-    <section className="a-panel a-panel-pad">
-      <h2>Hero</h2>
+    <section className="a-panel a-panel-pad a-cms-panel">
+      <div className="a-cms-panel-head">
+        <h2>Hero</h2>
+        <p className="a-support">Configure the homepage headline, call-to-action buttons, and hero media.</p>
+      </div>
       <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
         <Field wide label="Hero headline">
           <input name="heroHeadline" maxLength={180} value={visual.headline} onChange={event => edit({ headline: event.target.value })} />
@@ -221,8 +224,8 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
         ))}
       </div>
       <div className="a-register-actions">
-        <Link className="a-button a-button-secondary whitespace-normal!" href={destination("settings")}>Edit logo in Company Settings <Icon name="arrow" /></Link>
-        <Link className="a-button a-button-secondary" href={destination("media")}>Open Media Library <Icon name="arrow" /></Link>
+        <Link className="a-button a-button-secondary whitespace-normal!" href={destination("footer")}>Edit logo in Footer &amp; Company Profile <Icon name="arrow" /></Link>
+        <Link className="a-button a-button-secondary whitespace-normal!" href={destination("settings")}>Company Settings <Icon name="arrow" /></Link>
       </div>
     </section>
 
@@ -252,6 +255,7 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
           { name: "Featured products & categories", summary: `${featured.length} featured · ${products.length} published products · ${domains.length} catalog categories`, module: "products", label: "Products" },
           { name: "Services", summary: `${services.length} published`, module: "services", label: "Services" },
           { name: "Projects & clients", summary: `${projects.length} published projects · ${partners.length} client and partner profiles`, module: "projects", label: "Projects" },
+          { name: "Certificates & accreditations", summary: `${Object.keys(site.pages).filter(s => s.startsWith("certificate-")).length} published certificates`, module: "certificates", label: "Certificates" },
           { name: "Customer reviews", summary: `${reviews.length} published reviews`, module: "reviews", label: "Reviews" },
         ].map(section => (
           <article key={section.module} className="a-panel a-panel-pad">
@@ -384,6 +388,8 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
               onChange={event => setCoordinateEdits({ ...coordinates, [key]: event.target.value })} />
           </Field>
         ))}
+        <MediaAttachmentControl label="Office / showroom photo (optional)" src={body.heroImage} actor={actor}
+          onChange={image => editor.amend({ ...body, heroImage: image?.src })} />
       </fieldset>
       {mapPreview.hasLocation && (
         <div className="a-contact-preview-box">

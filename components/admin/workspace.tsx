@@ -8,17 +8,13 @@ import { company } from "@/lib/public-content";
 import { currentCompanySnapshot } from "@/lib/business/company-settings";
 import { calculateQuote } from "@/lib/business/finance";
 import { emptyQuotation, type QuotationDraft } from "@/lib/business/documents";
-import {
-  createDemoDataset,
-  demoSaleDraft,
-  type DemoProduct,
-} from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
 import {
   emptyMemo,
   quotationToMemo,
   type SalesDraft,
 } from "@/lib/business/sales";
-import { initialDemoRoles } from "@/lib/business/role-matrix";
+import type { DemoRole } from "@/lib/business/role-matrix";
 import { moduleGroups, workspaceModules } from "@/lib/business/modules";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { Button, getFontCss } from "./ui";
@@ -52,12 +48,14 @@ export function Workspace({
   actor,
   avatar,
   initialDashboard,
+  stamp,
 }: {
   locale: "en";
   initialSection: string;
   actor?: AccessProfile;
   avatar?: AccountAvatar;
   initialDashboard?: LiveDashboardData;
+  stamp?: string;
 }) {
   const [section, setSection] = useState(initialSection),
     [prevInitial, setPrevInitial] = useState(initialSection),
@@ -73,7 +71,9 @@ export function Workspace({
   }
   const [search, setSearch] = useState(""),
     [notice, setToast] = useState<AdminToastItem | null>(null),
+    [compactTables, setCompactTables] = useState(false),
     [accountOpen, setAccountOpen] = useState(false),
+    [pendingModule, setPendingModule] = useState<string | null>(null),
     [signOutConfirm, setSignOutConfirm] = useState(false),
     [signingOut, setSigningOut] = useState(false);
   function setNotice(message: string) {
@@ -97,11 +97,12 @@ export function Workspace({
       currentCompanySnapshot(),
     ),
     [fontCss, setFontCss] = useState("");
-  const [dataset] = useState(() => actor ? {sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]} : createDemoDataset()),
-    [products, setProducts] = useState<DemoProduct[]>(
-      () => actor ? [] : createDemoDataset().products,
-    );
-  const [roles, setRoles] = useState(initialDemoRoles),
+  const [dataset] = useState<DemoDataset>(() => ({
+    sales: [], products: [], requests: [], quotations: [],
+    customers: [], services: [], commercialDocuments: [],
+  }));
+  const [products, setProducts] = useState<DemoProduct[]>([]);
+  const [roles, setRoles] = useState<DemoRole[]>([]),
     [quote, setQuote] = useState<QuotationDraft>(emptyQuotation);
   const [saved, setSaved] = useState<{ name: string; data: QuotationDraft }[]>(
       [],
@@ -117,8 +118,27 @@ export function Workspace({
       workspaceModules.find((m) => m.id === section) || workspaceModules[0],
     group = moduleGroups.find((g) => g.modules.some((m) => m.id === section))!;
   const administration = ["users", "audit-logs", "settings"].includes(section);
+  const staffView = actor?.kind === "STAFF";
+  function moduleLabel(module: typeof active) {
+    if (staffView && module.id === "email") return "Messages";
+    if (staffView && module.id === "requests") return "Requests";
+    if (staffView && module.id === "orders") return "Orders";
+    return module.label;
+  }
+  function matchesNavigation(module: typeof active) {
+    return (!module.sidebarHidden || staffView) &&
+      (!actor || canOpenModule(actor, module.id)) &&
+      moduleLabel(module).toLowerCase().includes(search.toLowerCase());
+  }
   function navigate(id: string) {
     if(actor&&!canOpenModule(actor,id))return;
+    if (id !== section && document.querySelector("[data-unsaved-commercial]")) {
+      setPendingModule(id);
+      return;
+    }
+    switchModule(id);
+  }
+  function switchModule(id: string) {
     setSection(id);
     setMobileOpen(false);
     setSearch("");
@@ -150,7 +170,7 @@ export function Workspace({
       const id =
         location.pathname.split("/").filter(Boolean).at(-1) || "dashboard";
       if (workspaceModules.some((m) => m.id === canonicalModule(id))&&(!actor||canOpenModule(actor,canonicalModule(id)))) setSection(canonicalModule(id));
-      else setSection("dashboard");
+      else setSection(actor?.kind === "STAFF" ? "requests" : "dashboard");
     };
     function keys(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
@@ -244,7 +264,7 @@ export function Workspace({
   function openSale(id: string, kind: "MEMO" | "INVOICE" | "RECEIPT") {
     const sale = dataset.sales.find((s) => s.id === id);
     if (!sale) return;
-    setMemo(demoSaleDraft(sale, kind));
+    setMemo({ ...emptyMemo(kind), client: sale.customer, date: sale.date, items: structuredClone(sale.items), discount: sale.discount, taxPercent: sale.taxPercent, charges: sale.charges, payments: structuredClone(sale.payments) });
     navigate("memo-studio");
   }
   function saveQuote() {
@@ -314,6 +334,7 @@ export function Workspace({
     <LocalDraftProvider>
       <div
         className={`a-workspace ${actor&&administration ? "a-administration" : ""} ${collapsed ? "a-collapsed" : ""} ${mobileOpen ? "a-mobile-open" : ""}`}
+        data-density={compactTables ? "compact" : undefined}
       >
         <AdministrationConfirmationProvider actor={actor} locale={locale}>
         <ConfirmDialogProvider>
@@ -321,7 +342,10 @@ export function Workspace({
           <button
             className="a-backdrop"
             aria-label="Close navigation"
-            onClick={() => setMobileOpen(false)}
+            onClick={() => {
+              setMobileOpen(false);
+              navigationTrigger.current?.focus({ preventScroll: true });
+            }}
           />
         )}
         <aside
@@ -379,27 +403,23 @@ export function Workspace({
           <div className="a-sidebar-scroll">
             <nav>
               {moduleGroups.map((g) => {
-                const matches = g.modules.filter((m) =>
-                  !m.sidebarHidden &&
-                  (!actor||canOpenModule(actor,m.id))&&m.label.toLowerCase().includes(search.toLowerCase()),
-                );
+                const matches = g.modules.filter(matchesNavigation);
                 if (!matches.length) return null;
                 const open = !!search || expanded.includes(g.id);
                 return (
                   <section className="a-nav-section" data-administration-nav={actor&&g.id==="reports-admin"||undefined} key={g.id}>
                     <button
                       className="a-nav-group"
-                      aria-expanded={open}
+                      aria-expanded={open && !collapsed}
                       title={g.label}
-                      onClick={() =>
-                        collapsed
-                          ? navigate(matches[0].id)
-                          : setExpanded(
-                              open
-                                ? expanded.filter((id) => id !== g.id)
-                                : [...expanded, g.id],
-                            )
-                      }
+                      onClick={() => {
+                        if (collapsed) {
+                          setCollapsed(false);
+                          setExpanded((current) => current.includes(g.id) ? current : [...current, g.id]);
+                          return;
+                        }
+                        setExpanded(open ? expanded.filter((id) => id !== g.id) : [...expanded, g.id]);
+                      }}
                     >
                       <Icon name={g.icon} />
                       <span>{g.label}</span>
@@ -432,11 +452,11 @@ export function Workspace({
                             key={m.id}
                             className={section === m.id ? "a-nav-active" : ""}
                             aria-current={section === m.id ? "page" : undefined}
-                            title={`${m.label} · ${moduleState}`}
+                            title={`${moduleLabel(m)} · ${moduleState}`}
                             onClick={() => navigate(m.id)}
                           >
                             <Icon name={m.icon} />
-                            <span>{m.label}</span>
+                            <span>{moduleLabel(m)}</span>
                             {(actor?!connectedModules.includes(m.id):m.state === "Planned") && (
                               <small
                                 className="a-nav-plan"
@@ -454,10 +474,7 @@ export function Workspace({
               })}
             </nav>
             {search &&
-              !workspaceModules.some((m) =>
-                !m.sidebarHidden &&
-                (!actor||canOpenModule(actor,m.id))&&m.label.toLowerCase().includes(search.toLowerCase()),
-              ) && (
+              !workspaceModules.some(matchesNavigation) && (
                 <p className="a-nav-no-results">
                   No modules match this search.
                 </p>
@@ -466,7 +483,7 @@ export function Workspace({
           <div className="a-sidebar-bottom">
             {!(actor&&administration)&&<>
               <span className="a-chip">{actor?'AUTHENTICATED':'DEVELOPMENT'}</span>
-              <p>{actor?'Permission-controlled workspace':'Local tools & fictional demo data'}</p>
+              <p>{actor?'Permission-controlled workspace':'Local workspace tools'}</p>
             </>}
             <Link href={`/`}>
               <Icon name="diagonal" />
@@ -495,7 +512,7 @@ export function Workspace({
             <div className="a-breadcrumb">
               <span>{group?.label || "Workspace"}</span>
               <Icon name="chevron" />
-              <strong>{active.label}</strong>
+              <strong>{moduleLabel(active)}</strong>
             </div>
             <label className="a-search">
               <Icon name="search" />
@@ -512,14 +529,17 @@ export function Workspace({
               <kbd>/</kbd>
             </label>
             <div className="a-top-actions" ref={accountArea}>
+              <button type="button" className="a-density-toggle" aria-label="Compact tables"
+                aria-pressed={compactTables} title="Compact tables" onClick={() => setCompactTables(!compactTables)}>
+                <Icon name="layers" />
+              </button>
               <ThemeToggle />
-              <button
+              {(!actor || canOpenModule(actor, "notifications")) && <button
                 aria-label="Notifications"
-                disabled={!!actor&&!canOpenModule(actor,'notifications')}
                 onClick={() => navigate("notifications")}
               >
                 <Icon name="bell" />
-              </button>
+              </button>}
               <button
                 ref={accountTrigger}
                 className="a-avatar"
@@ -547,7 +567,7 @@ export function Workspace({
             <Icon name="shield" />
             <strong>{actor?'LIVE BUSINESS WORKSPACE':'DEMO SANDBOX'}</strong>
             <span>
-              {actor?'Secure Role-Based Access · Draft changes stay private until published':'Sample records · Local drafts reset on reload'}
+              {actor?'Secure Role-Based Access · Draft changes stay private until published':'Local drafts reset on reload'}
             </span>
           </div>
           <main id="main-content" className="a-content" lang={actor&&administration?"en":undefined}>
@@ -564,7 +584,7 @@ export function Workspace({
                 <h1 tabIndex={-1}>
                   {section === "dashboard"
                     ? "Executive overview"
-                    : active.label}
+                    : moduleLabel(active)}
                 </h1>
                 {!['requests','consultations','bookings','site-visits','inventory','products'].includes(section)&&<p>{description}</p>}
               </div>
@@ -626,6 +646,7 @@ export function Workspace({
                 )}
                 {section === "memo-studio" && (
                   <MemoStudio
+                    stamp={stamp}
                     draft={memo}
                     setDraft={setMemo}
                     company={settings}
@@ -687,6 +708,7 @@ export function Workspace({
                       )}
                     </div>
                     <QuotationEditor
+                      stamp={stamp}
                       quote={quote}
                       setQuote={setQuote}
                       company={settings}
@@ -727,6 +749,19 @@ export function Workspace({
             <span>{actor?(administration?'Administration':'Connected CMS · Restricted operations'):'Phase A.1 · Local review'}</span>
           </footer>
         </div>
+        <ConfirmDialog
+          open={pendingModule !== null}
+          title="Leave this document?"
+          message="Your unsaved editor changes will be lost."
+          confirmLabel="Leave without saving"
+          cancelLabel="Keep editing"
+          variant="danger"
+          onCancel={() => setPendingModule(null)}
+          onConfirm={() => {
+            if (pendingModule) switchModule(pendingModule);
+            setPendingModule(null);
+          }}
+        />
         <ConfirmDialog
           open={signOutConfirm}
           title="Sign out of Business Workspace?"

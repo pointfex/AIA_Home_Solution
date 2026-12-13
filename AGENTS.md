@@ -2,19 +2,19 @@
 
 ## 1. Session Start & Change Tracking
 
-- Before starting work on `dev`, read [docs/dev-changelog.md](docs/dev-changelog.md) to get current branch context, recent invariants, and verification caveats.
-- Update [docs/dev-changelog.md](docs/dev-changelog.md) whenever you make or commit meaningful changes on `dev`.
-- Historical Phase B release status is documented in [docs/phase-b-status.md](docs/phase-b-status.md).
+- Before starting work on `dev`, read [docs/dev-changelog.md](docs/archive/dev-changelog.md) to get current branch context, recent invariants, and verification caveats.
+- Update [docs/dev-changelog.md](docs/archive/dev-changelog.md) whenever you make or commit meaningful changes on `dev`.
+- Historical Phase B release status is documented in [docs/phase-b-status.md](docs/archive/phase-b-status.md).
 
 ## 2. Project Overview & Stack
 
 English-language public catalog and authenticated business management platform for **AIA Home Solutions BD**.
 
-- **Framework**: Next.js `16.5.0` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `proxy.ts`), React `19.3.0`, TypeScript `5`
+- **Framework**: Next.js `16.5.1` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `proxy.ts`), React `19.3.1`, TypeScript `6`
 - **Styling**: Tailwind CSS `v4` (`@tailwindcss/turbopack`) + custom CSS layers (`app/globals.css`, `app/refinements.css`, `app/business.css`, `app/branding.css`, `app/admin.css`, `app/public-updates.css`)
-- **Database & Auth**: Prisma `6.19.0` (PostgreSQL), Better Auth `1.7.18` (`twoFactor` plugin with TOTP & encrypted backup codes), Zod `4.3.6`
+- **Database & Auth**: Prisma `6.19.3` (PostgreSQL), Better Auth `1.7.30` (`twoFactor` plugin with TOTP & encrypted backup codes), Zod `4.6.7`
 - **Media & Documents**: `@aws-sdk/client-s3`, `sharp`, `qrcode`, `playwright-core` (A4 PDF archival + font trace packaging)
-- **Package Manager & Runtime**: `pnpm@12.16.1`, Node `24.x` (see `package.json` `engines` and `.github/workflows/verify.yml`)
+- **Package Manager & Runtime**: `pnpm@12.16.1`, Node `26.x` (see `package.json` `engines` and `.github/workflows/verify.yml`)
 
 ## 3. Repository Structure
 
@@ -46,14 +46,14 @@ pnpm dev                     # Start local Next.js dev server (writes dev cache 
 pnpm build                   # prisma generate && next build && node scripts/package-pdf-assets.mjs
 pnpm lint                    # Run ESLint across repository
 pnpm exec tsc --noEmit       # Standalone TypeScript check
-pnpm test                    # Run all 7 node --test suites (requires Node 24 for direct .ts imports)
+pnpm test                    # Run the node --test suites (requires the pinned Node 26)
 pnpm db:generate             # Regenerate Prisma Client
 pnpm db:check                # Verify DB connectivity (non-destructive)
 pnpm db:backup               # Create local pg_dump backup in backups/
 pnpm db:restore:check        # Mock-only DB restore safety tests (works on Node 22+)
 ```
 
-- **Local shell caveat**: If `pnpm` is missing from a non-interactive `PATH`, check Corepack's cache (`~/.cache/node/corepack/pnpm/12.16.1/pnpm`) or `./node_modules/.bin/{eslint,tsc,next,prisma}`. If `/usr/bin/node` is `<24` without TypeScript strip-types, `scripts/*.test.mjs` files that import `../lib/business/*.ts` directly require Node `24.x` (matching CI in `.github/workflows/verify.yml`); do not rewrite `.test.mjs` imports just to accommodate Node 22.
+- **Local shell caveat**: If `pnpm` is missing from a non-interactive `PATH`, check Corepack's cache (`~/.cache/node/corepack/pnpm/12.16.1/pnpm`) or `./node_modules/.bin/{eslint,tsc,next,prisma}`. If `/usr/bin/node` is `<24` without TypeScript strip-types, `scripts/*.test.mjs` files that import `../lib/business/*.ts` directly require Node `26.x` (matching CI in `.github/workflows/verify.yml`); do not rewrite `.test.mjs` imports just to accommodate Node 22.
 
 ## 5. Critical Engineering Invariants
 
@@ -77,7 +77,7 @@ pnpm db:restore:check        # Mock-only DB restore safety tests (works on Node 
    - **Never** run destructive DB commands (`prisma migrate reset`, dropping volumes/tables) or apply migrations/production pushes without explicit user approval.
 
 5. **Pre-Commit Checklist**
-   - Run `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test` (on Node 24; at minimum `pnpm db:restore:check` if only Node 22 is available), and `pnpm build` when source/build config changes.
+   - Run `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test` (on Node 26; at minimum `pnpm db:restore:check` if only Node 22 is available), and `pnpm build` when source/build config changes.
    - For UI/auth/routing changes, verify rendered pages, console/hydration logs, and network responses in a live browser (`next dev` runs cleanly in `.next/dev`).
    - Check `git status` before committing and ensure the Next.js managed blocks below remain untouched.
 

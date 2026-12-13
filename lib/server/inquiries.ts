@@ -27,8 +27,10 @@ export async function submitInquiry(request:Request,raw:unknown) {
     if(products.length!==new Set(input.items.map(i=>i.slug)).size)throw new HttpError(422,"SHORTLIST_PRODUCT_UNAVAILABLE");
     for(const product of products){
       const requested=input.items.filter(item=>item.slug===product.slug).reduce((total,item)=>total+item.quantity,0);
-      if((product.publicData as {availabilityStatus?:string}|null)?.availabilityStatus==='out-of-stock'||!hasRequestStock(product.inventory?.quantity.toString()))throw new HttpError(422,'PRODUCT_OUT_OF_STOCK');
-      if(!hasRequestStock(product.inventory?.quantity.toString(),requested))throw new HttpError(422,'INSUFFICIENT_STOCK');
+      const status=(product.publicData as {availabilityStatus?:string}|null)?.availabilityStatus||"in-stock";
+      if(status==='out-of-stock')throw new HttpError(422,'PRODUCT_OUT_OF_STOCK');
+      const trackedQty=Number(product.inventory?.quantity??0);
+      if(status==='in-stock'&&trackedQty>0&&!hasRequestStock(product.inventory?.quantity.toString(),requested))throw new HttpError(422,'INSUFFICIENT_STOCK');
     }
     const serviceSlugs=[...new Set([...(input.serviceSlugs||[]),...(input.serviceSlug?[input.serviceSlug]:[])])];
     const services=await tx.service.findMany({where:{slug:{in:serviceSlugs},status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{id:true,publicData:true}});

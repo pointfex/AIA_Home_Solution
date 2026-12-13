@@ -9,6 +9,11 @@ import { digest, putObject, storageConfiguration } from '@/lib/server/object-sto
 import { audit, authorize, enforceRateLimit, HttpError, requireOrigin, serializable } from '@/lib/server/security';
 
 const maxMultipartBytes = 4 * 1024 * 1024;
+const imageExtensions: Record<string, RegExp> = {
+  'image/jpeg': /\.jpe?g$/i,
+  'image/png': /\.png$/i,
+  'image/webp': /\.webp$/i,
+};
 
 const imageUploadForm = z.object({
   file: z.instanceof(File),
@@ -70,6 +75,7 @@ export async function uploadImage(request: Request) {
 
     let image;
     try {
+      if (!imageExtensions[file.type]?.test(file.name)) throw new Error('IMAGE_EXTENSION_REJECTED');
       image = await sanitizeImage(Buffer.from(await file.arrayBuffer()), file.type);
     } catch {
       throw new HttpError(422, 'SAFE_JPEG_PNG_OR_WEBP_REQUIRED');

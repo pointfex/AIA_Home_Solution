@@ -10,7 +10,7 @@ import { googleAvatarUrl } from "@/lib/business/administration-avatar";
 import { internalEmailSuffix } from "@/lib/business/auth-identity.mjs";
 import {
   audit,
-  currentIdentity,
+  workspaceIdentity,
   enforceRateLimit,
   HttpError,
   jsonBody,
@@ -63,7 +63,7 @@ function errorResponse(error: unknown) {
 
 export async function GET(request: Request) {
   try {
-    const identity = await currentIdentity(request.headers);
+    const identity = await workspaceIdentity(request.headers);
     if (!identity) throw new HttpError(401, "AUTHENTICATION_REQUIRED");
     if (!isAdminRole(identity.kind)) throw new HttpError(403, "PERMISSION_DENIED");
 
@@ -91,7 +91,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     requireOrigin(request);
-    const identity = await currentIdentity(request.headers);
+    const identity = await workspaceIdentity(request.headers);
     if (!identity) throw new HttpError(401, "AUTHENTICATION_REQUIRED");
     if (!isAdminRole(identity.kind)) throw new HttpError(403, "PERMISSION_DENIED");
 

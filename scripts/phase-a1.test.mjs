@@ -6,7 +6,7 @@ import {
   demoSaleDraft,
   daysBefore,
   demoToday,
-} from "../lib/business/demo-fixtures.ts";
+} from "./fixtures/workspace-data.ts";
 import {
   quotationToMemo,
   emptyMemo,
@@ -21,14 +21,12 @@ import {
   renderLetter,
   dateText,
 } from "../lib/business/documents.ts";
-import {
-  initialDemoRoles,
-  assertRoleChange,
-} from "../lib/business/role-matrix.ts";
+import { assertRoleChange } from "../lib/business/role-matrix.ts";
+import { initialDemoRoles } from "./fixtures/role-matrix.ts";
 import {
   demoSeedPlan,
   seedApprovedDemoTarget,
-} from "../lib/business/demo-seed.ts";
+} from "./fixtures/workspace-seed.ts";
 const data = createDemoDataset(),
   company = {
     name: "TEST COMPANY",

@@ -6,7 +6,7 @@ import { browser, delay } from "./lib/cdp.mjs";
 import {
   createDemoDataset,
   demoSaleDraft,
-} from "../lib/business/demo-fixtures.ts";
+} from "./fixtures/workspace-data.ts";
 import { quotationToMemo } from "../lib/business/sales.ts";
 import {
   renderQuotation,

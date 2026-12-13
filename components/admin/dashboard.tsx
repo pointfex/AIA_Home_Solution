@@ -7,12 +7,8 @@ import {
   paymentSummary,
   type DemoSale,
 } from "@/lib/business/sales";
-import {
-  daysBefore,
-  demoToday,
-  type DemoDataset,
-  type DemoProduct,
-} from "@/lib/business/demo-fixtures";
+import type { DemoDataset, DemoProduct } from "@/lib/business/workspace-data";
+import { previewDate as demoToday, previewDaysBefore as daysBefore } from "./preview-calendar";
 import { Button, download } from "./ui";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { canOpenModule } from "@/lib/business/workspace-access";
@@ -127,8 +123,8 @@ function RevenueChart({
       >
         <defs>
           <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#b59a62" stopOpacity=".3" />
-            <stop offset="100%" stopColor="#b59a62" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--ui-primary)" stopOpacity=".3" />
+            <stop offset="100%" stopColor="var(--ui-primary)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {[0, 1, 2, 3].map((i) => (

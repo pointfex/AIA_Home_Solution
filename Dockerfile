@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-bookworm-slim AS base
+FROM node:26.15.0-bookworm-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 # Prisma must detect the same OpenSSL version during generation and runtime.
@@ -20,6 +20,7 @@ COPY . .
 RUN pnpm build
 
 FROM base AS runner
+LABEL org.opencontainers.image.version="2.0.0"
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0

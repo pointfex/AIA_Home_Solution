@@ -11,7 +11,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { CartToast } from "./cart-toast";
 
 const protectedControls =
-  'footer a, .info-page :is(a, h1, h2, .info-hero p, .info-section-text, .info-section li), button[type="submit"], input[type="submit"], .pagination :is(a,button), [class*="pagination"] :is(a,button), .security-actions button, .security-links button';
+  'footer a, .info-page :is(a, h1, h2, .info-hero p, .info-section-text p, .info-section li), main form :is(input:not([type="hidden"]), select, textarea, button), main :is(.button, .storefront-section-head p, .storefront-section-link, .storefront-hero-description, .product-actions button, .product-actions a, .pagination button, .pagination a, [class*="pagination"] button, [class*="pagination"] a)';
 
 function cornerBottom(width: number, height: number, right: number, minimumBottom: number, obstacles: DOMRect[]) {
   const topLimit = 80;

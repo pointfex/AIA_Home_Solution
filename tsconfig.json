@@ -31,5 +31,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", ".onboarding", ".media", "backups"]
+  "exclude": ["node_modules", ".onboarding", ".media", "backups", "tmp", ".tmp"]
 }

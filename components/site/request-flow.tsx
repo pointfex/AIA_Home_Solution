@@ -3,6 +3,7 @@ import { publicLinePrice } from "@/lib/business/public-pricing";
 import type { PublicCatalogPrices, PublicCatalogProduct } from "@/lib/business/public-pricing";
 import {usePublished} from "./published-provider";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -159,6 +160,7 @@ function RequestForm({
   const form = useRef<HTMLFormElement>(null);
   const [recordedReference, setRecordedReference] = useState("");
   const [successReference, setSuccessReference] = useState("");
+  const dismissSuccess = useCallback(() => setSuccessReference(""), []);
   const [submissionNotice, setSubmissionNotice] = useState(false);
   const [result,setResult]=useState(""),[sending,setSending]=useState(false),[consent,setConsent]=useState(false);
   const submissionKey=useRef<string|null>(null);
@@ -381,12 +383,13 @@ function RequestForm({
   );
   return (
     <div className="request-flow">
-      {successReference && <RequestSuccessToast reference={successReference} quotation={draft.purpose==='quotation'} onDismiss={()=>setSuccessReference("")} />}
+      {successReference && <RequestSuccessToast reference={successReference} quotation={draft.purpose==='quotation'} onDismiss={dismissSuccess} />}
       {(draft.lines.length!==draftState.lines.length||draft.services.length!==draftState.services.length)&&<p role="status">Unavailable products or services have been removed from this request.</p>}
       <p className="notice" id="request-boundary" hidden={connected}>
         {c.localOnly}
       </p>
-      <form ref={form} onSubmit={submitRequest} onInvalid={() => setError(true)} className="request-form single-page-request">
+      <form ref={form} onSubmit={submitRequest} onInvalid={() => setError(true)} aria-busy={sending}
+        aria-describedby={error ? "request-validation" : undefined} className="request-form single-page-request">
         <fieldset className="request-group"><legend>{c.details}</legend><div className="request-field-grid">
 
             <label>
@@ -400,6 +403,9 @@ function RequestForm({
                 aria-invalid={(error && !draft.name.trim()) || undefined}
                 onChange={(e) => patch({ name: e.target.value })}
               />
+              {error && !draft.name.trim() && (
+                <small className="storefront-career-field-error" role="alert">Please enter your full name.</small>
+              )}
             </label>
             <label>
               {c.phone} *
@@ -413,6 +419,9 @@ function RequestForm({
                 aria-invalid={(error && !validPhone(draft.phone)) || undefined}
                 onChange={(e) => patch({ phone: e.target.value })}
               />
+              {error && !validPhone(draft.phone) && (
+                <small className="storefront-career-field-error" role="alert">Enter a valid phone number (at least 7 digits).</small>
+              )}
             </label>
             <label>
               {c.email}
@@ -424,8 +433,12 @@ function RequestForm({
                 autoComplete="email"
                 maxLength={254}
                 value={draft.email}
+                aria-invalid={(error && !!draft.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) || undefined}
                 onChange={(e) => patch({ email: e.target.value })}
               />
+              {error && !!draft.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email) && (
+                <small className="storefront-career-field-error" role="alert">Enter a valid email address.</small>
+              )}
             </label>
             <label>
               {c.notes}
@@ -509,6 +522,9 @@ function RequestForm({
                   value={draft.address}
                   onChange={(e) => patch({ address: e.target.value })}
                 />
+                {error && !draft.address.trim() && (
+                  <small className="storefront-career-field-error" role="alert">Site address is required for on-site visits.</small>
+                )}
               </label>
             )}
 
@@ -685,7 +701,7 @@ function RequestForm({
               className="button button-gold"
               aria-describedby="request-boundary"
             >
-              {("Submit Request")}
+              {sending ? "Sending request…" : "Submit request"}
             </button>
             <button
               type="button"
@@ -727,7 +743,7 @@ function RequestForm({
         {submissionNotice && <p role="alert" className="notice" data-submission-unavailable>
           {("Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly.")}
         </p>}
-        {error && <p role="alert" className="form-error">{c.validation}</p>}
+        {error && <p id="request-validation" role="alert" className="form-error">{c.validation}</p>}
       </form>
       {documentData && <RequestDocument data={documentData} />}
     </div>

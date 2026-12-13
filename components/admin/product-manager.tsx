@@ -4,9 +4,14 @@ import Image from "@/components/ui/image";
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { amount, money } from "@/lib/business/finance";
-import { demoCategories, type DemoProduct } from "@/lib/business/demo-fixtures";
+import type { DemoProduct } from "@/lib/business/workspace-data";
 import { Button, Field, download, useDialogFocus } from "./ui";
 import { MediaAttachmentControl } from "./media-attachment";
+
+const demoCategories = [
+  "Architectural lighting", "Smart locks", "Switches & controls",
+  "CCTV & security", "Home automation",
+];
 
 export function ProductManager({
   products,

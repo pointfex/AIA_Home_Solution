@@ -3,20 +3,15 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { dictionaries, type Locale } from "@/lib/i18n";
 import { flattenCategories } from "@/lib/category-tree";
-import {
-  categories,
-  company,
-  productConcepts,
-  publicServices,
-} from "@/lib/public-content";
-
-const allCategories = flattenCategories(categories);
+import { usePublished } from "./published-provider";
 
 export function ProjectBrief({ locale = "en" }: { locale?: Locale }) {
   const d = dictionaries[locale],
     params = useSearchParams();
+  const { categories, company, products, services } = usePublished();
+  const allCategories = flattenCategories(categories);
   const requested = params.get("solution");
-  const requestedItem = [...productConcepts, ...publicServices].find(
+  const requestedItem = [...products, ...services].find(
     (item) => item.slug === requested && item.status === "published",
   );
   const initialCategory =

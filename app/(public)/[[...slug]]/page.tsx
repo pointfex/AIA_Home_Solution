@@ -1,10 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { dictionaries, href } from "@/lib/i18n";
-import {
-  navigation,
-  publicServices,
-} from "@/lib/public-content";
+import { navigation } from "@/lib/public-content";
 import { publishedSite } from "@/lib/server/published";
 import { HomeContent } from "@/components/site/home-content";
 import { PublicPage } from "@/components/site/public-page";
@@ -16,10 +13,6 @@ type Props = { params: Promise<{ slug?: string[] }> };
 const routes = [
   "",
   ...navigation.filter((key) => key !== "home" && key !== "about"),
-  ...publicServices
-    .filter((p) => p.status === "published")
-    .map((p) => `services/${p.slug}`),
-  "careers/preview",
   "our-works",
   "works",
   "cart",
@@ -93,7 +86,7 @@ async function ResolvedPage({ params }: Props) {
   if (info) return <InfoPage locale={lang} page={info} />;
   if (slug[0] === "info") notFound();
   if (slug.length === 1 && slug[0] === "works") redirect(href(lang, "projects"));
-  if (slug.length === 1 && slug[0] === "career") redirect(href(lang, "careers"));
+  if (slug.length === 1 && slug[0] === "career" || slug.join("/") === "careers/preview") redirect(href(lang, "careers"));
   const {products:productConcepts,services,portfolio,jobs}=await publishedSite();
   if (slug.length === 2 && slug[0] === "products" && productConcepts.some((p) => p.slug === slug[1] && p.status === "published")) {
     redirect(href(lang, "products") + "?product=" + encodeURIComponent(slug[1]));

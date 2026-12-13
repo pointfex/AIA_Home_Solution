@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId } from "react";
 import { Icon } from "@/components/ui/icon";
 
 export function RequestSuccessToast({ reference, quotation, onDismiss }: {
@@ -8,35 +8,53 @@ export function RequestSuccessToast({ reference, quotation, onDismiss }: {
   quotation: boolean;
   onDismiss: () => void;
 }) {
-  const region = useRef<HTMLDivElement>(null);
-  const title = quotation ? "Quotation request sent" : "Your request has been sent";
-  const close = "Dismiss";
+  const titleId = useId();
+  const title = quotation ? "Quotation request received" : "Your request has been received";
 
   useEffect(() => {
-    const el = region.current;
-    if (!el) return;
-    try { el.showPopover?.(); } catch { /* Fixed-position fallback. */ }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onDismiss();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [reference, onDismiss]);
+  }, [onDismiss]);
 
-  return <div ref={region} popover="manual" className="cart-toast-region request-success-toast" role="status" aria-live="polite" aria-atomic="true">
-    <div className="cart-toast">
-      <div className="cart-toast-main">
-        <span className="cart-toast-badge" aria-hidden="true"><Icon name="check" /></span>
-        <div className="cart-toast-body">
-          <p className="cart-toast-title">{title}</p>
-          <p className="cart-toast-name">Reference: {reference}</p>
-          <p className="cart-toast-note">AIA will review your request and follow up. This does not confirm an appointment.</p>
+  return (
+    <div
+      className="storefront-career-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onDismiss();
+      }}
+    >
+      <section
+        className="storefront-career-modal storefront-confirm-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <div className="storefront-career-confirmation" role="status" aria-live="polite">
+          <span className="storefront-career-confirm-badge" aria-hidden="true">
+            <Icon name="check" />
+          </span>
+          <h2 id={titleId} className="subheading">{title}</h2>
+          <p>
+            Thank you for contacting AIA Home Solutions BD. Our team will review your request and follow up via your preferred contact method.
+          </p>
+          <div className="storefront-career-ref-box">
+            <span>Reference Number</span>
+            <strong>{reference}</strong>
+          </div>
+          <p className="content-note">
+            Please keep this reference number for follow-up. Submission does not confirm an appointment until our team contacts you.
+          </p>
+          <div className="storefront-career-form-footer" style={{ width: "100%", borderTop: "1px solid var(--ui-border)", paddingTop: "12px" }}>
+            <button type="button" className="button button-gold" onClick={onDismiss} autoFocus>
+              Done / Close
+            </button>
+          </div>
         </div>
-        <button type="button" className="cart-toast-close" aria-label={close} onClick={onDismiss}><Icon name="close" /></button>
-      </div>
-      <div className="cart-toast-actions">
-        <button type="button" className="cart-toast-primary" onClick={onDismiss}>Got it<Icon name="check" /></button>
-      </div>
+      </section>
     </div>
-  </div>;
+  );
 }
