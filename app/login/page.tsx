@@ -25,7 +25,7 @@ async function Login({searchParams}:Props) {
   const initialMessage=oauthFailed
     ? "Google sign-in was cancelled or could not be completed. Try again or sign in with your phone or email."
     : query.registered==="1"
-      ? "Your account is ready. Sign in with your phone number or email to continue."
+      ? "Registration submitted. Sign in with your phone number or email to continue."
       : "";
   return <LoginPanel locale={lang} configured={configured} google={googleConfigured()} bindPhone={Boolean(identity)}
     initialMessage={initialMessage} initialMessageType={oauthFailed?"error":initialMessage?"success":undefined}/>;
