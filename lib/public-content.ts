@@ -77,6 +77,8 @@ export type Job = {
   requirements: Localized[];
   status: PublishStatus;
   applicationsOpen: boolean;
+  startDate?: string;
+  closingDate?: string;
 };
 
 // Public allowlist only. Never put acquisition costs, selling prices, credentials,

@@ -2,8 +2,11 @@
 import {usePublished,useSiteCopy} from "./published-provider";
 import Image from "@/components/ui/image";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Icon } from "@/components/ui/icon";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { href, type Locale } from "@/lib/i18n";
+import { formatCareerDate, jobApplicationWindow } from "@/lib/careers-schedule";
 import { BrandedLoading } from "./branded-loading";
 import { Catalog } from "./catalog";
 import { MediaGallery } from "./media-gallery";
@@ -40,6 +43,7 @@ function PageIntro({
     </div>
   );
 }
+
 function PageSubnav({
   label,
   items,
@@ -69,40 +73,177 @@ function PageSubnav({
 function QuotationCTA({ locale }: { locale: Locale }) {
   return <ClosingCTA locale={locale} />;
 }
+function clientInitials(name: string) {
+  const parts = name.trim().replace(/[^\p{L}\p{N}\s]+/gu, " ").split(/\s+/).filter(Boolean);
+  if (!parts.length) return "CL";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function OurWorksView({ locale }: { locale: Locale }) {
+  const { portfolio, pages } = usePublished();
+  const d = useSiteCopy(locale);
+  const searchParams = useSearchParams();
+  const viewParam = searchParams.get("view");
+  const [hashView, setHashView] = useState<string>("");
+
+  useEffect(() => {
+    const syncHash = () => setHashView(window.location.hash.replace(/^#/, ""));
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, []);
+
+  const activeView: "overview" | "clients" | "projects" =
+    viewParam === "clients" || (!viewParam && hashView === "clients")
+      ? "clients"
+      : viewParam === "projects" || (!viewParam && hashView === "projects")
+        ? "projects"
+        : "overview";
+
+  const partners = Object.entries(pages)
+    .filter(([key]) => key.startsWith("partner-"))
+    .flatMap(([key, entry]) => {
+      const localized = entry[locale] || entry.en;
+      return localized ? [{ slug: key, ...localized }] : [];
+    });
+  const publishedProjects = portfolio.filter((p) => p.status === "published");
+
+  return (
+    <section className="section-space">
+      <div className="shell">
+        <PageSubnav
+          label="Our works navigation"
+          items={[
+            { label: "Overview", href: href(locale, "our-works"), active: activeView === "overview" },
+            { label: "Clients", href: `${href(locale, "our-works")}?view=clients#clients`, active: activeView === "clients" },
+            { label: d.projects, href: `${href(locale, "our-works")}?view=projects#projects`, active: activeView === "projects" },
+          ]}
+        />
+        <PageIntro
+          label="Our Works"
+          title={activeView === "clients" ? "Clients & Partners" : d.projectsTitle}
+          description={
+            activeView === "clients"
+              ? "Organizations, residences, and partners we have worked with."
+              : publishedProjects.length
+                ? d.projectsPortfolioIntro
+                : d.projectsIntro
+          }
+        />
+        {(activeView === "overview" || activeView === "clients") && (
+          <div id="clients" className="works-section">
+            <h2 className="subheading">Clients &amp; partners</h2>
+            {partners.length ? (
+              <ul className="storefront-client-grid">
+                {partners.map((partner) => (
+                  <li key={partner.slug} className="storefront-client-card">
+                    <div className="storefront-client-logo">
+                      {partner.body.heroImage ? (
+                        <Image
+                          src={partner.body.heroImage}
+                          fill
+                          alt=""
+                          sizes="160px"
+                        />
+                      ) : (
+                        <span className="storefront-client-initials" aria-hidden="true">
+                          {clientInitials(partner.title)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="storefront-client-meta">
+                      <strong>{partner.title}</strong>
+                      {partner.seo.description ? (
+                        <p className="storefront-client-desc">{partner.seo.description}</p>
+                      ) : (
+                        <span>Client &amp; partner</span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="empty-state compact">
+                <p>No client or partner profiles are currently published.</p>
+              </div>
+            )}
+          </div>
+        )}
+        {(activeView === "overview" || activeView === "projects") && (
+          <div id="projects" className="works-section">
+            <h2 className="subheading">Projects</h2>
+            {publishedProjects.length ? (
+              <ProjectCards locale={locale} />
+            ) : (
+              <div className="empty-state compact">
+                <p>{d.projectsEmpty}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function ProjectCards({ locale }: { locale: Locale }) {
   const {portfolio}=usePublished();
   const d = useSiteCopy(locale);
   return (
-    <div className="project-grid">
+    <div className="storefront-project-grid">
       {portfolio
         .filter((p) => p.status === "published")
-        .map((project) => (
-          <article className="project-card" key={project.slug}>
-            <Link href={href(locale, `projects/${project.slug}`)}>
-              <div className="project-image">
-                <Image
-                  src={project.cover.src}
-                  alt={project.cover.alt[locale]}
-                  fill
-                  sizes="(max-width: 767px) 100vw, 50vw"
-                />
-                <span>
-                  {project.contentKind === "completed-project"
-                    ? d.verifiedProjects
-                    : d.conceptProject}
-                </span>
-              </div>
-              <div className="project-caption">
-                <p>{project.category[locale]}</p>
-                <h3>{project.name[locale]}</h3>
-                <span className="text-link">{d.viewDetails}</span>
-              </div>
-            </Link>
-          </article>
-        ))}
+        .map((project) => {
+          const category = project.category[locale]?.trim();
+          const location = project.location?.[locale]?.trim();
+          const client = project.client?.[locale]?.trim();
+          const description = project.description[locale]?.trim();
+          const badge =
+            category ||
+            (project.contentKind === "completed-project"
+              ? d.verifiedProjects
+              : d.conceptProject);
+          const coverSrc = project.cover?.src?.trim();
+          return (
+            <article className="storefront-project-card" key={project.slug}>
+              <Link href={href(locale, `projects/${project.slug}`)} className="storefront-project-link">
+                <div className="storefront-project-media">
+                  {coverSrc ? (
+                    <Image
+                      src={coverSrc}
+                      alt={project.cover.alt[locale] || project.name[locale]}
+                      fill
+                      sizes="(max-width: 767px) 100vw, (max-width: 1199px) 50vw, 33vw"
+                    />
+                  ) : (
+                    <div className="storefront-project-fallback" aria-hidden="true">
+                      <span className="storefront-project-fallback-icon">
+                        <Icon name="architecture" />
+                      </span>
+                    </div>
+                  )}
+                  <span className="storefront-project-badge">{badge}</span>
+                </div>
+                <div className="storefront-project-body">
+                  {(location || client) && (
+                    <div className="storefront-project-meta">
+                      {location && <span>{location}</span>}
+                      {client && <span>{client}</span>}
+                    </div>
+                  )}
+                  <h3>{project.name[locale]}</h3>
+                  {description && <p className="storefront-project-desc">{description}</p>}
+                  <span className="storefront-project-cta">{d.viewDetails} <Icon name="arrow" /></span>
+                </div>
+              </Link>
+            </article>
+          );
+        })}
     </div>
   );
 }
+
 function PageContent({
   locale,
   segments,
@@ -114,6 +255,12 @@ function PageContent({
   const allCategories=flattenCategories(categories);
   const d = useSiteCopy(locale),
     [page, slug] = segments;
+  const [applyJob, setApplyJob] = useState<{
+    slug: string;
+    title: string;
+    meta?: string;
+    deadline?: string;
+  } | null>(null);
   if (page === "cart") return <CartPage locale={locale} />;
   if (page === "request")
     return (
@@ -224,13 +371,24 @@ function PageContent({
           </Link>
           <div className="detail-layout">
             <div className="editorial-image">
-              <Image
-                src={service.image.src}
-                alt={service.image.alt[locale]}
-                fill
-                sizes="(max-width: 767px) 100vw, 50vw"
-              />
-              <span className="image-caption">{d.conceptVisual}</span>
+              {service.image?.src ? (
+                <>
+                  <Image
+                    src={service.image.src}
+                    alt={service.image.alt[locale] || service.name[locale]}
+                    fill
+                    loading="eager"
+                    sizes="(max-width: 767px) 100vw, 50vw"
+                  />
+                  <span className="image-caption">{d.conceptVisual}</span>
+                </>
+              ) : (
+                <div className="storefront-project-fallback" aria-hidden="true">
+                  <span className="storefront-project-fallback-icon">
+                    <Icon name="controls" />
+                  </span>
+                </div>
+              )}
             </div>
             <div>
               <PageIntro
@@ -254,70 +412,10 @@ function PageContent({
     );
   }
   if (page === "our-works") {
-    const partners = Object.entries(pages)
-      .filter(([key]) => key.startsWith("partner-"))
-      .flatMap(([key, entry]) => {
-        const localized = entry[locale] || entry.en;
-        return localized ? [{ slug: key, ...localized }] : [];
-      });
-    const publishedProjects = portfolio.filter((p) => p.status === "published");
     return (
-      <section className="section-space">
-        <div className="shell">
-          <PageSubnav
-            label="Our works navigation"
-            current={href(locale, "our-works")}
-            items={[
-              { label: "Overview", href: href(locale, "our-works") },
-              { label: "Clients", href: `${href(locale, "our-works")}#clients` },
-              { label: d.projects, href: href(locale, "projects") },
-            ]}
-          />
-          <PageIntro
-            label="Our Works"
-            title={d.projectsTitle}
-            description={
-              publishedProjects.length ? d.projectsPortfolioIntro : d.projectsIntro
-            }
-          />
-          <div id="clients" className="works-section">
-            <h2 className="subheading">Clients &amp; partners</h2>
-            {partners.length ? (
-              <ul className="storefront-partner-list">
-                {partners.map((partner) => (
-                  <li key={partner.slug}>
-                    {partner.body.heroImage && (
-                      <span>
-                        <Image
-                          src={partner.body.heroImage}
-                          fill
-                          alt=""
-                          sizes="150px"
-                        />
-                      </span>
-                    )}
-                    {partner.title}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="empty-state compact">
-                <p>No client or partner profiles are currently published.</p>
-              </div>
-            )}
-          </div>
-          <div id="projects" className="works-section">
-            <h2 className="subheading">{d.verifiedProjects}</h2>
-            {publishedProjects.length ? (
-              <ProjectCards locale={locale} />
-            ) : (
-              <div className="empty-state compact">
-                <p>{d.projectsEmpty}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
+      <Suspense fallback={<BrandedLoading compact />}>
+        <OurWorksView locale={locale} />
+      </Suspense>
     );
   }
   if (page === "projects" && !slug) {
@@ -332,7 +430,7 @@ function PageContent({
             current={href(locale, "projects")}
             items={[
               { label: "Overview", href: href(locale, "our-works") },
-              { label: "Clients", href: `${href(locale, "our-works")}#clients` },
+              { label: "Clients", href: `${href(locale, "our-works")}?view=clients#clients` },
               { label: d.projects, href: href(locale, "projects") },
             ]}
           />
@@ -343,13 +441,14 @@ function PageContent({
               hasPublishedProjects ? d.projectsPortfolioIntro : d.projectsIntro
             }
           />
-          {!hasPublishedProjects && (
+          {hasPublishedProjects ? (
+            <ProjectCards locale={locale} />
+          ) : (
             <div className="empty-state compact">
               <h2 className="subheading">{d.verifiedProjects}</h2>
               <p>{d.projectsEmpty}</p>
             </div>
           )}
-          <ProjectCards locale={locale} />
         </div>
       </section>
     );
@@ -366,7 +465,7 @@ function PageContent({
             label="Our works navigation"
             items={[
               { label: "Overview", href: href(locale, "our-works") },
-              { label: "Clients", href: `${href(locale, "our-works")}#clients` },
+              { label: "Clients", href: `${href(locale, "our-works")}?view=clients#clients` },
               { label: d.projects, href: href(locale, "projects") },
               {
                 label: project.name[locale],
@@ -386,7 +485,10 @@ function PageContent({
           {project.contentKind !== "completed-project" && (
             <p className="notice">{d.projectNotice}</p>
           )}
-          <MediaGallery images={project.gallery} locale={locale} />
+          <MediaGallery
+            images={project.gallery?.length ? project.gallery : project.cover?.src ? [project.cover] : []}
+            locale={locale}
+          />
           <div className="project-information">
             <div>
               <h2 className="subheading">Client</h2>
@@ -440,9 +542,7 @@ function PageContent({
     );
   }
   if (page === "careers" && !slug) {
-    const openJobs = jobs.filter(
-      (job) => job.status === "published" && job.applicationsOpen,
-    );
+    const openJobs = jobs.filter((job) => job.status === "published");
     return (
       <section className="section-space">
         <div className="shell">
@@ -460,30 +560,123 @@ function PageContent({
             title={d.careersTitle}
             description={d.careersIntro}
           />
-          <div className="empty-state">
-            <h2>{d.vacancies}</h2>
-            {openJobs.length ? (
-              openJobs.map((job) => (
-                <p key={job.slug}>
-                  <Link className="text-link" href={href(locale, `careers/${job.slug}`)}>
-                    {job.title[locale]} · {job.team[locale]} ({job.location[locale]})
-                  </Link>
-                </p>
-              ))
-            ) : (
-              <>
-                <h3>{d.noJobs}</h3>
-                <p>{d.noJobsDetail}</p>
-              </>
-            )}
-          </div>
+          {openJobs.length ? (
+            <div className="storefront-career-grid">
+              {openJobs.map((job) => {
+                const title = job.title[locale];
+                const team = job.team[locale]?.trim();
+                const location = job.location[locale]?.trim();
+                const description = job.description[locale]?.trim();
+                const win = jobApplicationWindow(job);
+                const meta = [team, location].filter(Boolean).join(" · ");
+                const deadlineText = job.closingDate
+                  ? win.isPastDeadline
+                    ? `Closed on ${formatCareerDate(job.closingDate)}`
+                    : `Deadline: ${formatCareerDate(job.closingDate)}`
+                  : job.startDate && win.isBeforeStart
+                    ? `Opens ${formatCareerDate(job.startDate)}`
+                    : "";
+                return (
+                  <article key={job.slug} className="storefront-career-card">
+                    <div className="storefront-career-card-top">
+                      <div className="storefront-career-badges">
+                        {team && <span className="storefront-career-badge">{team}</span>}
+                        <span className={win.isOpen ? "storefront-career-open" : "storefront-career-closed"}>
+                          {win.statusLabel}
+                        </span>
+                      </div>
+                      <h3>{title}</h3>
+                      {(location || deadlineText) && (
+                        <p className="storefront-career-location">
+                          {[location, deadlineText].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                    </div>
+                    {description && <p className="storefront-career-desc">{description}</p>}
+                    <div className="storefront-career-actions">
+                      <Link className="text-link" href={href(locale, `careers/${job.slug}`)}>
+                        {d.viewDetails}
+                      </Link>
+                      {win.isOpen && (
+                        <button
+                          type="button"
+                          className="button button-gold"
+                          onClick={() =>
+                            setApplyJob({
+                              slug: job.slug,
+                              title,
+                              meta: meta || undefined,
+                              deadline: deadlineText || win.statusLabel,
+                            })
+                          }
+                        >
+                          Apply now
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <h2>{d.vacancies}</h2>
+              <h3>{d.noJobs}</h3>
+              <p>{d.noJobsDetail}</p>
+            </div>
+          )}
         </div>
+        {applyJob && (
+          <div
+            className="storefront-career-backdrop"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setApplyJob(null);
+            }}
+          >
+            <section
+              className="storefront-career-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Apply for ${applyJob.title}`}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setApplyJob(null);
+              }}
+            >
+              <div className="storefront-career-modal-head">
+                <div>
+                  <strong>{applyJob.title}</strong>
+                  {(applyJob.meta || applyJob.deadline) && (
+                    <p className="storefront-career-modal-sub">
+                      {[applyJob.meta, applyJob.deadline].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="button button-ghost"
+                  onClick={() => setApplyJob(null)}
+                >
+                  Close
+                </button>
+              </div>
+              <CareerApplication
+                slug={applyJob.slug}
+                jobTitle={applyJob.title}
+                onClose={() => setApplyJob(null)}
+              />
+            </section>
+          </div>
+        )}
       </section>
     );
   }
   if(page==='careers'&&slug!=='preview'){
     const job=jobs.find(j=>j.slug===slug&&j.status==='published');
-    return job?<section className="section-space"><div className="shell narrow">
+    if(!job)return null;
+    const win=jobApplicationWindow(job);
+    const meta=[job.team[locale]?.trim(),job.location[locale]?.trim()].filter(Boolean).join(" · ");
+    const deadlineText=job.closingDate?(win.isPastDeadline?`Closed on ${formatCareerDate(job.closingDate)}`:`Deadline: ${formatCareerDate(job.closingDate)}`):"";
+    return <section className="section-space"><div className="shell narrow">
       <PageSubnav
         label="Careers navigation"
         items={[
@@ -492,41 +685,22 @@ function PageContent({
         ]}
       />
       <PageIntro label={d.careers} title={job.title[locale]} description={job.description[locale]}/>
-      <p>{job.team[locale]} · {job.location[locale]}</p>
-      <h2 className="subheading">{d.responsibilities}</h2>
-      <ul>{job.responsibilities.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
-      <h2 className="subheading">{d.requirements}</h2>
-      <ul>{job.requirements.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
-      {job.applicationsOpen?<CareerApplication slug={job.slug}/>:<p className="content-note">Applications are closed.</p>}
-    </div></section>:null;
+      <div className="storefront-career-badges" style={{marginBottom:"16px"}}>
+        <span className={win.isOpen?"storefront-career-open":"storefront-career-closed"}>{win.statusLabel}</span>
+        {meta&&<span className="storefront-career-badge">{meta}</span>}
+        {deadlineText&&<span className="storefront-career-badge">{deadlineText}</span>}
+      </div>
+      {job.responsibilities.length>0&&<>
+        <h2 className="subheading">{d.responsibilities}</h2>
+        <ul>{job.responsibilities.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
+      </>}
+      {job.requirements.length>0&&<>
+        <h2 className="subheading">{d.requirements}</h2>
+        <ul>{job.requirements.map((r,i)=><li key={i}>{r[locale]}</li>)}</ul>
+      </>}
+      {win.isOpen?<CareerApplication slug={job.slug} jobTitle={job.title[locale]}/>:<p className="empty-state compact">Applications are closed for this opportunity.</p>}
+    </div></section>;
   }
-  if (page === "careers")
-    return (
-      <section className="section-space">
-        <div className="shell narrow">
-          <PageIntro
-            label={d.jobPreview}
-            title={d.jobTemplate}
-            description={d.jobPreviewNote}
-          />
-          <div className="notice">{d.jobTeam}</div>
-          <h2 className="subheading">{d.responsibilities}</h2>
-          <p>{d.jobResponsibilities}</p>
-          <h2 className="subheading">{d.requirements}</h2>
-          <p>{d.jobRequirements}</p>
-          <button
-            className="button button-gold"
-            disabled
-            aria-describedby="application-status"
-          >
-            {d.applicationUnavailable}
-          </button>
-          <p className="content-note" id="application-status">
-            {d.noJobsDetail}
-          </p>
-        </div>
-      </section>
-    );
   return (
     <section className="section-space">
       <div className="shell">

@@ -2,6 +2,7 @@
 import Image from "@/components/ui/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Icon } from "@/components/ui/icon";
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import type { Service, categories as CategoryList } from "@/lib/public-content";
 import { CategoryFilter } from "./category-filter";
@@ -92,6 +93,7 @@ export function ServiceCatalog({
       <label className="search-field service-search">
         <span>{d.searchServices}</span>
         <input
+          name="q"
           type="search"
           value={query}
           onChange={(e) => select(e.target.value, "q")}
@@ -105,17 +107,34 @@ export function ServiceCatalog({
         {visible.map((service) => (
           <article key={service.slug}>
             <div className="service-image">
-              <Image
-                src={service.image.src}
-                alt={service.image.alt[locale]}
-                fill
-                sizes="(max-width: 767px) 100vw, 35vw"
-              />
-              <span className="image-caption">{d.conceptVisual}</span>
+              {service.image?.src ? (
+                <>
+                  <Image
+                    src={service.image.src}
+                    alt={service.image.alt[locale] || service.name[locale]}
+                    fill
+                    sizes="(max-width: 767px) 100vw, 35vw"
+                  />
+                  <span className="image-caption">{d.conceptVisual}</span>
+                </>
+              ) : (
+                <div className="storefront-project-fallback" aria-hidden="true">
+                  <span className="storefront-project-fallback-icon">
+                    <Icon name="controls" />
+                  </span>
+                </div>
+              )}
             </div>
             <div>
               <h2>{service.name[locale]}</h2>
               <p>{service.description[locale]}</p>
+              {service.scope.length > 0 && (
+                <ul className="service-scope-preview" aria-label="Service deliverables">
+                  {service.scope.slice(0, 3).map((step, index) => (
+                    <li key={index}>{step[locale]}</li>
+                  ))}
+                </ul>
+              )}
               <Link
                 className="text-link"
                 href={href(locale, `services/${service.slug}`)}

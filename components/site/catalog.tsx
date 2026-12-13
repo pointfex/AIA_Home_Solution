@@ -428,16 +428,20 @@ export function Catalog({
           </nav>
         )}
 
-        {!visible.length && <div className="empty-state">
-          <p>{d.noResults}</p>
-          <button
-            type="button"
-            className="button button-outline"
-            onClick={clearAll}
-          >
-            {d.clear}
-          </button>
-        </div>}
+        {!visible.length && (
+          <div className="empty-state">
+            <p>{products.length === 0 ? "No products are currently published." : d.noResults}</p>
+            {products.length > 0 && hasFilters && (
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={clearAll}
+              >
+                {d.clear}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
