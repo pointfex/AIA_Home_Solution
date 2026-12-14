@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { publishedCatalogDomains } from "@/lib/catalog-taxonomy";
-import { infoMenuLabel } from "@/lib/info-content";
+import type { InfoNavigation } from "@/lib/info-content";
 import { homepagePresentation, officeMapLinks, phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import { Brand } from "./brand";
 import { CatalogDomainIcon } from "./home-content";
@@ -28,7 +28,7 @@ const policySlugs = [
 
 const quoteUrl = "/request?entry=direct&type=quotation";
 
-export function Footer() {
+export function Footer({ info }: { info: InfoNavigation }) {
   const site = usePublished();
   const { company, categories } = site;
   const office = storefrontOffice(site, "en");
@@ -58,7 +58,7 @@ export function Footer() {
             <nav aria-labelledby="footer-information">
               <h2 id="footer-information">Company & policies</h2>
               {policySlugs.map(({ slug, href }) => (
-                <Link key={href} href={href}>{infoMenuLabel(site.pages, slug, "en")}</Link>
+                <Link key={href} href={href}>{info.groups.flatMap(group => group.links).find(link => link.slug === slug)?.label}</Link>
               ))}
             </nav>
             <div>

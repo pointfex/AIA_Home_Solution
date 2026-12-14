@@ -11,6 +11,7 @@ import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { englishContent } from "@/lib/business/english-content";
+import { hasLegacyTranslations } from "@/lib/business/legacy-translations";
 import { contentInput, imagePath, officeLocationSchema } from "@/lib/business/validation";
 import { href, type Locale } from "@/lib/i18n";
 import { homepageCollections, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
@@ -68,8 +69,9 @@ function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["no
     return { remote, error: "The saved page contains invalid data and could not be opened.", draft: null };
   }
 
-  const canEdit = hasAccess(actor, draft.id ? "content.update" : "content.create");
-  const canPublish = hasAccess(actor, "content.publish");
+  const legacyBlocked = !!row && hasLegacyTranslations(row.draft);
+  const canEdit = !legacyBlocked && hasAccess(actor, draft.id ? "content.update" : "content.create");
+  const canPublish = !legacyBlocked && hasAccess(actor, "content.publish");
   function amend(body: PageBody) {
     setEdited({ ...draft, body: { ...draft.body, en: body } });
   }
@@ -127,6 +129,7 @@ function usePageEditor(page: Page, actor: AccessProfile, notify: EditorProps["no
     },
     canEdit,
     canPublish,
+    legacyBlocked,
     busy,
     error,
     setError,
@@ -182,6 +185,7 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
         <h2>Hero</h2>
         <p className="a-support">Configure the homepage headline, call-to-action buttons, and hero media.</p>
       </div>
+      {editor.legacyBlocked && <p role="alert" className="a-validation">This saved page contains older translations. Editing and image uploads are blocked until the approved data migration preserves them.</p>}
       <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
         <Field wide label="Hero headline">
           <input name="heroHeadline" maxLength={180} value={visual.headline} onChange={event => edit({ headline: event.target.value })} />
@@ -355,6 +359,7 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
     <section className="a-panel a-panel-pad">
       <h2>Location, map &amp; contact details</h2>
       <p className="a-support">Publishing updates the /contact page, footer, and floating WhatsApp button.</p>
+      {editor.legacyBlocked && <p role="alert" className="a-validation">This saved page contains older translations. Editing and image uploads are blocked until the approved data migration preserves them.</p>}
       <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
         <Field wide label="Office address">
           <textarea name="officeAddress" maxLength={300} value={office.address}

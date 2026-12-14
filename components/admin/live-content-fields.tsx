@@ -64,7 +64,7 @@ export function LiveContentFields({ value, company, actor, onChange }: {
   }
 
   const data = raw as z.infer<typeof contentInput>;
-  if (!data?.title || !data.body?.en?.copy || !data.body?.bn?.copy || !data.seo?.en || !data.seo?.bn) {
+  if (!data?.title?.en || !data.body?.en?.copy || !data.seo?.en) {
     return <p role="alert">The saved page cannot be edited because it has missing fields.</p>;
   }
   const body = data.body.en;

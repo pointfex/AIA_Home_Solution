@@ -35,5 +35,5 @@ export default async function PublicLayout({ children }: {
       : {}),
     ...(hasLocation ? { hasMap: directions } : {}),
   };
-  return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(business).replaceAll("<", "\\u003c") }} /><Header info={info} />{children}<Footer /></>;
+  return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(business).replaceAll("<", "\\u003c") }} /><Header info={info} />{children}<Footer info={info} /></>;
 }

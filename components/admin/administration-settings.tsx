@@ -6,6 +6,7 @@ import type {z} from "zod";
 import {hasAccess,requiresMfa,roleLabels,type AccessProfile} from "@/lib/business/access";
 import {canAccessAdminProfile} from "@/lib/business/admin-profile";
 import {companySettings} from "@/lib/business/company-settings";
+import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
 import {companyInput} from "@/lib/business/validation";
 import {MediaAttachmentControl} from "./media-attachment";
 import {api,useRemote} from "./live-api";
@@ -85,7 +86,8 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
   const [edited,setEdited]=useState<Profile|null>(null);
   const [error,setError]=useState("");
   const data=edited??companyProfile(profile.data);
-  const canUpdate=hasAccess(actor,"company.update");
+  const legacyBlocked=!!profile.data&&hasLegacyTranslations(profile.data.draft);
+  const canUpdate=!legacyBlocked&&hasAccess(actor,"company.update");
   const canPublish=hasAccess(actor,"company.publish");
 
   function save(event:FormEvent<HTMLFormElement>){
@@ -112,6 +114,7 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
 
   return <section className="a-panel a-panel-pad">
     <h2>Company Profile</h2>
+    {legacyBlocked&&<p role="alert" className="a-validation">This company profile contains older translations. Editing and image uploads are blocked until the approved data migration preserves them.</p>}
     {profile.error?<AdministrationError retry={profile.reload}>The company profile could not be loaded.</AdministrationError>:
       profile.loading?<p role="status">Loading company details…</p>:
         <form onSubmit={save}>

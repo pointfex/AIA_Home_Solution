@@ -8,6 +8,7 @@ import { InfoImage, InfoSections } from "@/components/site/info-document";
 import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
+import { hasLegacyTranslations } from "@/lib/business/legacy-translations";
 import { contentInput, infoLimits } from "@/lib/business/validation";
 import { href, type Locale } from "@/lib/i18n";
 import { infoContactLabel, infoDocument, infoLabels, type InfoDocument } from "@/lib/info-content";
@@ -21,7 +22,7 @@ import "@/components/site/info-page.css";
 
 type EditorProps = { actor: AccessProfile; notify: (message: string) => void };
 type ContentDraft = z.infer<typeof contentInput>;
-type PageRow = { id: string; slug?: string; revision: number; status: string; draft: unknown };
+type PageRow = { id: string; slug?: string; revision: number; status: string; draft: unknown; translations?: { locale: string; title: unknown; body: unknown; seo: unknown }[] };
 type DocumentImage = InfoDocument["image"];
 type DocumentSection = InfoDocument["sections"][number];
 
@@ -65,6 +66,7 @@ function PageImageField({ actor, label, image, onChange, disabled, onUploadingCh
     <MediaAttachmentControl actor={actor} label={label} src={image?.src} disabled={disabled}
       onChange={value => onChange(value ? { src: value.src, alt: value.alt.en } : undefined)}
       onUploadingChange={onUploadingChange} />
+    <p className="a-support a-wide">After uploading, save this page to keep the image; publish it to update the website.</p>
     {image && <Field label="Image description for screen readers" wide>
       <input name="imageAlt" maxLength={infoLimits.alt} value={image.alt} onChange={event => onChange({ ...image, alt: event.target.value })} />
     </Field>}
@@ -191,10 +193,13 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
   }));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [error, setError] = useState("");
   const document = documents[locale];
-  const canEdit = hasAccess(actor, row ? "content.update" : "content.create");
-  const canPublish = hasAccess(actor, "content.publish");
+  const legacyDraft = !!row && hasLegacyTranslations(row.draft);
+  const legacyPublication = !!row && hasLegacyTranslations((row.translations ?? initialRow?.translations)?.filter(translation => translation.locale === "en"));
+  const canEdit = !legacyDraft && hasAccess(actor, row ? "content.update" : "content.create");
+  const canPublish = !legacyDraft && !legacyPublication && hasAccess(actor, "content.publish");
 
   useEffect(() => {
     onBusyChange(busy || uploading);
@@ -206,6 +211,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
 
   function edit(patch: Partial<InfoDocument>) {
     setDocuments(current => ({ ...current, [locale]: { ...current[locale], ...patch } }));
+    setUnsaved(true);
     onDirtyChange(true);
   }
 
@@ -213,6 +219,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
     const body = (language: Locale) => {
       const { menuLabel, intro, image, sections, summary, contactLabel } = documents[language];
       return {
+        ...stored?.body[language],
         infoPage: { menuLabel, intro, image, sections, summary, contactLabel },
         ...(page === "about" && { leadership: legacyLeadership[language] }),
       };
@@ -239,6 +246,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
       try {
         const saved = await api<PageRow>("content", row ? "PUT" : "POST", result.data);
         setRow(saved);
+        setUnsaved(false);
         onDirtyChange(false);
         if (publish) {
           const published = await api<PageRow>(`content/${saved.id}/publish`, "POST", { revision: saved.revision });
@@ -296,7 +304,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
             <span className={statusBadge.className}>{statusBadge.label}</span>
           </div>
           <p className="a-support">
-            {row?.status === "PUBLISHED" ? "A published version is live on the website." : row ? "Draft saved privately. The public page still shows default content." : "Showing built-in default content until you publish custom changes."}
+            {unsaved ? "You have unsaved changes. Uploading stores the image file; save this page to keep the image, then publish to show it on the website." : row?.status === "PUBLISHED" ? "A published version is live on the website." : row ? "Draft saved privately. The public page still shows default content." : "Showing built-in default content until you publish custom changes."}
           </p>
         </div>
         <div className="a-info-active-controls">
@@ -306,6 +314,9 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
         </div>
       </div>
     </section>
+    {(legacyDraft || legacyPublication) && <p role="alert" className="a-validation">
+      {legacyDraft ? "This page contains older translations. Editing and image uploads are blocked until the approved data migration preserves them." : "This page can be saved as a draft, but publishing is blocked until the approved data migration preserves older translations."}
+    </p>}
     <InfoFields key={locale} actor={actor} page={page} locale={locale} document={document} onChange={edit}
       disabled={!canEdit || busy} uploading={uploading} onUploadingChange={setUploading} />
     {page === "about" && legacyLeadership[locale] && <section className="a-panel a-panel-pad">
@@ -318,6 +329,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
             const leader = legacyLeadership[locale];
             if (leader) {
               setLegacyLeadership(current => ({ ...current, [locale]: { ...leader, photo: image?.src } }));
+              setUnsaved(true);
               onDirtyChange(true);
             }
           }} />
@@ -337,7 +349,7 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
       <div className="a-register-actions">
         <Button secondary disabled={!canEdit || busy || uploading} onClick={() => save(false)}>Save draft</Button>
         <Button disabled={!canEdit || !canPublish || busy || uploading} onClick={() => save(true)}>Publish</Button>
-        {row?.status === "PUBLISHED" && <Button secondary disabled={!canPublish || busy || uploading} onClick={unpublish}>Unpublish</Button>}
+        {row?.status === "PUBLISHED" && <Button secondary disabled={legacyDraft || !hasAccess(actor, "content.publish") || busy || uploading} onClick={unpublish}>Unpublish</Button>}
       </div>
     </section>
   </>;

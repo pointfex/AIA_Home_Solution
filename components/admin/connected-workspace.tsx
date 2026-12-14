@@ -13,6 +13,7 @@ import {companySettings} from '@/lib/business/company-settings';
 import {dictionaries} from '@/lib/i18n';
 import {requestCopy} from '@/lib/request-copy';
 import {englishContent} from '@/lib/business/english-content';
+import {hasLegacyTranslations} from '@/lib/business/legacy-translations';
 
 import {useAdministrationConfirmation} from "./administration-confirmation";
 import {useConfirm} from "./confirm-dialog";
@@ -72,6 +73,7 @@ function Content({section,actor,notify}:{section:string;actor:AccessProfile;noti
  const confirmAction=useConfirm();
  const remote=useRemote<Row[]|Row|null>(section==='company'?'company':`content?slug=${section}`);const [text,setText]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const row=Array.isArray(remote.data)?remote.data[0]:remote.data;
+ const legacyBlocked=!!row&&hasLegacyTranslations(row.draft);
  const emptyCopy={hiddenSections:[]};
  const pageDefaults:Record<string,{title:string;copy:Record<string,string>}>=
   {
@@ -125,12 +127,13 @@ function Content({section,actor,notify}:{section:string;actor:AccessProfile;noti
   </div>
   {remote.error&&<p role="alert">{remote.error}</p>}
   {remote.loading&&<p role="status" className="a-support">Loading…</p>}
+  {legacyBlocked&&<p role="alert" className="a-validation">This saved content contains older translations. Editing and image uploads are blocked until the approved data migration preserves them.</p>}
   <details className="a-cms-preview-toggle"><summary>Preview draft</summary><p className="a-support">Private draft preview. Publishing is a separate step.</p><LiveContentPreview value={value} company={section==='company'}/></details>
-  <LiveContentFields value={value} company={section==='company'} actor={actor} onChange={setText}/>
+  <fieldset disabled={legacyBlocked}><LiveContentFields value={value} company={section==='company'} actor={actor} onChange={setText}/></fieldset>
   <div className="a-register-actions a-cms-actions">
-   <Button secondary disabled={busy||remote.loading||!hasAccess(actor,`${resource}.${resource==='company'||row?'update':'create'}`)} onClick={()=>save(false)}>{busy?'Saving…':'Save draft'}</Button>
-   <Button disabled={busy||remote.loading||!hasAccess(actor,`${resource}.publish`)} onClick={()=>save(true)}>{busy?'Publishing…':'Save and publish'}</Button>
-   {section!=='company'&&row&&<Button secondary disabled={busy||!hasAccess(actor,'content.publish')} onClick={()=>confirmAction({title:'Unpublish this page?',message:'Are you sure you want to unpublish this page? It will no longer appear as published custom content.',confirmLabel:'Unpublish',variant:'danger',onConfirm:async()=>{await api(`content/${row.id}/unpublish`,'POST',{revision:row.revision});remote.reload();notify('Page unpublished.');}})}>Unpublish</Button>}
+   <Button secondary disabled={legacyBlocked||busy||remote.loading||!hasAccess(actor,`${resource}.${resource==='company'||row?'update':'create'}`)} onClick={()=>save(false)}>{busy?'Saving…':'Save draft'}</Button>
+   <Button disabled={legacyBlocked||busy||remote.loading||!hasAccess(actor,`${resource}.publish`)} onClick={()=>save(true)}>{busy?'Publishing…':'Save and publish'}</Button>
+   {section!=='company'&&row&&<Button secondary disabled={legacyBlocked||busy||!hasAccess(actor,'content.publish')} onClick={()=>confirmAction({title:'Unpublish this page?',message:'Are you sure you want to unpublish this page? It will no longer appear as published custom content.',confirmLabel:'Unpublish',variant:'danger',onConfirm:async()=>{await api(`content/${row.id}/unpublish`,'POST',{revision:row.revision});remote.reload();notify('Page unpublished.');}})}>Unpublish</Button>}
   </div>
  </section>;
 }

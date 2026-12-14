@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  allowedDevOrigins: ["127.0.0.1"],
   images: {
     // Never let the public optimizer cache permission-checked API responses.
     localPatterns: [
