@@ -27,15 +27,15 @@
   box-shadow: inset 2px 0 var(--sf-brass);
 }
 
-.a-administration .a-content h1,
-.a-administration .a-content h2 {
-  font-family: var(--font-editorial), Georgia, serif;
+.a-administration .a-content h1 {
+  font-family: var(--font-display);
   font-weight: 600;
 }
+.a-administration .a-content h2 { font-family: var(--font-sans); font-weight: 600; }
 
 .a-administration .a-content h1 {
-  font-size: clamp(32px, 4vw, 44px);
-  line-height: 1.12;
+  font-size: var(--text-h1);
+  line-height: var(--line-heading);
 }
 
 .a-administration .a-content .a-panel,
@@ -53,7 +53,7 @@
   min-height: 50px;
   background: var(--sf-brass) !important;
   border-color: var(--sf-brass) !important;
-  color: var(--sf-ink) !important;
+  color: var(--ui-on-primary) !important;
   font-size: 15px !important;
 }
 

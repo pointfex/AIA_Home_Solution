@@ -6,7 +6,7 @@ import {prisma} from "@/lib/prisma";
 import {hasAccess,primaryRole} from "@/lib/business/access";
 import {authorize,principal,HttpError,requireOrigin,jsonBody} from "@/lib/server/security";
 import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory,savePublicPriceVisibility,saveProductPriceVisibility} from "@/lib/server/catalog";
-import {saveContent,publishContent,archiveContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
+import {saveContent,publishContent,archiveContent,reorderContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
 import {administrationMutation,MFA_SETUP_PATH} from "@/lib/server/administration-step-up";
 import {accountStatus} from "@/lib/business/administration";
 import {googleAvatarUrl} from "@/lib/business/administration-avatar";
@@ -75,7 +75,7 @@ async function handle(request:Request,{params}:Context) {
     if(request.method==='GET'&&['quotations','documents'].includes(resource)&&action==='preview'){
       await authorize(resource+'.export',request.headers);if(url.searchParams.has('lang')&&url.searchParams.get('lang')!=='en')throw new HttpError(422,'INVALID_LANGUAGE');let result:unknown=await issuedPreview(resource,id);if(!actor.root)result=redactIdentities(result,await privateIdentityEmails(prisma));return Response.json(result,{headers:privateHeaders});
     }
-    if(id&&["content","projects"].includes(resource)){const entry=await prisma.contentEntry.findUnique({where:{id},select:{kind:true}});if(resource==="projects"&&entry?.kind!=="PROJECT")throw new HttpError(404,"PROJECT_NOT_FOUND");if(resource==="content"&&entry?.kind==="PROJECT")await authorize(`projects.${permission}`,request.headers);}
+    if(id&&id!=="reorder"&&["content","projects"].includes(resource)){const entry=await prisma.contentEntry.findUnique({where:{id},select:{kind:true}});if(resource==="projects"&&entry?.kind!=="PROJECT")throw new HttpError(404,"PROJECT_NOT_FOUND");if(resource==="content"&&entry?.kind==="PROJECT")await authorize(`projects.${permission}`,request.headers);}
     if(request.method==='DELETE')throw new HttpError(405,'USE_REVIEWED_ARCHIVE_ACTION');
     const page=Math.max(1,Math.min(10000,Math.floor(Number(url.searchParams.get("page"))||1))),q=(url.searchParams.get("q")||"").slice(0,120),skip=(page-1)*20;
     let result:unknown;
@@ -87,7 +87,7 @@ async function handle(request:Request,{params}:Context) {
         case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined});break;
         case "categories":result=await prisma.category.findMany({where:operationalCategory,include:{translations:true,_count:{select:{products:{where:{archivedAt:null}},services:{where:{status:{not:"ARCHIVED"}}},children:{where:{status:{not:"ARCHIVED"}}}}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200});break;
         case "services":result=await prisma.service.findMany({where:{status:{not:"ARCHIVED"},...(q?{OR:[{slug:{contains:q,mode:'insensitive'}},{translations:{some:{name:{contains:q,mode:'insensitive'}}}}]}:{})},include:{translations:true,products:true},orderBy:{id:"asc"},skip,take:100});break;
-        case "projects":case "content":result=id?await prisma.contentEntry.findUnique({where:{id},include:{translations:true,revisions:{orderBy:{revision:"desc"},take:10}}}):await prisma.contentEntry.findMany({where:{status:{not:"ARCHIVED"},...(resource==="projects"?{kind:"PROJECT" as const}:{kind:url.searchParams.get("kind")==="CAREER"?"CAREER" as const:"PAGE" as const}),...(url.searchParams.get("slug")?{slug:url.searchParams.get("slug")!}:{})},include:{translations:true},orderBy:{updatedAt:"desc"},skip,take:100});break;
+        case "projects":case "content":result=id?await prisma.contentEntry.findUnique({where:{id},include:{translations:true,revisions:{orderBy:{revision:"desc"},take:10}}}):await prisma.contentEntry.findMany({where:{status:{not:"ARCHIVED"},...(resource==="projects"?{kind:"PROJECT" as const}:{kind:url.searchParams.get("kind")==="CAREER"?"CAREER" as const:"PAGE" as const}),...(url.searchParams.get("slug")?{slug:url.searchParams.get("slug")!}:{})},include:{translations:true},orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}],skip:(page-1)*500,take:500});break;
         case "company":result=await prisma.companySettings.findUnique({where:{id:"company"}});break;
         case "roles":result=await prisma.role.findMany({where:{NOT:{OR:['local-qa-','browser-qa-','mfa-qa-'].map(prefix=>({name:{startsWith:prefix}}))}},include:{permissions:true},orderBy:{name:"asc"},take:100});break;
         case "users":case "staff": {
@@ -167,7 +167,7 @@ async function handle(request:Request,{params}:Context) {
     } else {
       requireOrigin(request);const body=await jsonBody(request);
       if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpError(422,"INVALID_INPUT");
-      if(!action&&['products','categories','services','content','projects','quotations','documents','customers'].includes(resource)) {
+      if(!action&&id!=="reorder"&&['products','categories','services','content','projects','quotations','documents','customers'].includes(resource)) {
         await authorize(`${resourceScope}.${body.id?'update':'create'}`,request.headers);
       }
       switch(resource) {
@@ -176,7 +176,7 @@ async function handle(request:Request,{params}:Context) {
         case "categories":result=id&&action?await archiveCategory(actor,id,revisionInput.parse(body).revision):await saveCategory(actor,body);break;
         case "customers":result=await customerAction(actor,id,action,body);break;
         case "inventory":result=action==='threshold'?await saveReorderPoint(actor,id,body):await adjustStock(actor,body);break;
-        case "projects":case "content":if(resource==="projects"&&!action&&body.kind!=="PROJECT")throw new HttpError(422,"PROJECT_REQUIRED");if(resource==="content"&&!action&&body.kind==="PROJECT")await authorize(`projects.${body.id?"update":"create"}`,request.headers);result=id&&action==="archive"?await archiveContent(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishContent(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveContent(actor.id,body);break;
+        case "projects":case "content":if(id==="reorder"&&!action){result=await reorderContent(actor,body);break;}if(resource==="projects"&&!action&&body.kind!=="PROJECT")throw new HttpError(422,"PROJECT_REQUIRED");if(resource==="content"&&!action&&body.kind==="PROJECT")await authorize(`projects.${body.id?"update":"create"}`,request.headers);result=id&&action==="archive"?await archiveContent(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishContent(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveContent(actor.id,body);break;
         case "services":result=action==='archive'?await archiveService(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishService(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveService(actor.id,body);break;
         case "company":await authorize("company.update",request.headers);if(action==="publish"&&!hasAccess(actor,"company.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveCompany(tx,actor.id,input,action==="publish"));break;
         case "invitations":result=await administrationMutation(actor,request.headers,body,(tx,input)=>inviteStaff(tx,actor,input));break;

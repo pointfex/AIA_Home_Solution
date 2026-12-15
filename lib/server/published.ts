@@ -5,7 +5,7 @@ import {cacheLife,cacheTag} from "next/cache";
 import {prisma} from "@/lib/prisma";
 import {businessEnabled} from "./config";
 import {staticSnapshot,type PublicSnapshot} from "@/lib/public-snapshot";
-import {productPublicSchema,servicePublicSchema,contentBodySchema,publishedContentBodySchema,companyInput,projectPublicSchema,jobPublicSchema} from "@/lib/business/validation";
+import {productPublicSchema,servicePublicSchema,contentBodySchema,publishedContentBodySchema,companyInput,projectPublicSchema,jobPublicSchema,imagePath} from "@/lib/business/validation";
 import {readShowPublicPrice,resolvePublicPriceVisibility} from "@/lib/business/policy";
 import {readHeroYoutubeUrl,youtubeVideoId} from "@/lib/business/youtube";
 import {solutionPreviews, type SolutionCategory} from "@/lib/public-content";
@@ -14,19 +14,19 @@ export async function publishedSite():Promise<PublicSnapshot> {
   cacheTag("public-cms");cacheLife("minutes");
   const trustBadges=verifiedMetrics.filter(m=>m.status==="published"&&m.approved&&m.sourceUrl&&m.verifiedAt).map(m=>({id:m.id,label:m.label,value:m.value}));
   if(!businessEnabled())return {...staticSnapshot,trustBadges};
-  const contentSelect = {id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,translations:{where:{locale:'en'},select:{locale:true,title:true,body:true,seo:true}}} as const;
+  const contentSelect = {id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,sortOrder:true,translations:{where:{locale:'en'},select:{locale:true,title:true,body:true,seo:true}}} as const;
   const infoEntries = { kind: "PAGE" as const, slug: { in: [...infoPageKeys] } };
   const [products,services,categories,otherContent,infoContent,settings]=await Promise.all([
     prisma.product.findMany({where:{status:"PUBLISHED",archivedAt:null,category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true,inventory:{select:{quantity:true}},category:{select:{slug:true}},privatePrice:{select:{unitPrice:true,currency:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.service.findMany({where:{status:"PUBLISHED",category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:100}),
-    prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{where:{locale:'en'},select:{locale:true,name:true,description:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
-    prisma.contentEntry.findMany({where:{status:"PUBLISHED",NOT:infoEntries},select:contentSelect,orderBy:[{updatedAt:"desc"},{id:"asc"}],take:100}),
-    prisma.contentEntry.findMany({where:{status:"PUBLISHED",...infoEntries},select:contentSelect}),
+    prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{where:{locale:'en'},select:{locale:true,name:true,description:true,seo:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
+    prisma.contentEntry.findMany({where:{status:"PUBLISHED",NOT:infoEntries},select:contentSelect,orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}],take:500}),
+    prisma.contentEntry.findMany({where:{status:"PUBLISHED",...infoEntries},select:contentSelect,orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}]}),
     prisma.companySettings.findUnique({where:{id:"company"},select:{name:true,contact:true,logoVariants:true,socialLinks:true,numberingPreferences:true}}),
   ]);
   const content = [...otherContent, ...infoContent];
   const showPublicPrice=readShowPublicPrice(settings?.numberingPreferences);
-  const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);const enName=t('en')?.name?.trim()||c.slug;const enDesc=t('en')?.description?.trim()||'';map.set(c.id,{id:c.slug,name:{en:enName,bn:''},description:{en:enDesc,bn:''},children:[]});}
+  const map=new Map<string,SolutionCategory>();for(const c of categories){const t=(l:string)=>c.translations.find(t=>t.locale===l);const enName=t('en')?.name?.trim()||c.slug;const enDesc=t('en')?.description?.trim()||'';const seo=t('en')?.seo;const visual=seo&&typeof seo==="object"&&!Array.isArray(seo)?seo as Record<string,unknown>:{};const image=imagePath.safeParse(visual.image);const visualIcon=["lighting","automation","access","switches","sensors","security","audio","outdoor","layers"].includes(String(visual.visualIcon))?String(visual.visualIcon):undefined;map.set(c.id,{id:c.slug,name:{en:enName,bn:''},description:{en:enDesc,bn:''},...(image.success?{image:image.data}:{}),...(visualIcon?{visualIcon}:{}),children:[]});}
   const byId=new Map(categories.map(c=>[c.id,c]));
   const roots:SolutionCategory[]=[];for(const c of categories){const node=map.get(c.id)!;if(c.parentId&&map.has(c.parentId)&&!byId.get(c.parentId)?.parentId){map.get(c.parentId)!.children?.push(node);}else if(!c.parentId)roots.push(node);}
   const portfolio:PublicSnapshot["portfolio"]=content.filter(c=>c.kind==="PROJECT").flatMap(c=>{const english=c.translations.find(t=>t.locale==="en");const body=contentBodySchema.safeParse(english?.body);const project=projectPublicSchema.safeParse(body.success?body.data.project:null);return project.success?[{...project.data,status:"published" as const}]:[];});

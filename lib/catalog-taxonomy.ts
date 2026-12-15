@@ -142,6 +142,8 @@ export function publishedCatalogDomains(categories: SolutionCategory[]) {
         id: root.id,
         name: rootName,
         href: filteredProducts(root.id),
+        image: root.image,
+        icon: root.visualIcon,
         children,
       };
     });

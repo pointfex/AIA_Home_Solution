@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { Button, useDialogFocus } from "./ui";
 
 export type ConfirmOptions = {
@@ -17,6 +18,7 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   variant?: "primary" | "danger";
   onConfirm: () => void | Promise<void>;
+  onCancel?: () => void;
 };
 
 export function ConfirmDialog({
@@ -48,7 +50,7 @@ export function ConfirmDialog({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="a-modal-backdrop a-confirm-backdrop"
       onClick={(event) => {
@@ -91,7 +93,8 @@ export function ConfirmDialog({
           </button>
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -139,7 +142,11 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
         busy={busy}
         onConfirm={() => void handleConfirm()}
         onCancel={() => {
-          if (!busy) setPending(null);
+          if (!busy) {
+            const cancelled = pending;
+            setPending(null);
+            cancelled?.onCancel?.();
+          }
         }}
       />
     </ConfirmContext.Provider>

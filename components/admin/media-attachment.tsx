@@ -18,6 +18,7 @@ type AttachmentProps = {
   visibility?: "PUBLIC" | "PRIVATE";
   uploadOnly?: boolean;
   localPreview?: boolean;
+  instantPreview?: boolean;
   description?: string;
   onUploadingChange?: (uploading: boolean) => void;
 };
@@ -36,28 +37,37 @@ function Thumbnail({ src }: { src: string }) {
 
 export function MediaAttachmentControl({
   label, src, actor, onChange, disabled = false, removable = true, visibility = "PUBLIC",
-  localPreview = false, description, onUploadingChange,
+  localPreview = false, instantPreview = false, description, onUploadingChange,
 }: AttachmentProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const cancelUpload = useRef<() => void>(null);
+  const previewObjectUrl = useRef<string | null>(null);
   const callbacks = useRef({ onChange, onUploadingChange });
   const [progress, setProgress] = useState<number | "starting" | null>(null);
   const [error, setError] = useState("");
+  const [uploadPreview, setUploadPreview] = useState<string | null>(null);
   const canUpload = localPreview || (hasAccess(actor ?? null, "media.create") &&
     (visibility === "PRIVATE" || hasAccess(actor ?? null, "media.publish")));
-  const preview = src && (imagePath.safeParse(src).success ||
+  const savedPreview = src && (imagePath.safeParse(src).success ||
     (localPreview && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src))) ? src : null;
+  const preview = (instantPreview && uploadPreview) || savedPreview;
 
   useLayoutEffect(() => {
     callbacks.current = { onChange, onUploadingChange };
   }, [onChange, onUploadingChange]);
 
-  useEffect(() => () => { cancelUpload.current?.(); }, []);
+  useEffect(() => () => {
+    cancelUpload.current?.();
+    if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+  }, []);
 
   function finish(image: MediaAttachment | null, failure = "") {
     cancelUpload.current = null;
     setProgress(null);
     setError(failure);
+    if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+    previewObjectUrl.current = null;
+    setUploadPreview(null);
     callbacks.current.onUploadingChange?.(false);
     if (image) callbacks.current.onChange(image);
   }
@@ -72,15 +82,27 @@ export function MediaAttachmentControl({
 
     const alt = { en: (description?.trim() || file.name.replace(/\.[^.]+$/, "") || "Uploaded image").slice(0, 500), bn: "" };
     setError("");
+    if (instantPreview) {
+      try {
+        const previewUrl = URL.createObjectURL(file);
+        previewObjectUrl.current = previewUrl;
+        setUploadPreview(previewUrl);
+      } catch {
+        setUploadPreview(null);
+      }
+    }
     setProgress("starting");
     callbacks.current.onUploadingChange?.(true);
     if (localPreview) {
       const reader = new FileReader();
-      cancelUpload.current = () => reader.abort();
+      const timeout = window.setTimeout(() => {
+        try { reader.abort(); } finally { finish(null, "Image preview timed out. Try another file."); }
+      }, 15_000);
+      cancelUpload.current = () => { window.clearTimeout(timeout); reader.abort(); };
       reader.onprogress = event => { if (event.lengthComputable) setProgress(Math.round(event.loaded / event.total * 100)); };
-      reader.onerror = () => finish(null, "The image could not be opened.");
-      reader.onload = () => finish({ src: String(reader.result), alt });
-      reader.readAsDataURL(file);
+      reader.onerror = () => { window.clearTimeout(timeout); finish(null, "The image could not be opened."); };
+      reader.onload = () => { window.clearTimeout(timeout); finish({ src: String(reader.result), alt }); };
+      try { reader.readAsDataURL(file); } catch { window.clearTimeout(timeout); finish(null, "The image could not be opened."); }
       return;
     }
 
@@ -89,25 +111,34 @@ export function MediaAttachmentControl({
     form.set("altEn", alt.en);
     form.set("visibility", visibility);
     const request = new XMLHttpRequest();
-    request.open("POST", "/api/media");
-    request.responseType = "json";
-    request.timeout = 60_000;
+    try {
+      request.open("POST", "/api/media");
+      request.responseType = "json";
+      request.timeout = 60_000;
+    } catch {
+      finish(null, "Upload failed. Try again.");
+      return;
+    }
     cancelUpload.current = () => request.abort();
     request.upload.onprogress = event => {
       if (event.lengthComputable) setProgress(Math.min(100, Math.round(event.loaded / event.total * 100)));
     };
     request.onerror = request.ontimeout = () => finish(null, "Upload failed. Try again.");
     request.onload = () => {
-      const result = request.response as { url?: string; error?: string } | null;
-      const parsed = imagePath.safeParse(result?.url);
-      if (request.status >= 200 && request.status < 300 && parsed.success && parsed.data.startsWith("/api/media/")) {
-        finish({ src: parsed.data, alt });
-      } else {
-        const code = result?.error;
-        finish(null, (code && uploadErrors[code]) || formatAdminError({ status: request.status, error: code }));
+      try {
+        const result = request.response as { url?: string; error?: string } | null;
+        const parsed = imagePath.safeParse(result?.url);
+        if (request.status >= 200 && request.status < 300 && parsed.success && parsed.data.startsWith("/api/media/")) {
+          finish({ src: parsed.data, alt });
+        } else {
+          const code = result?.error;
+          finish(null, (code && uploadErrors[code]) || formatAdminError({ status: request.status, error: code }));
+        }
+      } catch {
+        finish(null, "The upload response could not be read. Try again.");
       }
     };
-    request.send(form);
+    try { request.send(form); } catch { finish(null, "Upload failed. Try again."); }
   }
 
   const busy = progress !== null;
@@ -137,7 +168,7 @@ export function MediaAttachmentControl({
       {localPreview && <p className="a-support">Demo images stay in this browser.</p>}
       {busy && <div role="status">
         <progress aria-label={`Uploading ${label}`} max={100} value={typeof progress === "number" ? progress : undefined} />
-        <span>{progress === 100 && !localPreview ? " Processing image…" : " Uploading image…"}</span>
+        <span>{progress === 100 && !localPreview ? (instantPreview ? " Saving image…" : " Processing image…") : " Uploading image…"}</span>
       </div>}
       {error && <p role="alert" className="a-validation">{error}</p>}
     </fieldset>

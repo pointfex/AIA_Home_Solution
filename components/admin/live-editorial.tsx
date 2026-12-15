@@ -1,19 +1,23 @@
 "use client";
 import {useId,useState,type FormEvent} from 'react';
+import {createPortal} from 'react-dom';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {AdminApiError,formatAdminError} from '@/lib/admin/format-error';
 import {navigationKeys} from '@/lib/navigation';
 import {Icon} from '@/components/ui/icon';
+import Image from '@/components/ui/image';
 import {api,useRemote} from './live-api';
 import {useConfirm} from './confirm-dialog';
 import {Button,Empty,Field,useDialogFocus} from './ui';
+import {MediaAttachmentControl} from './media-attachment';
 
-type Review={name:string;context?:string;quote:{en:string;bn:string};rating:number};
+type Review={name:string;context?:string;quote:{en:string;bn:string};rating:number;photo?:string};
 type Nav={key:typeof navigationKeys[number];visible:boolean;label:{en:string;bn:string}};
 type Row={
  id:string;
  slug:string;
  revision:number;
+ sortOrder:number;
  status:string;
  verifiedAt:string|null;
  consentAt:string|null;
@@ -32,10 +36,11 @@ type ReviewModalState={
  context:string;
  rating:number;
  quote:string;
+ photo:string;
  permission:boolean;
  wasVerified:boolean;
  wasPublished:boolean;
- initial:{name:string;context:string;rating:number;quote:string};
+ initial:{name:string;context:string;rating:number;quote:string;photo:string};
 };
 
 type ReviewFieldErrors={
@@ -113,6 +118,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
  const [fieldErrors,setFieldErrors]=useState<ReviewFieldErrors>({});
  const [modalError,setModalError]=useState('');
  const [modalBusy,setModalBusy]=useState(false);
+ const [imageUploading,setImageUploading]=useState(false);
  const [busyRowId,setBusyRowId]=useState<string|null>(null);
  const [sortMode,setSortMode]=useState<ReviewSortMode>('all');
  const [statusFilter,setStatusFilter]=useState<ReviewStatusFilter>('all');
@@ -148,12 +154,36 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
   setStatusFilter('all');
  }
 
- function hasContentChanged(state:ReviewModalState,next:{name:string;context:string;rating:number;quote:string}){
+ async function moveReview(index:number,delta:-1|1){
+  const next=list.slice();
+  const target=index+delta;
+  if(target<0||target>=next.length||isFiltering||busyRowId||modalBusy)return;
+  [next[index],next[target]]=[next[target],next[index]];
+  const order=new Map(next.map((row,position)=>[row.id,position]));
+  const previous=rows.data;
+  rows.setData(current=>current?.map(row=>order.has(row.id)?{...row,sortOrder:order.get(row.id)!}:row).sort((a,b)=>{
+   const ai=order.get(a.id),bi=order.get(b.id);
+   if(ai!==undefined&&bi!==undefined)return ai-bi;
+   if(ai!==undefined)return -1;
+   if(bi!==undefined)return 1;
+   return 0;
+  })??null);
+  setBusyRowId('__order__');
+  try{
+   await api('content/reorder','POST',{kind:'review',ids:next.map(row=>row.id)});
+   notify('Customer review order saved.');
+  }catch(error){
+   rows.setData(previous);
+   notify(formatReviewError(error));
+  }finally{setBusyRowId(null);}
+ }
+
+ function hasContentChanged(state:ReviewModalState,next:{name:string;context:string;rating:number;quote:string;photo:string}){
   return (
    next.name.trim()!==state.initial.name||
    next.context.trim()!==state.initial.context||
    next.rating!==state.initial.rating||
-   next.quote.trim()!==state.initial.quote
+   next.quote.trim()!==state.initial.quote||next.photo!==state.initial.photo
   );
  }
 
@@ -166,10 +196,11 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
    context:'',
    rating:5,
    quote:'',
+   photo:'',
    permission:false,
    wasVerified:false,
    wasPublished:false,
-   initial:{name:'',context:'',rating:5,quote:''},
+   initial:{name:'',context:'',rating:5,quote:'',photo:''},
   });
  }
 
@@ -179,6 +210,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
   const context=(existing?.context??'').trim();
   const rating=clampRating(existing?.rating);
   const quote=(existing?.quote.en??'').trim();
+  const photo=existing?.photo??'';
   const verified=isReviewVerified(row);
   setFieldErrors({});
   setModalError('');
@@ -189,21 +221,22 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
    context:existing?.context??'',
    rating,
    quote:existing?.quote.en??'',
+   photo,
    permission:verified,
    wasVerified:verified,
    wasPublished:row.status==='PUBLISHED',
-   initial:{name,context,rating,quote},
+   initial:{name,context,rating,quote,photo},
   });
  }
 
  function closeModal(){
-  if(modalBusy)return;
+  if(modalBusy||imageUploading)return;
   setModal(null);
   setFieldErrors({});
   setModalError('');
  }
 
- function updateModalFields(patch:Partial<Pick<ReviewModalState,'name'|'context'|'rating'|'quote'>>){
+ function updateModalFields(patch:Partial<Pick<ReviewModalState,'name'|'context'|'rating'|'quote'|'photo'>>){
   setModal(current=>{
    if(!current)return null;
    const prevChanged=hasContentChanged(current,current);
@@ -212,6 +245,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
     context:patch.context??current.context,
     rating:patch.rating??current.rating,
     quote:patch.quote??current.quote,
+    photo:patch.photo??current.photo,
    };
    const nextChanged=hasContentChanged(current,nextValues);
    const resetPermission=current.wasVerified&&!prevChanged&&nextChanged;
@@ -268,7 +302,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
  }
 
  async function submitModal(publish:boolean){
-  if(!modal||modalBusy)return;
+  if(!modal||modalBusy||imageUploading)return;
   const errors=validateModal(modal,publish);
   if(Object.keys(errors).length>0){
    setFieldErrors(errors);
@@ -290,6 +324,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
      ...(trimmedContext?{context:trimmedContext}:{}),
      rating:modal.rating,
      quote:{en:modal.quote.trim(),bn:''},
+     ...(modal.photo?{photo:modal.photo}:{}),
     },
     consent:modal.permission,
     publish,
@@ -389,13 +424,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
  return (
   <>
    <section className="a-panel a-reviews-panel">
-    <header className="a-panel-header a-reviews-header">
-     <div>
-      <h2>Customer Reviews</h2>
-      <p className="a-support">
-       Publish genuine customer reviews with verified permission. Editing a published review requires re-verifying permission before publishing again.
-      </p>
-     </div>
+    <header className="a-panel-header a-reviews-header a-portfolio-panel-actions">
      {canCreate&&(
       <Button disabled={Boolean(busyRowId)||modalBusy} onClick={openNewModal}>
        <Icon name="plus"/>
@@ -501,8 +530,8 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
      )}
 
      {visibleList.length>0&&(
-      <div className="a-reviews-list">
-       {visibleList.map(row=>{
+      <div className="a-reviews-list a-portfolio-row-list">
+       {visibleList.map((row,index)=>{
         const data=row.draft.body.en.review;
         const customerName=data?.name?.trim()||'Unnamed customer';
         const context=data?.context?.trim()||'';
@@ -515,44 +544,25 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
         return (
          <article
           key={row.id}
-          className={`a-review-card ${isPublished?'is-published':'is-draft'}`}
+          className={`a-review-card a-executive-row ${isPublished?'is-published':'is-draft'}`}
           aria-label={`Review from ${customerName}`}
          >
-          <div className="a-review-card-top">
-           <div className="a-review-identity">
-            <span className="a-review-avatar" aria-hidden="true">
-             {customerInitials(customerName)}
-            </span>
-            <div className="a-review-author-text">
-             <h3>{customerName}</h3>
-             {context&&<p className="a-review-context">{context}</p>}
+          <div className="a-review-card-media">
+           {data?.photo?<Image src={data.photo} alt="" width={56} height={56} unoptimized className="a-review-photo"/>:<span className="a-review-avatar" aria-hidden="true">{customerInitials(customerName)}</span>}
+          </div>
+          <div className="a-review-card-main">
+           <div className="a-review-title-line">
+            <h3>{customerName}</h3>
+            <div className="a-review-badges">
+             <StarRatingBadge rating={rating}/>
+             <span className={`a-status-label ${isPublished?'status-good':'status-muted'}`}>{isPublished?'Published':'Draft'}</span>
+             <span className={`a-status-label ${isVerified?'status-brass':'status-warn'}`}>{isVerified?'Verified':'Verification required'}</span>
             </div>
            </div>
-
-           <div className="a-review-badges">
-            <StarRatingBadge rating={rating}/>
-            <span className={`a-status-label ${isPublished?'status-good':'status-muted'}`}>
-             {isPublished?'Published':'Draft'}
-            </span>
-            <span className={`a-status-label ${isVerified?'status-brass':'status-warn'}`}>
-             {isVerified?'Verified':'Verification required'}
-            </span>
-           </div>
+           <p className="a-review-meta">{[context,`${rating} stars`].filter(Boolean).join(' · ')}</p>
+           {quote&&<p className="a-review-summary">{quote}</p>}
           </div>
-
-          <blockquote className="a-review-quote">
-           <p>{quote}</p>
-          </blockquote>
-
-          <div className="a-review-card-footer">
-           <p className="a-review-hint">
-            {isPublished
-             ?'Live on the homepage.'
-             :isVerified
-              ?'Permission verified — ready to publish.'
-              :'Verify customer permission to enable publishing.'}
-           </p>
-           <div className="a-register-actions a-review-actions">
+          <div className="a-register-actions a-review-actions">
             <Button
              secondary
              disabled={rowBusy||!canUpdate}
@@ -574,6 +584,8 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
             >
              {isPublished?'Unpublish':'Publish'}
             </Button>
+            <Button secondary disabled={isFiltering||Boolean(busyRowId)||index===0||!canUpdate} aria-label={`Move review from ${customerName} up`} onClick={()=>void moveReview(index,-1)}>↑</Button>
+            <Button secondary disabled={isFiltering||Boolean(busyRowId)||index===visibleList.length-1||!canUpdate} aria-label={`Move review from ${customerName} down`} onClick={()=>void moveReview(index,1)}>↓</Button>
             <Button
              secondary
              danger
@@ -582,7 +594,6 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
             >
              Delete
             </Button>
-           </div>
           </div>
          </article>
         );
@@ -596,7 +607,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
     <div
      className="a-modal-backdrop"
      onClick={event=>{
-      if(event.target===event.currentTarget&&!modalBusy)closeModal();
+      if(event.target===event.currentTarget&&!modalBusy&&!imageUploading)closeModal();
      }}
     >
      <section
@@ -607,7 +618,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
       aria-labelledby={modalTitleId}
       onKeyDown={event=>{
        dialog.onKeyDown(event);
-       if(event.key==='Escape'&&!modalBusy){
+       if(event.key==='Escape'&&!modalBusy&&!imageUploading){
         event.stopPropagation();
         closeModal();
        }
@@ -619,7 +630,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
         type="button"
         className="a-button a-button-secondary a-review-modal-close"
         aria-label="Close dialog"
-        disabled={modalBusy}
+        disabled={modalBusy||imageUploading}
         onClick={closeModal}
        >
         <Icon name="close"/>
@@ -658,6 +669,9 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
          />
          {fieldErrors.context&&<small role="alert" className="a-review-field-error">{fieldErrors.context}</small>}
         </Field>
+
+        <MediaAttachmentControl label="Reviewer photo (optional)" src={modal.photo} actor={actor}
+         onChange={image=>updateModalFields({photo:image?.src??''})} disabled={modalBusy} instantPreview onUploadingChange={setImageUploading}/>
 
         <fieldset className="a-field a-wide a-review-rating-fieldset">
          <legend>Rating *</legend>
@@ -758,13 +772,13 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
        )}
 
        <footer className="a-modal-footer a-review-modal-footer">
-        <Button secondary disabled={modalBusy} onClick={closeModal}>
+        <Button secondary disabled={modalBusy||imageUploading} onClick={closeModal}>
          Cancel
         </Button>
         <button
          type="submit"
          className={`a-button ${canPublish?'a-button-secondary':''}`}
-         disabled={modalBusy||!canSaveModal}
+         disabled={modalBusy||imageUploading||!canSaveModal}
         >
          {modalBusy?'Saving…':'Save'}
         </button>
@@ -772,7 +786,7 @@ function LiveReviews({actor,notify}:{actor:AccessProfile;notify:(s:string)=>void
          <button
           type="button"
           className="a-button"
-          disabled={modalBusy||!modal.permission||!canPublishInModal}
+          disabled={modalBusy||imageUploading||!modal.permission||!canPublishInModal}
           title={!modal.permission?'Check customer permission to enable Save & Publish':undefined}
           onClick={()=>void submitModal(true)}
          >
@@ -792,7 +806,10 @@ export function LiveEditorial({actor,section,notify}:{actor:AccessProfile;sectio
  const confirmAction=useConfirm();
  const rows=useRemote<Row[]>(section==='navigation'?'editorial/navigation':null);
  const [nav,setNav]=useState<Nav[]|null>(null);
+ const [navEditor,setNavEditor]=useState<Nav|null>(null);
  const [busy,setBusy]=useState(false);
+ const navTitleId=useId();
+ const navDialog=useDialogFocus(Boolean(navEditor));
 
  if(section==='reviews'){
   return <LiveReviews actor={actor} notify={notify}/>;
@@ -800,6 +817,17 @@ export function LiveEditorial({actor,section,notify}:{actor:AccessProfile;sectio
 
  const current=rows.data?.[0];
  const links=nav||current?.draft.body.en.navigation||navigationKeys.map(key=>({key,visible:true,label:{en:'',bn:''}}));
+ const linkPaths:Record<Nav['key'],string>={home:'/',products:'/products',services:'/services',projects:'/our-works',about:'/about',careers:'/careers',contact:'/contact'};
+
+ function updateNavigationLink(next:Nav){
+  setNav(links.map(link=>link.key===next.key?next:link));
+  setNavEditor(null);
+ }
+
+ function addNavigationLink(){
+  const hidden=links.find(link=>!link.visible);
+  if(hidden)setNavEditor({...hidden,visible:true});
+ }
 
  async function action(act:'save'|'publish',row?:Row){
   setBusy(true);
@@ -821,66 +849,39 @@ export function LiveEditorial({actor,section,notify}:{actor:AccessProfile;sectio
   }
  }
 
- function move(index:number,delta:number){
-  const next=[...links],to=index+delta;
-  [next[index],next[to]]=[next[to],next[index]];
+ function moveLink(key:Nav['key'],delta:number){
+  const isExplore=['home','products','services','projects','careers','contact'].includes(key);
+  const groupLinks=links.filter(link=>isExplore?['home','products','services','projects','careers','contact'].includes(link.key):['about'].includes(link.key));
+  const position=groupLinks.findIndex(link=>link.key===key),target=groupLinks[position+delta];
+  if(position<0||!target)return;
+  const next=[...links],from=links.findIndex(link=>link.key===key),to=links.findIndex(link=>link.key===target.key);
+  [next[from],next[to]]=[next[to],next[from]];
   setNav(next);
  }
 
- return (
+ return <>
   <section className="a-panel a-panel-pad">
-   <h2>Website Navigation</h2>
-   {rows.error&&<p role="alert">{rows.error}</p>}
-   {rows.loading&&<p role="status">Loading…</p>}
-   <p className="a-support">Order and label approved pages across desktop, mobile, and footer. Home and Contact remain visible.</p>
-   {links.map((link,i)=>(
-    <fieldset key={link.key}>
-     <legend>{link.key}</legend>
-     <label>
-      <input
-       name={`nav-${link.key}-visible`}
-       type="checkbox"
-       checked={link.visible}
-       disabled={['home','contact'].includes(link.key)||!hasAccess(actor,'content.update')}
-       onChange={e=>setNav(links.map(r=>r.key===link.key?{...r,visible:e.target.checked}:r))}
-      />
-      Visible
-     </label>
-     {(['en'] as const).map(lang=>(
-      <Field key={lang} label={`${link.key} display label`}>
-       <input
-        name={`nav-${link.key}-label-${lang}`}
-        maxLength={60}
-        value={link.label[lang]}
-        disabled={!hasAccess(actor,'content.update')}
-        onChange={e=>setNav(links.map(r=>r.key===link.key?{...r,label:{...r.label,[lang]:e.target.value}}:r))}
-       />
-      </Field>
-     ))}
-     <div className="a-register-actions">
-      <Button secondary disabled={i===0||!hasAccess(actor,'content.update')} onClick={()=>move(i,-1)}>Move up</Button>
-      <Button secondary disabled={i===links.length-1||!hasAccess(actor,'content.update')} onClick={()=>move(i,1)}>Move down</Button>
-     </div>
-    </fieldset>
-   ))}
-   <div className="a-register-actions">
-    <Button disabled={busy||rows.loading||!hasAccess(actor,current?'content.update':'content.create')} onClick={()=>void action('save')}>Save Draft</Button>
-    {current&&(
-     <Button
-      secondary
-      disabled={busy||!!nav||!hasAccess(actor,'content.publish')}
-      onClick={()=>confirmAction({
-       title:'Publish navigation?',
-       message:'Are you sure you want to publish these navigation changes to the live website?',
-       confirmLabel:'Publish',
-       onConfirm:()=>action('publish',current),
-      })}
-     >
-      Publish
-     </Button>
-    )}
-   </div>
+   <div className="a-info-sections-header"><div><h2>Website Navigation</h2><p className="a-support">Manage approved destinations and labels. Routes are fixed; Home and Contact remain visible. Legal footer links are currently fixed in the storefront.</p></div><Button disabled={busy||rows.loading||!links.some(link=>!link.visible)||!hasAccess(actor,'content.update')} onClick={addNavigationLink}><Icon name="plus"/>Add Link</Button></div>
+   {rows.error&&<p role="alert">{rows.error}</p>}{rows.loading&&<p role="status">Loading…</p>}
+   {(['Explore','Company & Policies'] as const).map((group,groupIndex)=><section className="a-footer-nav-group" key={group} aria-label={group}>
+    <h3>{group}</h3>
+    <div className="a-info-section-list">{links.filter(link=>groupIndex===0?['home','products','services','projects','careers','contact'].includes(link.key):['about'].includes(link.key)).map(link=>{
+     const groupLinks=links.filter(item=>groupIndex===0?['home','products','services','projects','careers','contact'].includes(item.key):['about'].includes(item.key));
+     const groupPosition=groupLinks.findIndex(item=>item.key===link.key);
+     return <article className="a-info-section-row" key={link.key}>
+      <div className="a-info-section-media"><span className="a-footer-nav-initials" aria-hidden="true">{link.key.slice(0,2).toUpperCase()}</span></div>
+      <div className="a-info-section-main"><div className="a-info-section-title"><strong>{link.label.en.trim()||link.key.replace(/-/g,' ').replace(/^./,letter=>letter.toUpperCase())}</strong><span className={link.visible?'a-status-label status-good':'a-status-label status-muted'}>{link.visible?'Visible':'Hidden'}</span></div><p className="a-work-meta">{linkPaths[link.key]}</p></div>
+      <div className="a-info-section-actions"><Button secondary disabled={groupPosition===0||busy||!hasAccess(actor,'content.update')} aria-label={`Move ${link.key} up`} onClick={()=>moveLink(link.key,-1)}>↑</Button><Button secondary disabled={groupPosition===groupLinks.length-1||busy||!hasAccess(actor,'content.update')} aria-label={`Move ${link.key} down`} onClick={()=>moveLink(link.key,1)}>↓</Button><Button secondary disabled={busy||!hasAccess(actor,'content.update')} onClick={()=>setNavEditor({...link})}>Edit</Button><Button secondary danger disabled={busy||['home','contact'].includes(link.key)||!hasAccess(actor,'content.update')} onClick={()=>setNav(links.map(item=>item.key===link.key?{...item,visible:false}:item))}>Delete</Button></div>
+     </article>;
+    })}</div>
+   </section>)}
+   <div className="a-register-actions"><Button disabled={busy||rows.loading||!hasAccess(actor,current?'content.update':'content.create')} onClick={()=>void action('save')}>Save Draft</Button>{current&&<Button secondary disabled={busy||!!nav||!hasAccess(actor,'content.publish')} onClick={()=>confirmAction({title:'Publish navigation?',message:'Are you sure you want to publish these navigation changes to the live website?',confirmLabel:'Publish',onConfirm:()=>action('publish',current)})}>Publish</Button>}</div>
    {current&&<p className="a-support">{STATUS_LABELS[current.status]||current.status}</p>}
   </section>
- );
+  {navEditor&&typeof document!=='undefined'&&createPortal(<div className="a-modal-backdrop" onClick={event=>{if(event.target===event.currentTarget)setNavEditor(null);}}><section {...navDialog} className="a-modal a-modal-small" role="dialog" aria-modal="true" aria-labelledby={navTitleId} onKeyDown={event=>{navDialog.onKeyDown(event);if(event.key==='Escape'){event.stopPropagation();setNavEditor(null);}}}>
+   <header><h2 id={navTitleId}>Edit {navEditor.label.en.trim()||navEditor.key.replace(/-/g,' ')}</h2><button type="button" className="a-button a-button-secondary a-review-modal-close" aria-label="Close dialog" onClick={()=>setNavEditor(null)}><Icon name="close"/></button></header>
+   <div className="a-info-section-modal-body a-form-grid"><Field label="Link label"><input name="navigationLinkLabel" maxLength={60} value={navEditor.label.en} onChange={event=>setNavEditor({...navEditor,label:{...navEditor.label,en:event.target.value}})}/></Field><Field label="Destination"><input name="navigationLinkPath" value={linkPaths[navEditor.key]} readOnly/></Field><Field label="Visibility"><select name="navigationLinkVisibility" value={String(navEditor.visible)} disabled={['home','contact'].includes(navEditor.key)} onChange={event=>setNavEditor({...navEditor,visible:event.target.value==='true'})}><option value="true">Visible</option><option value="false">Hidden</option></select></Field></div>
+   <footer className="a-modal-footer"><Button secondary onClick={()=>setNavEditor(null)}>Cancel</Button><Button disabled={!hasAccess(actor,'content.update')} onClick={()=>updateNavigationLink(navEditor)}>Save link</Button></footer>
+  </section></div>,document.body)}
+ </>;
 }

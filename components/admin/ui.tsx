@@ -9,6 +9,9 @@ import {
 } from "react";
 import { Icon, type IconName } from "@/components/ui/icon";
 
+let dialogLockCount = 0;
+let dialogPreviousOverflow = "";
+
 export function Button({
   children,
   onClick,
@@ -66,9 +69,16 @@ export function useDialogFocus(open: boolean) {
   useEffect(() => {
     const dialog = ref.current;
     if (!open || !dialog) return;
+    if (dialogLockCount === 0) {
+      dialogPreviousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    dialogLockCount += 1;
     const previous = document.activeElement;
     (controls(dialog)[0] ?? dialog).focus();
     return () => {
+      dialogLockCount = Math.max(0, dialogLockCount - 1);
+      if (dialogLockCount === 0) document.body.style.overflow = dialogPreviousOverflow;
       if (previous instanceof HTMLElement && previous.isConnected) {
         previous.focus({ preventScroll: true });
       }
