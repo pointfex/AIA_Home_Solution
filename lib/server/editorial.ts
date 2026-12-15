@@ -24,7 +24,8 @@ function sameReviewContent(existingDraft:unknown,next:z.infer<typeof reviewSchem
   parsed.data.name===next.name&&
   (parsed.data.context??undefined)===(next.context??undefined)&&
   parsed.data.rating===next.rating&&
-  parsed.data.quote.en===next.quote.en
+  parsed.data.quote.en===next.quote.en&&
+  (parsed.data.photo??undefined)===(next.photo??undefined)
  );
 }
 

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { createPortal } from "react-dom";
 import type { z } from "zod";
 import { Icon } from "@/components/ui/icon";
 import { BrandArtwork } from "@/components/site/brand-artwork";
@@ -11,13 +12,16 @@ import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { englishContent } from "@/lib/business/english-content";
-import { contentInput, imagePath, officeLocationSchema } from "@/lib/business/validation";
+import { contentInput, homepageSectionIds, imagePath, officeLocationSchema } from "@/lib/business/validation";
 import { href, type Locale } from "@/lib/i18n";
+import { flattenCategories } from "@/lib/category-tree";
 import { homepageCollections, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
 import { Button, Field } from "./ui";
 import { MediaAttachmentControl } from "./media-attachment";
+import Image from "@/components/ui/image";
+import { useDialogFocus } from "./ui";
 
 type ContentDraft = z.infer<typeof contentInput>;
 type Page = "home" | "contact";
@@ -31,6 +35,7 @@ type PageRow = {
 type EditorProps = { actor: AccessProfile; locale: Locale; notify: (message: string) => void };
 type PageBody = ContentDraft["body"]["en"];
 type HomepageFields = NonNullable<PageBody["homepage"]>;
+type HomepageSpace = NonNullable<HomepageFields["spaces"]>[number];
 
 function pageDraft(page: Page, row?: PageRow): ContentDraft {
   const stored = contentInput.safeParse(englishContent(row?.draft));
@@ -161,6 +166,10 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
   const site = usePublished();
   const editor = usePageEditor("home", actor, notify);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [spaceDraft, setSpaceDraft] = useState<HomepageSpace | null>(null);
+  const [imageUploading, setImageUploading] = useState(false);
+  const spaceTitleId = useId();
+  const spaceDialog = useDialogFocus(Boolean(spaceDraft));
   if (!editor.draft || editor.remote.loading || editor.remote.error) {
     return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.remote.reload} />;
   }
@@ -169,12 +178,44 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
   const fields = body.homepage;
   const visual = homepagePresentation(site, body);
   const office = storefrontOffice(site, "en");
-  const { featured, products, domains, services, projects, partners, reviews } = homepageCollections(site);
+  const { domains, services, projects, partners, reviews } = homepageCollections(site);
   const edit = (change: Partial<HomepageFields>) => editor.amend({ ...body, homepage: { ...fields, ...change } });
   const videoUrl = fields?.heroYoutubeUrl === undefined && visual.videoId
     ? `https://www.youtube.com/watch?v=${visual.videoId}`
     : fields?.heroYoutubeUrl ?? "";
   const destination = (module: string) => href(locale, `admin/${module}`);
+  const sectionOrder = fields?.sectionOrder ?? [...homepageSectionIds];
+  const sectionRows = [
+    {id:"spaces",label:"Shop by space",manage:"categories",count:fields?.spaces?.filter(item=>item.published).length??site.categories.length,heading:"Shop by space"},
+    {id:"catalogs",label:"Top catalogs",manage:"categories",count:domains.length,heading:"Top catalogs"},
+    {id:"services",label:"Services",manage:"services",count:services.length,heading:"Services"},
+    {id:"future",label:"Our future theme",manage:"info",count:1,heading:"Our future theme"},
+    {id:"warranty",label:"Warranty & support",manage:"info",count:3,heading:"Warranty & support"},
+    {id:"certificates",label:"Certificates & accreditations",manage:"certificates",count:Object.keys(site.pages).filter(s=>s.startsWith("certificate-")).length,heading:"Certificates & accreditations"},
+    {id:"projects",label:"Our Works",manage:"projects",count:projects.length,heading:"Our Works"},
+    {id:"partners",label:"Partners",manage:"projects",count:partners.length,heading:"Our Partners"},
+    {id:"reviews",label:"Customer reviews",manage:"reviews",count:reviews.length,heading:"Customer reviews"},
+  ] as const;
+  const sectionConfig = fields?.sections ?? {};
+  function moveSection(id: typeof homepageSectionIds[number], offset: -1|1) {
+    const order=[...sectionOrder]; const index=order.indexOf(id); const target=index+offset;
+    if(index<0||target<0||target>=order.length)return;
+    [order[index],order[target]]=[order[target],order[index]];
+    edit({sectionOrder:order});
+  }
+  function updateSpace(change: Partial<HomepageSpace>) {
+    if(!spaceDraft)return;
+    setSpaceDraft({...spaceDraft,...change});
+  }
+  function saveSpace() {
+    if (imageUploading) return;
+    if(!spaceDraft)return;
+    if(!spaceDraft.title.trim()){editor.setError?.("Enter a title for this space.");return;}
+    if(!spaceDraft.categoryId&&!spaceDraft.href){editor.setError?.("Choose a category or enter a destination link.");return;}
+    const list=[...(fields?.spaces??[])]; const index=list.findIndex(item=>item.id===spaceDraft.id);
+    if(index<0)list.push({...spaceDraft,sortOrder:list.length}); else list[index]=spaceDraft;
+    edit({spaces:list}); setSpaceDraft(null);
+  }
 
   return <div className="a-administration-stack">
     <section className="a-panel a-panel-pad a-cms-panel">
@@ -183,6 +224,9 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
         <p className="a-support">Configure the homepage headline, call-to-action buttons, and hero media.</p>
       </div>
       <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
+        <Field wide label="Hero eyebrow">
+          <input name="heroEyebrow" maxLength={80} value={fields?.eyebrow??visual.eyebrow} onChange={event=>edit({eyebrow:event.target.value})}/>
+        </Field>
         <Field wide label="Hero headline">
           <input name="heroHeadline" maxLength={180} value={visual.headline} onChange={event => edit({ headline: event.target.value })} />
         </Field>
@@ -207,8 +251,43 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
           <small>Leave blank to use the fallback image. Site paths or HTTPS URLs can be used for the buttons above.</small>
         </Field>
         <MediaAttachmentControl label="Fallback hero image" src={body.heroImage} actor={actor}
-          onChange={image => editor.amend({ ...body, heroImage: image?.src })} />
+          onChange={image => editor.amend({ ...body, heroImage: image?.src })} instantPreview
+          onUploadingChange={setImageUploading} />
       </fieldset>
+    </section>
+
+    <section className="a-panel a-panel-pad">
+      <div className="a-cms-panel-head"><h2>Homepage Manager</h2><p className="a-support">Control published homepage sections, their order, copy, display limits, and source records.</p></div>
+      <fieldset className="a-administration-stack border-0 p-0" disabled={!editor.canEdit||editor.busy}>
+        {sectionRows.map(row=>{
+          const id=row.id as typeof homepageSectionIds[number];
+          const setting=sectionConfig[id]??{};
+          const position=sectionOrder.indexOf(id);
+          return <details className="a-panel a-panel-pad" key={id}>
+            <summary><strong>{row.label}</strong><span className="a-support ml-2">{row.count} live</span></summary>
+            <div className="a-form-grid mt-4">
+              <label className="a-field"><span>Visibility</span><select name={`homepage-${id}-visible`} value={String(setting.visible!==false)} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,visible:event.target.value==="true"}}})}><option value="true">Show</option><option value="false">Hide</option></select></label>
+              <div className="a-field"><span>Section order</span><div className="a-register-actions"><Button secondary disabled={position<=0} onClick={()=>moveSection(id,-1)}>Move up</Button><Button secondary disabled={position<0||position>=sectionOrder.length-1} onClick={()=>moveSection(id,1)}>Move down</Button><span className="a-support">{position+1}</span></div></div>
+              <Field label="Heading"><input name={`homepage-${id}-heading`} maxLength={120} value={setting.heading??row.heading} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,heading:event.target.value}}})}/></Field>
+              <Field label="Display limit"><input name={`homepage-${id}-limit`} type="number" min={1} max={20} value={setting.limit??(id==="projects"?6:8)} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,limit:Math.max(1,Math.min(20,Number(event.target.value)||1))}}})}/></Field>
+              <Field wide label="Subtitle"><textarea name={`homepage-${id}-subtitle`} maxLength={500} rows={2} value={setting.subtitle??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,subtitle:event.target.value}}})}/></Field>
+              {id!=="future"&&id!=="warranty"&&<><Field label="CTA label"><input name={`homepage-${id}-cta-label`} maxLength={80} value={setting.ctaLabel??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaLabel:event.target.value}}})}/></Field><Field label="CTA link"><input name={`homepage-${id}-cta-href`} maxLength={2048} placeholder="/products" value={setting.ctaHref??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaHref:event.target.value}}})}/></Field></>}
+              <div className="a-wide"><Link className="a-button a-button-secondary" href={destination(row.manage)}>Manage {row.label} <Icon name="arrow"/></Link></div>
+            </div>
+            {id==="spaces"&&<div className="mt-5 a-administration-stack">
+              <div className="a-info-sections-header"><div><h3>Shop by space cards</h3><p className="a-support">Reorder destinations and edit each card in a focused dialog.</p></div><Button disabled={!editor.canEdit||editor.busy} onClick={()=>setSpaceDraft({id:"space-"+Date.now().toString(36),title:"",description:"",visible:true,published:false,sortOrder:fields?.spaces?.length??0})}><Icon name="plus"/>Add Space</Button></div>
+              {[...(fields?.spaces??[])].sort((a,b)=>a.sortOrder-b.sortOrder).map((space,index)=><article key={space.id} className="a-info-section-row a-home-space-row">
+                <div className="a-info-section-media">{space.image?<Image src={space.image} alt="" width={56} height={56} unoptimized/>:<Icon name="folder"/>}</div>
+                <div className="a-info-section-main"><div className="a-info-section-title"><strong>{space.title||"Untitled space"}</strong><span className={space.published?"a-status-label status-good":"a-status-label status-muted"}>{space.published?"Published":"Draft"}</span><span className={space.visible?"a-status-label status-good":"a-status-label status-muted"}>{space.visible?"Shown":"Hidden"}</span></div><p className="a-work-meta">{space.categoryId?site.categories.find(category=>category.id===space.categoryId)?.name.en||"Category filter":space.href||"No destination selected"}</p></div>
+                <div className="a-info-section-actions"><Button secondary disabled={index===0||!editor.canEdit} aria-label={`Move ${space.title||"space"} up`} onClick={()=>{const list=[...(fields?.spaces??[])].sort((a,b)=>a.sortOrder-b.sortOrder);[list[index-1],list[index]]=[list[index],list[index-1]];edit({spaces:list.map((item,sortOrder)=>({...item,sortOrder}))})}}>↑</Button><Button secondary disabled={index===(fields?.spaces?.length??0)-1||!editor.canEdit} aria-label={`Move ${space.title||"space"} down`} onClick={()=>{const list=[...(fields?.spaces??[])].sort((a,b)=>a.sortOrder-b.sortOrder);[list[index+1],list[index]]=[list[index],list[index+1]];edit({spaces:list.map((item,sortOrder)=>({...item,sortOrder}))})}}>↓</Button><Button secondary disabled={!editor.canEdit} onClick={()=>setSpaceDraft(space)}>Edit</Button><Button secondary danger disabled={!editor.canEdit} onClick={()=>edit({spaces:(fields?.spaces??[]).filter(item=>item.id!==space.id).sort((a,b)=>a.sortOrder-b.sortOrder).map((item,sortOrder)=>({...item,sortOrder}))})}>Delete</Button></div>
+              </article>)}
+            </div>}
+            {id==="future"&&<div className="a-form-grid mt-4"><Field label="Future theme heading"><input name="futureThemeHeading" maxLength={120} value={fields?.futureTheme?.heading??""} onChange={event=>edit({futureTheme:{heading:event.target.value,body:fields?.futureTheme?.body??""}})}/></Field><Field label="CTA label"><input name="futureThemeCtaLabel" maxLength={80} value={fields?.futureTheme?.cta?.label??""} onChange={event=>edit({futureTheme:{heading:fields?.futureTheme?.heading??"Our future theme",body:fields?.futureTheme?.body??"",cta:{label:event.target.value,href:fields?.futureTheme?.cta?.href??"/contact"}}})}/></Field><Field wide label="Body"><textarea name="futureThemeBody" maxLength={1000} rows={4} value={fields?.futureTheme?.body??""} onChange={event=>edit({futureTheme:{heading:fields?.futureTheme?.heading??"Our future theme",body:event.target.value,cta:fields?.futureTheme?.cta}})}/></Field><Field wide label="CTA link"><input name="futureThemeCtaHref" maxLength={2048} value={fields?.futureTheme?.cta?.href??""} onChange={event=>edit({futureTheme:{heading:fields?.futureTheme?.heading??"Our future theme",body:fields?.futureTheme?.body??"",cta:{label:fields?.futureTheme?.cta?.label??"Learn more",href:event.target.value}}})}/></Field></div>}
+            {id==="warranty"&&<div className="a-form-grid mt-4">{(fields?.warrantyCards??[{icon:"clipboard" as const,title:"Written coverage",description:"Ask for the warranty period, coverage, and any exclusions for your proposed products."},{icon:"controls" as const,title:"Installation details",description:"Confirm who will install your equipment and which installation terms apply before work starts."},{icon:"shield" as const,title:"After-sales support",description:"Keep your invoice and warranty documents so our team can identify the product and review your request."}]).map((card,index)=><article className="a-panel a-panel-pad" key={index}><Field label={`Card ${index+1} title`}><input name={`warranty-${index}-title`} maxLength={120} value={card.title} onChange={event=>{const cards=[...(fields?.warrantyCards??[{icon:"clipboard" as const,title:"Written coverage",description:"Ask for the warranty period, coverage, and any exclusions for your proposed products."},{icon:"controls" as const,title:"Installation details",description:"Confirm who will install your equipment and which installation terms apply before work starts."},{icon:"shield" as const,title:"After-sales support",description:"Keep your invoice and warranty documents so our team can identify the product and review your request."}])];cards[index]={...cards[index],title:event.target.value};edit({warrantyCards:cards})}}/></Field><Field label="Description"><textarea name={`warranty-${index}-description`} maxLength={500} value={card.description} onChange={event=>{const cards=[...(fields?.warrantyCards??[])];if(!cards.length)return;cards[index]={...cards[index],description:event.target.value};edit({warrantyCards:cards})}}/></Field><Field label="Icon"><select name={`warranty-${index}-icon`} value={card.icon} onChange={event=>{const cards=[...(fields?.warrantyCards??[])];if(!cards.length)return;cards[index]={...cards[index],icon:event.target.value as typeof card.icon};edit({warrantyCards:cards})}}><option value="clipboard">Clipboard</option><option value="controls">Controls</option><option value="shield">Shield</option></select></Field></article>)}</div>}
+          </details>;
+        })}
+      </fieldset>
+      <p className="a-support mt-4">All controls here use the homepage Save draft and Publish actions below. Product Categories, Reviews, Services, Projects, and Certificates remain managed in their source modules.</p>
     </section>
 
     <section className="a-panel a-panel-pad">
@@ -248,25 +327,6 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
       </div>
     </section>
 
-    <section className="a-panel a-panel-pad">
-      <h2>Live homepage sections</h2>
-      <div className="a-form-grid">
-        {[
-          { name: "Featured products & categories", summary: `${featured.length} featured · ${products.length} published products · ${domains.length} catalog categories`, module: "products", label: "Products" },
-          { name: "Services", summary: `${services.length} published`, module: "services", label: "Services" },
-          { name: "Projects & clients", summary: `${projects.length} published projects · ${partners.length} client and partner profiles`, module: "projects", label: "Projects" },
-          { name: "Certificates & accreditations", summary: `${Object.keys(site.pages).filter(s => s.startsWith("certificate-")).length} published certificates`, module: "certificates", label: "Certificates" },
-          { name: "Customer reviews", summary: `${reviews.length} published reviews`, module: "reviews", label: "Reviews" },
-        ].map(section => (
-          <article key={section.module} className="a-panel a-panel-pad">
-            <h3>{section.name}</h3>
-            <p className="a-support">{section.summary}</p>
-            <Link className="a-text-button" href={destination(section.module)}>Manage in {section.label} <Icon name="arrow" /></Link>
-          </article>
-        ))}
-      </div>
-    </section>
-
     <details className="a-panel a-panel-pad" onToggle={event => setPreviewOpen(event.currentTarget.open)}>
       <summary>Preview homepage draft</summary>
       {previewOpen && <div className="mt-4">
@@ -283,7 +343,22 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
       </div>}
     </details>
 
-    <PageActions {...editor} />
+    <PageActions {...editor} busy={editor.busy || imageUploading} />
+    {spaceDraft&&typeof document!=="undefined"&&createPortal(<div className="a-modal-backdrop" onClick={event=>{if(event.target===event.currentTarget&&!imageUploading)setSpaceDraft(null);}}>
+      <section {...spaceDialog} className="a-modal a-info-section-modal" role="dialog" aria-modal="true" aria-labelledby={spaceTitleId} onKeyDown={event=>{spaceDialog.onKeyDown(event);if(event.key==="Escape"&&!imageUploading){event.stopPropagation();setSpaceDraft(null);}}}>
+        <header><h2 id={spaceTitleId}>{spaceDraft.title?"Edit space":"Add space"}</h2><button type="button" className="a-button a-button-secondary a-review-modal-close" aria-label="Close dialog" disabled={imageUploading} onClick={()=>setSpaceDraft(null)}><Icon name="close"/></button></header>
+        <div className="a-info-section-modal-body a-form-grid">
+          <Field label="Title"><input name="spaceTitle" maxLength={100} value={spaceDraft.title} onChange={event=>updateSpace({title:event.target.value})}/></Field>
+          <Field label="Category filter"><select name="spaceCategory" value={spaceDraft.categoryId??""} onChange={event=>updateSpace({categoryId:event.target.value||undefined})}><option value="">Use destination link</option>{flattenCategories(site.categories).map(category=><option key={category.id} value={category.id}>{category.name.en}</option>)}</select></Field>
+          <Field wide label="Description"><textarea name="spaceDescription" maxLength={500} value={spaceDraft.description} onChange={event=>updateSpace({description:event.target.value})}/></Field>
+          <Field wide label="Destination link (optional if category selected)"><input name="spaceHref" maxLength={2048} placeholder="/products" value={spaceDraft.href??""} onChange={event=>updateSpace({href:event.target.value||undefined})}/></Field>
+          <MediaAttachmentControl label="Space image" src={spaceDraft.image} actor={actor} onChange={image=>updateSpace({image:image?.src})} instantPreview onUploadingChange={setImageUploading}/>
+          <Field label="Visibility"><select name="spaceVisible" value={String(spaceDraft.visible)} onChange={event=>updateSpace({visible:event.target.value==="true"})}><option value="true">Shown</option><option value="false">Hidden</option></select></Field>
+          <Field label="Publication"><select name="spacePublished" value={String(spaceDraft.published)} onChange={event=>updateSpace({published:event.target.value==="true"})}><option value="false">Draft</option><option value="true">Published</option></select></Field>
+        </div>
+        <footer className="a-modal-footer"><Button secondary disabled={imageUploading} onClick={()=>setSpaceDraft(null)}>Cancel</Button><Button disabled={!editor.canEdit||editor.busy||imageUploading} onClick={saveSpace}>Save card in page draft</Button></footer>
+      </section>
+    </div>,document.body)}
   </div>;
 }
 
@@ -293,6 +368,7 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
   const [coordinateEdits, setCoordinateEdits] = useState<{ latitude: string; longitude: string }>();
   const [mapsLink, setMapsLink] = useState("");
   const [mapsLinkNote, setMapsLinkNote] = useState("");
+  const [imageUploading, setImageUploading] = useState(false);
   if (!editor.draft || editor.remote.loading || editor.remote.error) {
     return <PageLoadStatus error={editor.remote.error || editor.error} retry={editor.reload ?? editor.remote.reload} />;
   }
@@ -389,7 +465,8 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
           </Field>
         ))}
         <MediaAttachmentControl label="Office / showroom photo (optional)" src={body.heroImage} actor={actor}
-          onChange={image => editor.amend({ ...body, heroImage: image?.src })} />
+          onChange={image => editor.amend({ ...body, heroImage: image?.src })} instantPreview
+          onUploadingChange={setImageUploading} />
       </fieldset>
       {mapPreview.hasLocation && (
         <div className="a-contact-preview-box">
@@ -419,6 +496,6 @@ export function ContactInfoEditor({ actor, notify }: EditorProps) {
         </div>
       )}
     </section>
-    <PageActions {...editor} save={save} />
+    <PageActions {...editor} busy={editor.busy || imageUploading} save={save} />
   </div>;
 }

@@ -957,6 +957,7 @@ model ContentEntry {
   applications CareerApplication[]
   draft Json?
   revision Int @default(0)
+  sortOrder Int @default(0)
   revisions ContentRevision[]
   id           String               @id @default(cuid())
   kind         ContentKind

@@ -5,8 +5,6 @@ import { Icon } from "@/components/ui/icon";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { usePublished } from "./published-provider";
-import { inquiryEmail, inquiryWhatsApp, contactText } from "@/lib/public-contact";
-import { storefrontOffice } from "@/lib/storefront-content";
 import { addToCart, useCart } from "@/lib/cart";
 import { announceCartAdded, flyToCart } from "@/lib/cart-fly";
 
@@ -42,18 +40,9 @@ export function ProductActions({
   const c = requestCopy(locale);
   const site = usePublished();
   const { products: productConcepts } = site;
-  const office = storefrontOffice(site, locale);
   const product = productConcepts.find((p) => p.slug === id);
   const unavailable=!product||product.availabilityStatus==='out-of-stock';
-  const message = `Hello AIA Home Solutions BD, I would like to inquire about ${product?.name[locale] || id}.`;
   const [quantity, setQuantity] = useState(1);
-  const whatsappDigits = office.whatsapp.replace(/\D/g, "");
-  const whatsappHref = whatsappDigits
-    ? `https://wa.me/${whatsappDigits}?${new URLSearchParams({ text: `${message} Quantity: ${quantity}` })}`
-    : inquiryWhatsApp(`${message} Quantity: ${quantity}`);
-  const emailHref = office.email
-    ? `mailto:${office.email}?${new URLSearchParams({ subject: `Product inquiry: ${product?.name[locale] || id}`, body: `${message} Quantity: ${quantity}` })}`
-    : inquiryEmail(`${message} Quantity: ${quantity}`);
   const [feedback, setFeedback] = useState("");
   const [cartLimit, setCartLimit] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -167,29 +156,6 @@ export function ProductActions({
         >
           Request Quotation
         </Link>}
-        <div className="product-contact">
-          <p className="product-contact-label">
-            <span>{("Ask us directly")}</span>
-          </p>
-          <div className="product-contact-row">
-            <a
-              className="product-consultation product-consultation-whatsapp"
-              href={whatsappHref || emailHref}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="consult-icon"><Icon name="whatsapp" /></span>
-              <span>{contactText(locale, "whatsapp")}</span>
-            </a>
-            <a
-              className="product-consultation product-consultation-email"
-              href={emailHref}
-            >
-              <span className="consult-icon"><Icon name="mail" /></span>
-              <span>{contactText(locale, "email")}</span>
-            </a>
-          </div>
-        </div>
       </div>
       <div role="status" className="action-feedback" data-visible={Boolean(feedback) && (detail || cartLimit)}>
         {feedback && (detail || cartLimit) && <>

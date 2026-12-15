@@ -1,22 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useId, useState } from "react";
+import { createPortal } from "react-dom";
 import type { z } from "zod";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { InfoImage, InfoSections } from "@/components/site/info-document";
 import { usePublished } from "@/components/site/published-provider";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { contentInput, infoLimits } from "@/lib/business/validation";
 import { href, type Locale } from "@/lib/i18n";
-import { infoContactLabel, infoDocument, infoLabels, type InfoDocument } from "@/lib/info-content";
-import { infoGroups, infoPath, type InfoPageKey } from "@/lib/info-routes";
+import { infoContactLabel, infoDocument, type InfoDocument } from "@/lib/info-content";
+import { infoPath, type InfoPageKey } from "@/lib/info-routes";
 import type { PublicSnapshot } from "@/lib/public-snapshot";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
 import { MediaAttachmentControl } from "./media-attachment";
-import { Button, Field } from "./ui";
+import { Button, Field, useDialogFocus } from "./ui";
+import Image from "@/components/ui/image";
 import "@/components/site/info-page.css";
 
 type EditorProps = { actor: AccessProfile; notify: (message: string) => void };
@@ -25,21 +27,15 @@ type PageRow = { id: string; slug?: string; revision: number; status: string; dr
 type DocumentImage = InfoDocument["image"];
 type DocumentSection = InfoDocument["sections"][number];
 
-const infoCardMeta: Record<InfoPageKey, { icon: IconName; hint: string }> = {
-  info: { icon: "globe", hint: "Hub & links directory" },
-  about: { icon: "architecture", hint: "Company story & approach" },
-  "our-team": { icon: "users", hint: "Team cards, roles & portraits" },
-  certificate: { icon: "clipboard", hint: "Credentials & certificates" },
-  terms: { icon: "file", hint: "Quotation & order terms" },
-  privacy: { icon: "shield", hint: "Data & browser storage" },
-  "return-policy": { icon: "swap", hint: "Returns & replacements" },
+const infoAdminLabels: Record<InfoPageKey, string> = {
+  info: "Info Landing",
+  about: "About Us",
+  "our-team": "Our Team",
+  certificate: "Certificate Page",
+  terms: "Terms & Conditions",
+  privacy: "Privacy Policy",
+  "return-policy": "Return Policy",
 };
-
-const selectorGroups: { label: string; keys: readonly InfoPageKey[] }[] = [
-  { label: "Overview", keys: ["info"] },
-  { label: "Company", keys: infoGroups.company },
-  { label: "Policies", keys: infoGroups.policies },
-];
 
 function pageStatusBadge(status?: string) {
   if (status === "PUBLISHED") return { label: "Published", className: "a-status-label status-good" };
@@ -62,7 +58,7 @@ function PageImageField({ actor, label, image, onChange, disabled, onUploadingCh
   onUploadingChange: (uploading: boolean) => void;
 }) {
   return <>
-    <MediaAttachmentControl actor={actor} label={label} src={image?.src} disabled={disabled}
+    <MediaAttachmentControl actor={actor} label={label} src={image?.src} disabled={disabled} instantPreview
       onChange={value => onChange(value ? { src: value.src, alt: value.alt.en } : undefined)}
       onUploadingChange={onUploadingChange} />
     {image && <Field label="Image description for screen readers" wide>
@@ -71,25 +67,37 @@ function PageImageField({ actor, label, image, onChange, disabled, onUploadingCh
   </>;
 }
 
-function InfoFields({ actor, page, locale, document, onChange, disabled, uploading, onUploadingChange }: {
+function InfoFields({ actor, page, locale, document, status, onChange, disabled, uploading, onUploadingChange }: {
   actor: AccessProfile;
   page: InfoPageKey;
   locale: Locale;
   document: InfoDocument;
+  status?: string;
   onChange: (patch: Partial<InfoDocument>) => void;
   disabled: boolean;
   uploading: boolean;
   onUploadingChange: (uploading: boolean) => void;
 }) {
   const { title, menuLabel, intro, seo, image, sections } = document;
+  const [sectionModal, setSectionModal] = useState<{ index: number | null; draft: DocumentSection } | null>(null);
+  const sectionTitleId = useId();
+  const sectionDialog = useDialogFocus(Boolean(sectionModal));
   const sectionName = page === "our-team" ? "Team member" : page === "certificate" ? "Credential" : "Section";
-  function changeSection(index: number, patch: Partial<DocumentSection>) {
-    onChange({ sections: sections.map((item, position) => position === index ? { ...item, ...patch } : item) });
-  }
   function moveSection(index: number, nextIndex: number) {
     const next = sections.slice();
     [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
     onChange({ sections: next });
+  }
+  function saveSection() {
+    if (!sectionModal) return;
+    const next = sections.slice();
+    if (sectionModal.index === null) next.push(sectionModal.draft);
+    else next[sectionModal.index] = sectionModal.draft;
+    onChange({ sections: next });
+    setSectionModal(null);
+  }
+  function updateSectionDraft(patch: Partial<DocumentSection>) {
+    setSectionModal(current => current ? { ...current, draft: { ...current.draft, ...patch } } : null);
   }
   return <>
     <section className="a-panel a-panel-pad">
@@ -123,61 +131,65 @@ function InfoFields({ actor, page, locale, document, onChange, disabled, uploadi
         </Field>
       </fieldset>
     </section>
-    {sections.map((section, index) => (
-      <section key={index} className="a-panel a-panel-pad">
-        <h2>{sectionName} {index + 1}</h2>
-        <fieldset className="a-form-grid" disabled={disabled}>
+    <section className="a-panel a-panel-pad a-info-sections-panel">
+      <div className="a-info-sections-header">
+        <div><h2>{page === "our-team" ? "Team Members" : page === "certificate" ? "Credentials" : "Page Sections"}</h2>
+          <p className="a-support">Edit each {sectionName.toLowerCase()} in its own form and reorder the list here.</p></div>
+        <Button secondary disabled={disabled || uploading || sections.length >= infoLimits.sections}
+          onClick={() => setSectionModal({ index: null, draft: { heading: "", text: "" } })}>Add {sectionName}</Button>
+      </div>
+      {sections.length === 0 ? <p className="a-support a-info-empty-hint">No {sectionName.toLowerCase()} entries yet.</p> :
+        <div className="a-info-section-list">
+          {sections.map((section, index) => <article key={`${index}-${section.heading}`} className="a-info-section-row">
+            <div className="a-info-section-media">
+              {section.image?.src ? <Image src={section.image.src} alt="" width={56} height={56} unoptimized /> : <Icon name={page === "our-team" ? "user" : page === "certificate" ? "shield" : "file"} />}
+            </div>
+            <div className="a-info-section-main">
+              <div className="a-info-section-title"><strong>{section.heading || `${sectionName} ${index + 1}`}</strong><span className={pageStatusBadge(status).className}>{pageStatusBadge(status).label}</span></div>
+              {section.detail && <p className="a-work-meta">{section.detail}</p>}
+              {section.text && <p className="a-work-desc">{section.text}</p>}
+            </div>
+            <div className="a-info-section-actions">
+              <Button secondary disabled={disabled || uploading} onClick={() => setSectionModal({ index, draft: { ...section } })}>Edit</Button>
+              <Button secondary disabled={disabled || uploading || index === 0} aria-label={`Move ${sectionName.toLowerCase()} ${index + 1} up`} onClick={() => moveSection(index, index - 1)}>↑</Button>
+              <Button secondary disabled={disabled || uploading || index === sections.length - 1} aria-label={`Move ${sectionName.toLowerCase()} ${index + 1} down`} onClick={() => moveSection(index, index + 1)}>↓</Button>
+              <Button secondary danger disabled={disabled || uploading} onClick={() => onChange({ sections: sections.filter((_, position) => position !== index) })}>Delete</Button>
+            </div>
+          </article>)}
+        </div>}
+    </section>
+    {sectionModal && typeof document !== "undefined" && createPortal(<div className="a-modal-backdrop a-info-section-backdrop" onClick={event => { if (event.target === event.currentTarget && !uploading) setSectionModal(null); }}>
+      <section {...sectionDialog} className="a-modal a-info-section-modal" role="dialog" aria-modal="true" aria-labelledby={sectionTitleId}
+        onKeyDown={event => { sectionDialog.onKeyDown(event); if (event.key === "Escape" && !uploading) { event.stopPropagation(); setSectionModal(null); } }}>
+        <header><h2 id={sectionTitleId}>{sectionModal.index === null ? `Add ${sectionName}` : `Edit ${sectionName}`}</h2>
+          <button type="button" className="a-button a-button-secondary a-review-modal-close" aria-label="Close dialog" disabled={uploading} onClick={() => setSectionModal(null)}><Icon name="close" /></button></header>
+        <div className="a-info-section-modal-body a-form-grid">
           <Field label={page === "our-team" ? "Name" : "Heading"}>
-            <input name={`sectionHeading-${index}`} maxLength={infoLimits.title} value={section.heading}
-              onChange={event => changeSection(index, { heading: event.target.value })} />
+            <input name="infoSectionHeading" maxLength={infoLimits.title} value={sectionModal.draft.heading} onChange={event => updateSectionDraft({ heading: event.target.value })} />
           </Field>
           <Field label={page === "our-team" ? "Role" : page === "certificate" ? "Issuer or detail" : "Subtitle"}>
-            <input name={`sectionDetail-${index}`} maxLength={infoLimits.title} value={section.detail ?? ""}
-              onChange={event => changeSection(index, { detail: event.target.value })} />
+            <input name="infoSectionDetail" maxLength={infoLimits.title} value={sectionModal.draft.detail ?? ""} onChange={event => updateSectionDraft({ detail: event.target.value })} />
           </Field>
           <Field label={page === "our-team" ? "Biography" : "Body text"} wide>
-            <textarea name={`sectionText-${index}`} rows={5} maxLength={infoLimits.body} value={section.text}
-              onChange={event => changeSection(index, { text: event.target.value })} />
+            <textarea name="infoSectionText" rows={5} maxLength={infoLimits.body} value={sectionModal.draft.text} onChange={event => updateSectionDraft({ text: event.target.value })} />
           </Field>
           <Field label="Bulleted items, one per line" wide>
-            <textarea name={`sectionList-${index}`} rows={2} maxLength={infoLimits.list} value={section.list ?? ""}
-              onChange={event => changeSection(index, { list: event.target.value })} />
+            <textarea name="infoSectionList" rows={2} maxLength={infoLimits.list} value={sectionModal.draft.list ?? ""} onChange={event => updateSectionDraft({ list: event.target.value })} />
           </Field>
           <PageImageField actor={actor} label={page === "our-team" ? "Portrait" : page === "certificate" ? "Certificate image" : "Section image"}
-            image={section.image} disabled={uploading} onChange={image => changeSection(index, { image })} onUploadingChange={onUploadingChange} />
-          <div className="a-register-actions a-wide">
-            <Button secondary disabled={uploading || index === 0} onClick={() => moveSection(index, index - 1)}>Move up</Button>
-            <Button secondary disabled={uploading || index === sections.length - 1} onClick={() => moveSection(index, index + 1)}>Move down</Button>
-            <Button secondary disabled={uploading} onClick={() => onChange({ sections: sections.filter((_, position) => position !== index) })}>
-              Remove {sectionName.toLowerCase()}
-            </Button>
-          </div>
-        </fieldset>
+            image={sectionModal.draft.image} disabled={disabled || uploading} onChange={image => updateSectionDraft({ image })} onUploadingChange={onUploadingChange} />
+        </div>
+        <footer className="a-modal-footer"><Button secondary disabled={uploading} onClick={() => setSectionModal(null)}>Cancel</Button>
+          <Button disabled={disabled || uploading} onClick={saveSection}>Save {sectionName}</Button></footer>
       </section>
-    ))}
-    <section className="a-panel a-panel-pad">
-      {sections.length === 0 && (
-        <p className="a-support a-info-empty-hint">
-          {page === "our-team"
-            ? "No team members added yet. Add cards for CEO, CFO, co-founder, and key roles below."
-            : page === "certificate"
-              ? "No credentials added yet. Add certificates or quality credentials below."
-              : "No sections added yet."}
-        </p>
-      )}
-      <Button secondary disabled={disabled || uploading || sections.length >= infoLimits.sections}
-        onClick={() => onChange({ sections: [...sections, { heading: "", text: "" }] })}>Add {sectionName.toLowerCase()}</Button>
-    </section>
+    </div>, window.document.body)}
   </>;
 }
 
-function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyChange, onBusyChange, onStatusChange }: EditorProps & {
+function InfoPageForm({ actor, notify, page, row: initialRow, stored }: EditorProps & {
   page: InfoPageKey;
   row?: PageRow;
   stored?: ContentDraft;
-  onDirtyChange: (dirty: boolean) => void;
-  onBusyChange: (busy: boolean) => void;
-  onStatusChange: (page: InfoPageKey, status?: string) => void;
 }) {
   const confirm = useConfirm();
   const { pages } = usePublished();
@@ -195,18 +207,10 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
   const document = documents[locale];
   const canEdit = hasAccess(actor, row ? "content.update" : "content.create");
   const canPublish = hasAccess(actor, "content.publish");
-
-  useEffect(() => {
-    onBusyChange(busy || uploading);
-  }, [busy, uploading, onBusyChange]);
-
-  useEffect(() => {
-    onStatusChange(page, row?.status);
-  }, [page, row?.status, onStatusChange]);
+  const pageTitleId = useId();
 
   function edit(patch: Partial<InfoDocument>) {
     setDocuments(current => ({ ...current, [locale]: { ...current[locale], ...patch } }));
-    onDirtyChange(true);
   }
 
   function save(publish: boolean) {
@@ -239,7 +243,6 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
       try {
         const saved = await api<PageRow>("content", row ? "PUT" : "POST", result.data);
         setRow(saved);
-        onDirtyChange(false);
         if (publish) {
           const published = await api<PageRow>(`content/${saved.id}/publish`, "POST", { revision: saved.revision });
           setRow(published);
@@ -285,177 +288,65 @@ function InfoPageForm({ actor, notify, page, row: initialRow, stored, onDirtyCha
   }
 
   const statusBadge = pageStatusBadge(row?.status);
-  const pageTitle = page === "info" ? "Info landing page" : infoLabels[page].en;
+  const pageTitle = infoAdminLabels[page];
 
-  return <>
+  return <div className="a-administration-stack a-info-editor">
     <section className="a-panel a-panel-pad">
-      <div className="a-info-active-bar">
-        <div>
-          <div className="a-info-active-heading">
-            <h2>{pageTitle}</h2>
-            <span className={statusBadge.className}>{statusBadge.label}</span>
-          </div>
-          <p className="a-support">
-            {row?.status === "PUBLISHED" ? "A published version is live on the website." : row ? "Draft saved privately. The public page still shows default content." : "Showing built-in default content until you publish custom changes."}
-          </p>
-        </div>
-        <div className="a-info-active-controls">
-          <Link className="a-button a-button-secondary" href={href(locale, infoPath(page))} target="_blank" rel="noopener">
-            Open public page <Icon name="diagonal" />
-          </Link>
-        </div>
+      <header className="a-info-page-heading">
+        <div><div className="a-info-active-heading"><h2 id={pageTitleId}>{pageTitle}</h2><span className={statusBadge.className}>{statusBadge.label}</span></div>
+          <p className="a-support">{row?.status === "PUBLISHED" ? "A published version is live on the website." : row ? "Draft saved privately. The public page still shows default content." : "Showing built-in default content until you publish custom changes."}</p></div>
+        <Link className="a-button a-button-secondary" href={href(locale, infoPath(page))} target="_blank" rel="noopener">Open public page <Icon name="diagonal" /></Link>
+      </header>
+      <div className="a-info-page-body">
+        <InfoFields key={locale} actor={actor} page={page} locale={locale} document={document} status={row?.status} onChange={edit}
+          disabled={!canEdit || busy} uploading={uploading} onUploadingChange={setUploading} />
+        {page === "about" && legacyLeadership[locale] && <section className="a-panel a-panel-pad">
+          <details><summary>Legacy team profile</summary>
+            <p className="a-support">This profile appears on Our Team until you publish that page. Edit its name, role, and biography in Our Team.</p>
+            <MediaAttachmentControl actor={actor} label="Legacy team portrait" src={legacyLeadership[locale].photo}
+              disabled={!canEdit || busy} instantPreview onUploadingChange={setUploading}
+              onChange={image => {
+                const leader = legacyLeadership[locale];
+                if (leader) setLegacyLeadership(current => ({ ...current, [locale]: { ...leader, photo: image?.src } }));
+              }} />
+          </details>
+        </section>}
+        <section className="a-panel a-panel-pad">
+          <details><summary>Preview draft</summary>
+            <div className="info-draft-preview" lang={locale} data-info-page={page}>
+              <h2>{document.title}</h2>{document.intro && <p>{document.intro}</p>}
+              {document.image && <InfoImage image={document.image} primary />}<InfoSections page={page} sections={document.sections} />
+            </div>
+          </details>
+        </section>
+        {error && <p role="alert" className="a-validation">{error}</p>}
       </div>
     </section>
-    <InfoFields key={locale} actor={actor} page={page} locale={locale} document={document} onChange={edit}
-      disabled={!canEdit || busy} uploading={uploading} onUploadingChange={setUploading} />
-    {page === "about" && legacyLeadership[locale] && <section className="a-panel a-panel-pad">
-      <details>
-        <summary>Legacy team profile</summary>
-        <p className="a-support">This profile appears on Our Team until you publish that page. Edit its name, role, and biography in Our Team.</p>
-        <MediaAttachmentControl actor={actor} label="Legacy team portrait" src={legacyLeadership[locale].photo}
-          disabled={!canEdit || busy || uploading} onUploadingChange={setUploading}
-          onChange={image => {
-            const leader = legacyLeadership[locale];
-            if (leader) {
-              setLegacyLeadership(current => ({ ...current, [locale]: { ...leader, photo: image?.src } }));
-              onDirtyChange(true);
-            }
-          }} />
-      </details>
-    </section>}
-    <section className="a-panel a-panel-pad">
-      <details>
-        <summary>Preview draft</summary>
-        <div className="info-draft-preview" lang={locale} data-info-page={page}>
-          <h2>{document.title}</h2>
-          {document.intro && <p>{document.intro}</p>}
-          {document.image && <InfoImage image={document.image} primary />}
-          <InfoSections page={page} sections={document.sections} />
-        </div>
-      </details>
-      {error && <p role="alert" className="a-validation">{error}</p>}
-      <div className="a-register-actions">
-        <Button secondary disabled={!canEdit || busy || uploading} onClick={() => save(false)}>Save draft</Button>
-        <Button disabled={!canEdit || !canPublish || busy || uploading} onClick={() => save(true)}>Publish</Button>
-        {row?.status === "PUBLISHED" && <Button secondary disabled={!canPublish || busy || uploading} onClick={unpublish}>Unpublish</Button>}
-      </div>
-    </section>
-  </>;
+    <footer className="a-modal-footer a-review-modal-footer">
+      <Button secondary disabled={!canEdit || busy || uploading} onClick={() => save(false)}>Save Draft</Button>
+      <Button disabled={!canEdit || !canPublish || busy || uploading} onClick={() => save(true)}>Publish</Button>
+      {row?.status === "PUBLISHED" && <Button secondary disabled={!canPublish || busy || uploading} onClick={unpublish}>Unpublish</Button>}
+    </footer>
+  </div>;
 }
 
-function LoadInfoPage({ page, changePage, actor, notify, onDirtyChange, onBusyChange, onStatusChange }: EditorProps & {
+function LoadInfoPage({ page, actor, notify }: EditorProps & {
   page: InfoPageKey;
-  changePage: (page: InfoPageKey) => void;
-  onDirtyChange: (dirty: boolean) => void;
-  onBusyChange: (busy: boolean) => void;
-  onStatusChange: (page: InfoPageKey, status?: string) => void;
 }) {
   const remote = useRemote<PageRow[]>(`content?slug=${page}`);
   const row = remote.data?.[0];
   const stored = row ? contentInput.safeParse(row.draft) : undefined;
-  useEffect(() => {
-    if (!remote.loading && !remote.error) onStatusChange(page, row?.status);
-  }, [page, row?.status, remote.loading, remote.error, onStatusChange]);
   if (remote.loading) return <section className="a-panel a-panel-pad" role="status">Loading Info page…</section>;
   if (remote.error || stored?.success === false) return <section className="a-panel a-panel-pad">
     <p role="alert">{remote.error || "The saved page could not be opened."}</p>
     <div className="a-register-actions">
       <Button secondary onClick={remote.reload}>Retry</Button>
-      <Button secondary onClick={() => changePage(page === "info" ? "about" : "info")}>Open another Info page</Button>
     </div>
   </section>;
   return <InfoPageForm page={page} row={row} stored={stored?.data} actor={actor} notify={notify}
-    onDirtyChange={onDirtyChange} onBusyChange={onBusyChange} onStatusChange={onStatusChange} />;
+  />;
 }
 
-export function InfoEditor({ actor, notify }: EditorProps) {
-  const confirm = useConfirm();
-  const [page, setPage] = useState<InfoPageKey>("about");
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [statusOverrides, setStatusOverrides] = useState<Partial<Record<InfoPageKey, string>>>({});
-  const overview = useRemote<PageRow[]>("content");
-
-  const handleStatusChange = useCallback((target: InfoPageKey, status?: string) => {
-    setStatusOverrides(current => (current[target] === status ? current : { ...current, [target]: status }));
-  }, []);
-
-  const statuses: Partial<Record<InfoPageKey, string>> = {};
-  for (const row of overview.data ?? []) {
-    if (row.slug && row.slug in infoCardMeta) statuses[row.slug as InfoPageKey] = row.status;
-  }
-  Object.assign(statuses, statusOverrides);
-
-  function selectPage(next: InfoPageKey) {
-    if (busy || next === page) return;
-    const switchTo = () => {
-      setDirty(false);
-      setPage(next);
-    };
-    if (!dirty) switchTo();
-    else confirm({
-      title: "Discard unsaved changes?",
-      message: "Save your draft before opening another Info page if you want to keep these changes.",
-      confirmLabel: "Discard changes",
-      onConfirm: switchTo,
-    });
-  }
-
-  return <div className="a-administration-stack">
-    <section className="a-panel a-panel-pad" aria-label="Info pages directory">
-      <div className="a-info-directory-head">
-        <div>
-          <h2>Select an Info page to edit</h2>
-          <p className="a-support">Choose any company or policy page below to edit its content, images, team profiles, or SEO.</p>
-        </div>
-      </div>
-      <div className="a-info-groups">
-        {selectorGroups.map(group => (
-          <div key={group.label} className="a-info-group">
-            <h3 className="a-info-group-title">{group.label}</h3>
-            <div className="a-info-grid">
-              {group.keys.map(key => {
-                const { icon, hint } = infoCardMeta[key];
-                const badge = pageStatusBadge(statuses[key]);
-                const active = key === page;
-                const label = key === "info" ? "Info landing page" : infoLabels[key].en;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="a-info-card"
-                    aria-pressed={active}
-                    disabled={busy}
-                    onClick={() => selectPage(key)}
-                  >
-                    <span className="a-info-card-top">
-                      <span className="a-info-card-title">
-                        <Icon name={icon} />
-                        <strong>{label}</strong>
-                      </span>
-                      <span className={badge.className}>{badge.label}</span>
-                    </span>
-                    <span className="a-info-card-meta">
-                      <code>/{infoPath(key)}</code>
-                      <span>{hint}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-    <LoadInfoPage
-      key={page}
-      page={page}
-      changePage={selectPage}
-      actor={actor}
-      notify={notify}
-      onDirtyChange={setDirty}
-      onBusyChange={setBusy}
-      onStatusChange={handleStatusChange}
-    />
-  </div>;
+export function InfoEditor({ actor, notify, page }: EditorProps & { page: InfoPageKey }) {
+  return <LoadInfoPage key={page} page={page} actor={actor} notify={notify} />;
 }

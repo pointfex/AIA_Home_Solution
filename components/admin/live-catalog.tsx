@@ -10,6 +10,7 @@ import { Button, Field, useDialogFocus } from "./ui";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
 import { LiveImageFields } from "./live-image-fields";
+import { MediaAttachmentControl } from "./media-attachment";
 
 type PublicProduct = z.infer<typeof productPublicSchema>;
 type ProductDraft = z.infer<typeof productInput>;
@@ -23,7 +24,7 @@ export type CategoryRow = {
   status: string;
   sortOrder: number;
   revision: number;
-  translations: { locale: string; name: string; description: string }[];
+  translations: { locale: string; name: string; description: string; seo?: unknown }[];
   _count?: { products: number; services: number; children: number };
 };
 
@@ -838,6 +839,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   const [statusFilter, setStatusFilter] = useState<"" | "PUBLISHED" | "DRAFT" | "ATTENTION" | "ARCHIVED">("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
   const [error, setError] = useState("");
   const confirmAction = useConfirm();
   const dialog = useDialogFocus(!!editing);
@@ -917,12 +919,13 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
       revision: row?.revision || 0,
       publish: row ? row.status === "PUBLISHED" : true,
       sortOrder: nextSortOrder,
+      ...(() => { const seo=row?.translations.find(t=>t.locale==="en")?.seo; const value=seo&&typeof seo==="object"?seo as Record<string,unknown>:{}; const icons=["lighting","automation","access","switches","sensors","security","audio","outdoor","layers"] as const; return {image:typeof value.image==="string"?value.image:undefined,visualIcon:icons.find(icon=>icon===value.visualIcon)}; })(),
     });
   }
 
   async function save(event?: FormEvent, overridePublish?: boolean) {
     event?.preventDefault();
-    if (!editing || busy) return;
+    if (!editing || busy || imageUploading) return;
     if (!editing.name.en.trim()) return setError("Category Name (English) is required.");
     const slugError = validateSlugField(editing.slug, editing.parentId ? "smart-downlights" : "smart-lighting");
     if (slugError) return setError(slugError);
@@ -1285,7 +1288,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
             {...dialog}
             onKeyDown={(e) => {
               dialog.onKeyDown(e);
-              if (e.key === "Escape" && !busy) setEditing(null);
+              if (e.key === "Escape" && !busy && !imageUploading) setEditing(null);
             }}
             className="a-modal"
             role="dialog"
@@ -1302,7 +1305,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     ? "Add sub-category (Layer 2)"
                     : "Add parent category (Layer 1)"}
               </h2>
-              <Button secondary disabled={busy} onClick={() => setEditing(null)}>
+              <Button secondary disabled={busy || imageUploading} onClick={() => setEditing(null)}>
                 Close
               </Button>
             </header>
@@ -1381,6 +1384,15 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     }}
                   />
                 </Field>
+                <MediaAttachmentControl label="Category image (optional)" src={editing.image??undefined} actor={actor}
+                  onChange={image=>setEditing(current=>current?{...current,image:image?.src??null}:current)} disabled={busy}
+                  instantPreview onUploadingChange={setImageUploading}/>
+                <Field label="Category icon">
+                  <select name="categoryVisualIcon" value={editing.visualIcon??""} onChange={event=>setEditing({...editing,visualIcon:(event.target.value||null) as typeof editing.visualIcon})}>
+                    <option value="">No icon</option>
+                    {(["lighting","automation","access","switches","sensors","security","audio","outdoor","layers"] as const).map(icon=><option key={icon} value={icon}>{icon}</option>)}
+                  </select>
+                </Field>
               </div>
               {hasChildren && (
                 <p className="a-support">
@@ -1393,15 +1405,15 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                 </p>
               )}
               <footer className="a-panel-bottom">
-                <button className="a-button" type="submit" disabled={busy}>
+                <button className="a-button" type="submit" disabled={busy || imageUploading}>
                   {busy ? "Saving…" : "Save category"}
                 </button>
                 {hasAccess(actor, "categories.publish") && !editing.publish && (
-                  <Button secondary disabled={busy} onClick={() => void save(undefined, true)}>
+                  <Button secondary disabled={busy || imageUploading} onClick={() => void save(undefined, true)}>
                     Save &amp; publish
                   </Button>
                 )}
-                <Button secondary disabled={busy} onClick={() => setEditing(null)}>
+                <Button secondary disabled={busy || imageUploading} onClick={() => setEditing(null)}>
                   Cancel
                 </Button>
               </footer>

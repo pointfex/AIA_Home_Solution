@@ -57,8 +57,10 @@ export async function saveCategory(user:AccessProfile,raw:unknown) {
     const old=input.id?await tx.category.findUnique({where:{id:input.id}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
     if(old?.status==='ARCHIVED')throw new HttpError(409,'CATEGORY_ARCHIVED');
-    if(old){if(hasLegacyTranslations(old.slug))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");const previous=await tx.categoryTranslation.findUnique({where:{categoryId_locale:{categoryId:old.id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.name,previous.description]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
+    let oldSeo:Record<string,unknown>={};
+    if(old){if(hasLegacyTranslations(old.slug))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");const previous=await tx.categoryTranslation.findUnique({where:{categoryId_locale:{categoryId:old.id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.name,previous.description]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");const seo=previous?.seo;oldSeo=seo&&typeof seo==="object"&&!Array.isArray(seo)?seo as Record<string,unknown>:{};}
     if(old?.status==="PUBLISHED"&&!hasAccess(user,"categories.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");
+    if(input.publish&&input.image)await publicMediaReferences(tx,{image:input.image});
     const duplicateSlug=await tx.category.findFirst({where:{slug:input.slug,...(old?{id:{not:old.id}}:{})},select:{id:true}});
     if(duplicateSlug)throw new HttpError(409,"SLUG_EXISTS");
     await assertPublicIdentitySafe(tx,input);
@@ -67,7 +69,8 @@ export async function saveCategory(user:AccessProfile,raw:unknown) {
     while(ancestor){if(visited.has(ancestor))throw new HttpError(422,"CATEGORY_CYCLE");visited.add(ancestor);const p=await tx.category.findUnique({where:{id:ancestor},select:{parentId:true}});if(!p)throw new HttpError(422,"PARENT_NOT_FOUND");ancestor=p.parentId;}
     const data={slug:input.slug,parentId:input.parentId,status:input.publish?"PUBLISHED" as const:"DRAFT" as const,sortOrder:input.sortOrder,revision:(old?.revision||0)+1};
     const row=old?await tx.category.update({where:{id:old.id},data}):await tx.category.create({data});
-    for(const locale of ["en"] as const)await tx.categoryTranslation.upsert({where:{categoryId_locale:{categoryId:row.id,locale}},create:{categoryId:row.id,locale,name:input.name[locale],description:input.description[locale]},update:{name:input.name[locale],description:input.description[locale]}});
+    const seo={image:input.image!==undefined?input.image:typeof oldSeo.image==="string"?oldSeo.image:null,visualIcon:input.visualIcon!==undefined?input.visualIcon:typeof oldSeo.visualIcon==="string"?oldSeo.visualIcon:null} as Prisma.InputJsonValue;
+    for(const locale of ["en"] as const)await tx.categoryTranslation.upsert({where:{categoryId_locale:{categoryId:row.id,locale}},create:{categoryId:row.id,locale,name:input.name[locale],description:input.description[locale],seo},update:{name:input.name[locale],description:input.description[locale],seo}});
     await audit(tx,user.id,"category.save","Category",row.id,{revision:row.revision});return row;
   });
 }

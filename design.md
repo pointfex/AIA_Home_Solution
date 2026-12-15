@@ -1,6 +1,6 @@
 # AIA Home Solutions BD design system
 
-The storefront pairs warm ivory and stone with spruce and restrained copper. The same palette supports the customer account, Staff workspace, and Admin CMS. Published media supplies the imagery. Empty collections show a short explanation.
+The public storefront uses Deep Architectural Teal, Crisp White, and Obsidian-Teal with coordinated light and dark surfaces. Shared tokens also support the account and Admin CMS, while each surface keeps its own theme-aware background and contrast. Published media supplies imagery. Empty collections show a short explanation.
 
 ## Color and dark mode
 
@@ -8,14 +8,14 @@ The storefront pairs warm ivory and stone with spruce and restrained copper. The
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Canvas | `#F7F3EC` | `#14120F` | Page and workspace background |
-| Surface | `#FCFAF6` | `#1C1A16` | Cards, forms, raised panels |
-| Stone | `#EFE9DE` | `#27231D` | Alternate section and input surface |
-| Rule | `#E4DCCD` | `#2E2A23` | Decorative separators |
-| Ink | `#1C1A17` | `#F1ECE2` | Main copy and focus outline |
-| Secondary | `#5E574C` | `#C9BEAD` | Body copy and helper text |
-| Spruce | `#1F3A34` | `#7FB09F` | Primary actions and selected controls |
-| Copper | `#914524` | `#D98862` | Text accent, section rules and focus detail |
+| Canvas | `#F9FAFB` | `#0B1417` | Public page background |
+| Surface | `#FFFFFF` | `#122025` | Cards, forms, raised panels |
+| Mineral | `#EEF5F6` | `#182B31` | Alternate section, hover, and input surface |
+| Rule | `#DCE7E9` | `#1D3238` | Borders and separators |
+| Ink | `#142024` | `#F1F6F7` | Main copy and focus outline |
+| Secondary | `#3E5056` | `#B8CCD0` | Body copy and helper text |
+| Deep Architectural Teal | `#146C75` | `#2BA3AF` | Primary actions, active states, and storefront accents |
+| Obsidian-Teal | `#0F1E22` | `#081114` | Workspace and dark navigation surfaces |
 | Amber | `#D9A441` | `#D9A441` | Small decoration and markers |
 
 Use the theme-specific success, warning, danger, and information tints with their matching foregrounds. Pair color with visible state text. Use warm ink at 50% for modal backdrops. Scannable QR artwork and the Google sign-in mark use dedicated fixed color tokens. Printed documents carry their own small inline palette so archived output works independently of the website and its theme.
@@ -35,16 +35,16 @@ The color audit covered `app/{globals,refinements,business,branding,public-updat
 
 | Component | Treatment |
 | --- | --- |
-| Storefront header | Spruce top rule, warm sticky surface, 44px action targets, keyboard disclosures and native mobile drawer |
+| Storefront header | Theme-aware sticky surface, 44px action targets, keyboard disclosures, a 3-column Products mega-menu, 2×2 Our Works menu, single-line Info menu, and native mobile drawer |
 | Editorial hero | Text and primary action on the canvas beside framed media. Stack copy and media on mobile and offer explicit playback controls |
-| Home collections | Image tiles with captions for supplied space images, asymmetric category layouts, a flat warranty band, framed certificates, a quiet partner strip, and manually controlled pull quotes |
+| Home collections | Full-bleed Top Catalogs cards with 112px media, aligned 44px white label bars and hover-only image zoom; responsive image grids; a flat warranty band, framed certificates, partner strip, and manually controlled pull quotes |
 | Buttons and forms | Spruce primary actions, labeled controls, visible invalid and focus states, and disabled and loading feedback |
 | Tables | Hairline rows, spruce-tinted headings, sticky headers in longer desktop registers, a workspace density toggle, and intentional contained overflow |
-| Workspace | Fixed spruce rail, light or dark neutral content, an editorial module heading, and clearly separated metrics and form panels |
+| Workspace | Collapsible navigation rail, light or dark content, executive CMS sections, and compact horizontal portfolio/review rows with a 56px thumbnail, flexible text, and right-aligned actions |
 | Customer account | Spruce introduction, summary metrics, and individually labeled status and quotation actions |
 | Dialog and preview | Controlled width, focus containment, restored focus, independent scrolling, and explicit close controls |
 | PDF | Independent A4 palette, readable totals, watermark and page numbering |
 
 Use published imagery, theme aliases, visible focus, and semantic state labels. Keep data and business rules in their existing sources. Avoid decorative badges, placeholder imagery, auto-scrolling copy, and hardcoded hex in UI components. Keep in-page motion short and honor reduced motion.
 
-Check 360, 390, 768, 1024, 1280, 1440, and 1920 CSS pixels in both themes. Check keyboard focus, intentional inner scrolling, readable text and control contrast against the actual adjacent background.
+For `/our-works`, use four equal columns for Clients and Partners and three for Projects on desktop, with two columns at tablet widths and one on mobile. Keep client portraits framed at `center 15%` in a 224px media stage on desktop; tablet and mobile stages are 200px. Check 360, 390, 768, 1024, 1280, 1440, and 1920 CSS pixels in both themes. Check keyboard focus, intentional inner scrolling, readable text and control contrast against the actual adjacent background.

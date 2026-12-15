@@ -6,6 +6,8 @@ import {contentInput,companyInput,serviceInput,servicePublicSchema} from "@/lib/
 import {dictionaries} from "@/lib/i18n";
 import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
 import {serializable,HttpError,audit} from "./security";
+import {hasAccess,type AccessProfile} from "@/lib/business/access";
+import {z} from "zod";
 export async function saveContent(actorId:string,raw:unknown) {
   if(hasLegacyTranslations(raw))throw new HttpError(422,"ENGLISH_CONTENT_REQUIRED");
   const input=contentInput.parse(raw);
@@ -47,6 +49,30 @@ export async function archiveContent(actorId:string,id:string,revision:number) {
     if(old.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
     const row=await tx.contentEntry.update({where:{id},data:{status:"ARCHIVED",revision:{increment:1}}});
     await audit(tx,actorId,old.kind==="PROJECT"?"project.archive":"content.archive","ContentEntry",id,{revision:row.revision});return row;
+  });
+}
+const contentOrderInput=z.object({
+  kind:z.enum(["project","client","partner","review","certificate"]),
+  ids:z.array(z.string().min(1).max(200)).min(1).max(500),
+}).strict().refine(value=>new Set(value.ids).size===value.ids.length,{message:"Order contains duplicate records."});
+export async function reorderContent(actor:AccessProfile,raw:unknown) {
+  const input=contentOrderInput.parse(raw);
+  const scope=input.kind==="project"?"projects.update":"content.update";
+  if(!hasAccess(actor,scope))throw new HttpError(403,"PERMISSION_DENIED");
+  return serializable(async tx=>{
+    const rows=await tx.contentEntry.findMany({where:{status:{not:"ARCHIVED"},kind:input.kind==="project"?"PROJECT":input.kind==="review"?"REVIEW":"PAGE"},select:{id:true,slug:true,draft:true}});
+    const members=rows.filter(row=>{
+      if(input.kind==="project"||input.kind==="review")return true;
+      if(input.kind==="certificate")return row.slug.startsWith("certificate-");
+      if(!row.draft||typeof row.draft!=="object"||Array.isArray(row.draft))return false;
+      const body=(row.draft as {body?:{en?:{organizationProfile?:{type?:unknown}}}}).body;
+      return body?.en?.organizationProfile?.type===input.kind;
+    });
+    const memberIds=new Set(members.map(row=>row.id));
+    if(memberIds.size!==input.ids.length||input.ids.some(id=>!memberIds.has(id)))throw new HttpError(409,"CONTENT_ORDER_STALE");
+    for(const [sortOrder,id] of input.ids.entries())await tx.contentEntry.update({where:{id},data:{sortOrder}});
+    await audit(tx,actor.id,"content.reorder","ContentEntry",input.kind,{count:input.ids.length});
+    return input.ids.map((id,sortOrder)=>({id,sortOrder}));
   });
 }
 export async function saveCompany(tx:Prisma.TransactionClient,actorId:string,raw:unknown,publish:boolean) {

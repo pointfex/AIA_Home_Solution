@@ -28,6 +28,49 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-16 — CMS ordering, storefront, and admin layout audit (uncommitted on `dev`)
+
+- Updated the README, architecture notes, and design system to describe the current teal palette, CMS modules, stable media paths, responsive grids, and `ContentEntry.sortOrder` deployment migration. Refreshed the English-only baseline proposal and its migration-count assertion after the new migration entered the active chain.
+- Reviewed CMS reorder authorization and validation, public/Admin query ordering, modal upload guards, media URL validation, portfolio row CSS, storefront category framing, and Products menu containment. Existing routes and handlers retain authentication, RBAC, origin checks, and strict payload validation.
+- Touched: `README.md`, `design.md`, `docs/architecture.md`, `docs/archive/dev-changelog.md`, `prisma/proposals/english-only-baseline.sql`, `scripts/english-baseline.test.mjs`.
+- Verification: ESLint, `tsc --noEmit`, Prisma schema validation, `git diff --check`, the refreshed baseline test, organization-profile tests, and object-storage tests passed. The full suite still fails in `phase-b.test.mjs` under local Node v22; the test runner only reports a child-process failure. Prisma migration status could not reach the configured database. `npm run build` generated Prisma Client but stalled without further Next.js output and was stopped; browser rendering was not verified.
+
+### 2026-12-15 — CMS media, form, and modal polish (uncommitted on `dev`)
+
+- Reduced project editing to one cover image and moved Info Pages, team members, and repeatable content to compact rows with focused edit dialogs. Standardized portfolio, review, certificate, and info list rows and modal scrolling/pinned actions.
+- Kept the existing media upload API and durable `/api/media/{id}` attachment flow. Added upload-in-progress guards to relevant CMS forms so saves or dismissals cannot interrupt the upload before its stable URL is bound; replacement/removal continues to update the form reference without deleting shared historical media.
+- Touched: `app/admin.css`, `components/admin/homepage-editor.tsx`, `components/admin/info-editor.tsx`, `components/admin/live-catalog.tsx`, `components/admin/live-certificates.tsx`, `components/admin/live-editorial.tsx`, `components/admin/live-projects.tsx`, `components/admin/live-services.tsx`, `docs/archive/dev-changelog.md`.
+- Verification: targeted ESLint, `tsc --noEmit`, and `git diff --check` passed. R2 persistence was verified by code-path inspection only; no live upload or browser CRUD was performed.
+
+### 2026-12-15 — Separate Admin portfolio modules (uncommitted on `dev`)
+
+- Split Projects, Clients, and Partners into distinct route-aware Admin modules with their existing `projects.*` and `content.*` permission scopes. Clients and Partners remain stored as CMS pages; no records or database schema were changed.
+- Added tailored Client sector/location and Partner role/website fields, route-specific list metrics and create actions, horizontal responsive cards, instant image-upload previews with clear finalizing/error states, and a confirmation step that replaces the form and restores it on cancel or failure.
+- Touched: `lib/business/modules.ts`, `lib/business/workspace-access.ts`, `lib/business/validation.ts`, `components/admin/workspace.tsx`, `components/admin/connected-workspace.tsx`, `components/admin/live-projects.tsx`, `components/admin/media-attachment.tsx`, `components/admin/confirm-dialog.tsx`, `app/admin.css`, `docs/archive/dev-changelog.md`.
+- Verification: ESLint, `tsc --noEmit`, focused organization-profile tests (3/3), and `git diff --check` passed. Live browser review was blocked because the browser access host was unavailable; local Next dev could not bind because port 3000 was already occupied. No CMS records were written during verification.
+
+### 2026-12-15 — Separate client and partner profiles (uncommitted on `dev`)
+
+- Added a strict CMS profile discriminator with optional local photo, relationship details, subtitle, role, and HTTPS website fields. Existing `partner-*` page records continue to resolve as Clients until edited; no records or Prisma enum values are migrated.
+- Reused the existing `content` CMS API, revision checks, publish/unpublish, archive, and `content.*` permission checks. The Admin Projects manager now has separate Client and Partner creation/editing, counts, filters, type/status badges, optional media upload/removal, and initials fallbacks. Public homepage and `/our-works` show only explicitly typed Partners in partner surfaces and separate Clients from Partners.
+- Touched: `lib/business/organization-profiles.ts`, `lib/business/validation.ts`, `lib/storefront-content.ts`, `components/admin/live-projects.tsx`, `components/admin/workspace.tsx`, `components/site/home-content.tsx`, `components/site/header.tsx`, `components/site/public-page.tsx`, `app/admin.css`, `components/site/storefront.css`, `scripts/organization-profiles.test.mjs`, `docs/archive/dev-changelog.md`.
+- Verification: ESLint, `tsc --noEmit`, `git diff --check`, and focused profile validation/legacy-classification tests passed. `scripts/phase-b.test.mjs` had 27 passing subtests and one environment failure (`spawnSync /usr/bin/node-22 EPERM`). No Prisma schema changed. Authenticated CRUD click-through was not available in this browser environment.
+
+### 2026-12-15 — Unified homepage CMS controls and root overscroll polish (uncommitted on `dev`)
+
+- Extended the existing homepage content JSON with bounded section visibility, ordering, copy, CTA and display limits; added managed Shop by Space cards, editable future-theme content, and three warranty cards inside the Homepage draft/publish workflow.
+- Public sections now apply the CMS order and visibility, hide empty catalog/service/project/certificate/partner/review sections, display published space cards, and render optional review photos. Category image/icon metadata uses the existing category translation JSON field, with no database migration.
+- Removed the public header top rule, disabled vertical root overscroll, and aligned the page background with the footer surface.
+- Touched: `app/design-tokens.css`, `components/site/storefront.css`, `components/site/home-content.tsx`, `components/admin/homepage-editor.tsx`, `components/admin/live-catalog.tsx`, `components/admin/live-editorial.tsx`, `lib/business/validation.ts`, `lib/business/editorial.ts`, `lib/server/catalog.ts`, `lib/server/editorial.ts`, `lib/server/published.ts`, `lib/public-content.ts`, `lib/public-snapshot.ts`, `lib/catalog-taxonomy.ts`, `lib/storefront-content.ts`, `docs/archive/dev-changelog.md`.
+- Verification: Repository TypeScript, ESLint, and `git diff --check` passed. The browser host was unavailable for visual review. Diff guard and audit could not create session files under read-only `~/.local/state/fes`.
+
+### 2026-12-15 — Warm architectural public storefront redesign (uncommitted on `dev`)
+
+- Scoped the cream, espresso, and bronze storefront tokens to the public route wrapper; Admin and unified auth stylesheets and components are untouched.
+- Reworked the homepage hero into a full-width image treatment with a left cream fade and editorial italic heading. Replaced static “Shop by space” cards with a selectable, responsive scope showcase using the existing published category data and destinations.
+- Touched: `app/(public)/layout.tsx`, `components/site/home-content.tsx`, `components/site/storefront.css`, `docs/archive/dev-changelog.md`.
+- Verification: ESLint and `tsc --noEmit` passed via local binaries. The test suite passed 9/10 suites; `phase-b` requires Node 26 TypeScript support and failed under Node 22. Prisma client generation passed; `next build` did not progress after starting and was interrupted. `git diff --check` and seven light/dark text contrast pairings passed. Diff guard/audit could not create session files under read-only `~/.local/state/fes`; browser review was blocked because the browser host was unavailable and local server binding returned `EPERM`.
+
 ### 2026-12-13 — Ivory, spruce, and copper redesign (uncommitted on `main`)
 
 - Consolidated web colors in `app/design-tokens.css`, adopted Manrope for UI text, and added warm light and dark surfaces across the storefront, customer workspace, and role-aware Admin shell.
