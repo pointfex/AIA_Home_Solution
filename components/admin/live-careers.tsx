@@ -396,7 +396,7 @@ export function LiveCareers({actor,notify}:{actor:AccessProfile;notify:(s:string
         const meta=[item?.team.en,item?.location.en,dateParts].filter(Boolean).join(' · ');
 
         return (
-         <article key={row.id} className={`a-work-card is-compact ${isPublished?'is-published':'is-draft'}`}>
+         <article key={row.id} className={`a-work-card a-portfolio-row ${isPublished?'is-published':'is-draft'}`}>
           <div className="a-work-card-media">
            <span className="a-work-thumb-fallback is-brass" aria-hidden="true">
             <Icon name="users"/>
@@ -417,22 +417,14 @@ export function LiveCareers({actor,notify}:{actor:AccessProfile;notify:(s:string
              <h3>{row.draft.title.en}</h3>
              {meta&&<p className="a-work-meta">{meta}</p>}
             </div>
-            <div className="a-register-actions a-work-actions">
-             <Button secondary disabled={rowBusy||!canUpdate} onClick={()=>open(row)}>
-              Edit
-             </Button>
-             <Button secondary={isPublished} disabled={rowBusy||!canPublish} onClick={()=>confirmPublish(row)}>
-              {isPublished?'Unpublish':'Publish'}
-             </Button>
-             <Button secondary disabled={rowBusy||!canUpdate||(isPublished&&!canPublish)} onClick={()=>confirmToggleApplications(row)}>
-              {item?.applicationsOpen?'Close Applications':'Open Applications'}
-             </Button>
-             <Button secondary danger disabled={rowBusy||!canArchive} onClick={()=>confirmDelete(row)}>
-              Delete
-             </Button>
-            </div>
            </div>
            {item?.description.en&&<p className="a-work-desc">{item.description.en}</p>}
+          </div>
+          <div className="a-register-actions a-work-actions">
+           <Button secondary disabled={rowBusy||!canUpdate} onClick={()=>open(row)}>Edit</Button>
+           <Button secondary={isPublished} disabled={rowBusy||!canPublish} onClick={()=>confirmPublish(row)}>{isPublished?'Unpublish':'Publish'}</Button>
+           <Button secondary disabled={rowBusy||!canUpdate||(isPublished&&!canPublish)} onClick={()=>confirmToggleApplications(row)}>{item?.applicationsOpen?'Close Applications':'Open Applications'}</Button>
+           <Button secondary danger disabled={rowBusy||!canArchive} onClick={()=>confirmDelete(row)}>Delete</Button>
           </div>
          </article>
         );

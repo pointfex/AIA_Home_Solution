@@ -101,15 +101,15 @@ export function Hero({ preview }: { preview?: ReturnType<typeof homepagePresenta
   const titleId = preview ? previewTitle : "storefront-hero-title";
   const Heading = preview ? "h3" : "h1";
   const [failedVideoId, setFailedVideoId] = useState<string | null>(null);
-  const [prefersMotion, setPrefersMotion] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(false);
   const [playbackChoice, setPlaybackChoice] = useState<boolean>();
-  const playing = Boolean(videoId && videoId !== failedVideoId && (playbackChoice ?? (!preview && prefersMotion)));
+  const playing = Boolean(videoId && videoId !== failedVideoId && motionAllowed && (playbackChoice ?? !preview));
   const onVideoFailure = useCallback(() => setFailedVideoId(videoId), [videoId]);
 
   useEffect(() => {
     if (!videoId) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const syncPreference = () => setPrefersMotion(!motion.matches);
+    const syncPreference = () => setMotionAllowed(!motion.matches);
     syncPreference();
     motion.addEventListener("change", syncPreference);
     return () => motion.removeEventListener("change", syncPreference);
@@ -130,7 +130,7 @@ export function Hero({ preview }: { preview?: ReturnType<typeof homepagePresenta
               <Link className="storefront-button" href={primaryCta.href}>{primaryCta.label} <Icon name="arrow" /></Link>
               <Link className="storefront-button storefront-button-outline" href={secondaryCta.href}>{secondaryCta.label}</Link>
             </>}
-            {videoId && (
+            {videoId && motionAllowed && videoId !== failedVideoId && (
               <button className="storefront-video-toggle" type="button" onClick={() => {
                 setFailedVideoId(null);
                 setPlaybackChoice(!playing);

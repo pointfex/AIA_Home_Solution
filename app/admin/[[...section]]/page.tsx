@@ -16,6 +16,8 @@ import "@/app/administration.css";
 
 export const metadata:Metadata={robots:{index:false,follow:false}};
 type Props={params:Promise<{section?:string[]}>};
+const infoAdminPages={overview:"info",about:"about","our-team":"our-team",certificate:"certificate",terms:"terms",privacy:"privacy",returns:"return-policy"} as const;
+type AdminInfoPage=(typeof infoAdminPages)[keyof typeof infoAdminPages];
 
 async function Workspace({params}:Props){
   await connection();
@@ -25,9 +27,16 @@ async function Workspace({params}:Props){
   if(!actor)redirect(`/login`);
   if(actor.customerOnly)redirect(`/account`);
   const landing=actor.kind==="STAFF"?"requests":"dashboard";
-  const id=canonicalModule(section[0]||landing);
-  if(section.length>1||!workspaceModules.some(module=>module.id===id))notFound();
+  let infoPage:AdminInfoPage|undefined;
+  if(section[0]==="info"){
+    if(section.length===1)redirect("/admin/info/overview");
+    if(section.length!==2||!Object.hasOwn(infoAdminPages,section[1]))notFound();
+    infoPage=infoAdminPages[section[1] as keyof typeof infoAdminPages];
+  }else if(section.length>1)notFound();
+  const id=section[0]==="info"?"info":canonicalModule(section[0]||landing);
+  if(!workspaceModules.some(module=>module.id===id))notFound();
   if(!canOpenModule(actor,id))redirect(`/admin/${landing}`);
+  if(id==="info"&&section[0]!=="info")redirect("/admin/info/overview");
   if(section[0]!==id){
     const tab=administrationAlias(section[0]||"")?.tab;
     redirect(`/admin/${id}${tab?`?tab=${tab}`:""}`);
@@ -37,7 +46,7 @@ async function Workspace({params}:Props){
     id==="dashboard"?dashboardData(actor,30):undefined,
   ]);
   const avatar=profile?{displayName:profile.displayName,image:googleAvatarUrl(profile.image)}:undefined;
-  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialDashboard={initialDashboard} stamp={documentStamp(new Date())}/>;
+  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialInfoPage={infoPage} initialDashboard={initialDashboard} stamp={documentStamp(new Date())}/>;
 }
 export default function Page(props:Props){
   return <Suspense fallback={<AdminWorkspaceSkeleton/>}><Workspace {...props}/></Suspense>;

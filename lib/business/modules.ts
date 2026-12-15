@@ -84,7 +84,9 @@ export const moduleGroups: Group[] = [
     icon: "globe",
     modules: [
       m("homepage", "Homepage", "globe"),
-      m("projects", "Projects & Clients", "architecture"),
+      m("projects", "Projects", "architecture"),
+      m("clients", "Clients", "users"),
+      m("partners", "Partners", "layers"),
       m("info", "Info Pages", "file"),
       m("contact", "Contact Info", "file"),
       m("reviews", "Customer Reviews", "clipboard"),

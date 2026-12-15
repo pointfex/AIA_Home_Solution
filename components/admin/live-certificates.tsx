@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import type { z } from "zod";
 import { contentInput } from "@/lib/business/validation";
@@ -17,6 +17,7 @@ type Draft = z.infer<typeof contentInput>;
 type Row = {
   id: string;
   revision: number;
+  sortOrder: number;
   status: string;
   slug: string;
   createdAt?: string;
@@ -70,7 +71,6 @@ export function LiveCertificates({
   actor: AccessProfile;
   notify: (message: string) => void;
 }) {
-  const router = useRouter();
   const confirmAction = useConfirm();
   const pages = useRemote<Row[]>("content?kind=PAGE");
 
@@ -78,6 +78,7 @@ export function LiveCertificates({
   const [fieldErrors, setFieldErrors] = useState<CertificateFieldErrors>({});
   const [modalError, setModalError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -116,6 +117,32 @@ export function LiveCertificates({
     setStatusFilter("all");
   }
 
+  async function moveCertificate(index: number, delta: -1 | 1) {
+    const next = list.slice();
+    const target = index + delta;
+    if (target < 0 || target >= next.length || isFiltering || busy || busyRowId) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    const order = new Map(next.map((row, position) => [row.id, position]));
+    const previous = pages.data;
+    pages.setData(current => current?.map(row => order.has(row.id) ? { ...row, sortOrder: order.get(row.id)! } : row).sort((a, b) => {
+      const ai = order.get(a.id), bi = order.get(b.id);
+      if (ai !== undefined && bi !== undefined) return ai - bi;
+      if (ai !== undefined) return -1;
+      if (bi !== undefined) return 1;
+      return 0;
+    }) ?? null);
+    setBusy(true);
+    try {
+      await api("content/reorder", "POST", { kind: "certificate", ids: next.map(row => row.id) });
+      notify("Certificate order saved.");
+    } catch (error) {
+      pages.setData(previous);
+      notify(formatAdminError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openModal(row?: Row) {
     setFieldErrors({});
     setModalError("");
@@ -145,7 +172,7 @@ export function LiveCertificates({
   }
 
   function closeModal() {
-    if (busy) return;
+    if (busy || imageUploading) return;
     setModal(null);
     setFieldErrors({});
     setModalError("");
@@ -197,7 +224,7 @@ export function LiveCertificates({
   }
 
   async function performSave(publish: boolean) {
-    if (!modal || busy) return;
+    if (!modal || busy || imageUploading) return;
     const errors = validate(modal);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -248,7 +275,6 @@ export function LiveCertificates({
       }
       setModal(null);
       pages.reload();
-      router.refresh();
       notify(
         publish
           ? "Certificate published to the homepage."
@@ -266,7 +292,7 @@ export function LiveCertificates({
   }
 
   function handleSave(publish: boolean) {
-    if (!modal || busy) return;
+    if (!modal || busy || imageUploading) return;
     const errors = validate(modal);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -302,7 +328,6 @@ export function LiveCertificates({
             revision: row.revision,
           });
           pages.reload();
-          router.refresh();
           notify(isPublished ? "Certificate unpublished." : "Certificate published to the homepage.");
         } catch (err) {
           notify(formatAdminError(err));
@@ -325,7 +350,6 @@ export function LiveCertificates({
         try {
           await api(`content/${row.id}/archive`, "POST", { revision: row.revision });
           pages.reload();
-          router.refresh();
           notify("Certificate deleted.");
         } catch (err) {
           notify(formatAdminError(err));
@@ -339,19 +363,16 @@ export function LiveCertificates({
   return (
     <>
       <section className="a-panel a-works-panel">
-        <header className="a-panel-header a-reviews-header">
-          <div>
-            <h2>Certificates &amp; Accreditations</h2>
-            <p className="a-support">
-              Manage quality certifications, partner authorizations, and safety accreditations displayed on the homepage.
-            </p>
-          </div>
+        <header className="a-panel-header a-reviews-header a-portfolio-panel-actions">
+          <div className="a-register-actions">
+            <Link className="a-button a-button-secondary" href="/admin/info/certificate">Page Intro &amp; SEO</Link>
           {canCreate && (
             <Button disabled={busy || Boolean(busyRowId)} onClick={() => openModal()}>
               <Icon name="plus" />
               New certificate
             </Button>
           )}
+          </div>
         </header>
 
         {list.length > 0 && (
@@ -453,7 +474,7 @@ export function LiveCertificates({
           )}
 
           {visibleList.length > 0 && (
-            <div className="a-works-list">
+            <div className="a-works-list a-portfolio-row-list">
               {visibleList.map((row) => {
                 const cert = row.draft.body.en.certificate;
                 const title = row.draft.title.en || "Untitled certificate";
@@ -464,8 +485,10 @@ export function LiveCertificates({
                 const isPublished = row.status === "PUBLISHED";
                 const rowBusy = busyRowId === row.id;
 
+                const rowIndex = visibleList.findIndex((item) => item.id === row.id);
+                const canReorder = !isFiltering && canUpdate && !busy && !rowBusy && !busyRowId;
                 return (
-                  <article key={row.id} className={`a-work-card ${isPublished ? "is-published" : "is-draft"}`}>
+                  <article key={row.id} className={`a-work-card a-portfolio-row a-portfolio-row-certificate ${isPublished ? "is-published" : "is-draft"}`}>
                     <div className="a-work-card-media">
                       {image ? (
                         <Image
@@ -474,7 +497,7 @@ export function LiveCertificates({
                           width={116}
                           height={84}
                           unoptimized
-                          className="a-work-thumb is-logo"
+                          className="a-work-thumb"
                         />
                       ) : (
                         <span className="a-work-thumb-fallback is-brass" aria-hidden="true">
@@ -486,18 +509,21 @@ export function LiveCertificates({
                     <div className="a-work-card-main">
                       <div className="a-work-card-head">
                         <div>
-                          <div className="a-work-badges">
+                          <div className="a-work-title-line">
+                            <h3>{title}</h3>
+                            <div className="a-work-badges">
+                            <span className="a-status-label status-brass">Certificate</span>
                             <span className={`a-status-label ${isPublished ? "status-good" : "status-muted"}`}>
                               {isPublished ? "Published" : "Draft"}
                             </span>
-                            {yearOrCode && (
-                              <span className="a-status-label status-brass">{yearOrCode}</span>
-                            )}
+                            </div>
                           </div>
-                          <h3>{title}</h3>
-                          {issuer && <p className="a-work-meta">Issued by {issuer}</p>}
+                          {(issuer || yearOrCode) && <p className="a-work-meta">{[issuer && `Issued by ${issuer}`, yearOrCode].filter(Boolean).join(" · ")}</p>}
+                          {description && <p className="a-work-desc">{description}</p>}
                         </div>
-                        <div className="a-register-actions a-work-actions">
+                      </div>
+                    </div>
+                    <div className="a-register-actions a-work-actions">
                           <Button
                             secondary
                             disabled={rowBusy || !canUpdate}
@@ -512,6 +538,8 @@ export function LiveCertificates({
                           >
                             {isPublished ? "Unpublish" : "Publish"}
                           </Button>
+                          <Button secondary disabled={!canReorder || rowIndex === 0} aria-label={`Move ${title} up`} onClick={() => void moveCertificate(rowIndex, -1)}>↑</Button>
+                          <Button secondary disabled={!canReorder || rowIndex === visibleList.length - 1} aria-label={`Move ${title} down`} onClick={() => void moveCertificate(rowIndex, 1)}>↓</Button>
                           <Button
                             secondary
                             danger
@@ -520,9 +548,6 @@ export function LiveCertificates({
                           >
                             Delete
                           </Button>
-                        </div>
-                      </div>
-                      {description && <p className="a-work-desc">{description}</p>}
                     </div>
                   </article>
                 );
@@ -536,7 +561,7 @@ export function LiveCertificates({
         <div
           className="a-modal-backdrop"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !busy) closeModal();
+            if (event.target === event.currentTarget && !busy && !imageUploading) closeModal();
           }}
         >
           <section
@@ -547,7 +572,7 @@ export function LiveCertificates({
             aria-labelledby={titleId}
             onKeyDown={(event) => {
               dialog.onKeyDown(event);
-              if (event.key === "Escape" && !busy) {
+              if (event.key === "Escape" && !busy && !imageUploading) {
                 event.stopPropagation();
                 closeModal();
               }
@@ -559,7 +584,7 @@ export function LiveCertificates({
                 type="button"
                 className="a-button a-button-secondary a-review-modal-close"
                 aria-label="Close dialog"
-                disabled={busy}
+                disabled={busy || imageUploading}
                 onClick={closeModal}
               >
                 <Icon name="close" />
@@ -651,7 +676,9 @@ export function LiveCertificates({
                     label="Certificate Image / Badge (optional)"
                     src={modal.image}
                     actor={actor}
-                    disabled={busy}
+                    disabled={busy || imageUploading}
+                    instantPreview
+                    onUploadingChange={setImageUploading}
                     onChange={(image) =>
                       setModal((curr) => (curr ? { ...curr, image: image?.src ?? "" } : null))
                     }
@@ -666,13 +693,13 @@ export function LiveCertificates({
               )}
 
               <footer className="a-modal-footer a-review-modal-footer">
-                <Button secondary disabled={busy} onClick={closeModal}>
+                <Button secondary disabled={busy || imageUploading} onClick={closeModal}>
                   Cancel
                 </Button>
                 <button
                   type="submit"
                   className="a-button a-button-secondary"
-                  disabled={busy}
+                  disabled={busy || imageUploading}
                 >
                   {busy ? "Saving…" : "Save"}
                 </button>
@@ -680,7 +707,7 @@ export function LiveCertificates({
                   <button
                     type="button"
                     className="a-button"
-                    disabled={busy}
+                    disabled={busy || imageUploading}
                     onClick={() => handleSave(true)}
                   >
                     {busy ? "Publishing…" : "Save & Publish"}

@@ -14,6 +14,8 @@ export type SolutionCategory = {
   id: CategoryId;
   name: Localized;
   description: Localized;
+  image?: string;
+  visualIcon?: string;
   children?: SolutionCategory[];
 };
 export type ProductConcept = {

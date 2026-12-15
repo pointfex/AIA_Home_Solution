@@ -43,11 +43,11 @@
 
 ## Homepage and media
 
-The split homepage hero frames its published image or video beside the headline and actions. The storefront, account, and workspace use the same warm light and dark palettes. [Design system](design.md)
+The split homepage hero frames its published image or video beside the headline and actions. The public storefront uses Deep Architectural Teal (`#146C75`), Obsidian-Teal (`#0F1E22`), and Crisp White (`#F9FAFB`), with theme-aware surfaces in light and dark mode. [Design system](design.md)
 
-Open **Admin → Homepage** to edit the hero copy, calls to action, YouTube video, fallback image, and footer copy. Use **Preview homepage draft** to review changes privately and **Publish** to update the storefront. The page links to Contact Info, Company Settings and the catalog, service, project and review modules.
+Open **Admin → Homepage** to edit the hero copy, calls to action, YouTube video, fallback image, footer copy, section visibility/order, and Shop by Space cards. Use **Preview homepage draft** to review changes privately and **Publish** to update the storefront. Website CMS modules include separate Projects, Clients, Partners, Customer Reviews, and Certificates editors, plus dedicated Company Pages at `/admin/info/overview`, `/admin/info/about`, `/admin/info/our-team`, `/admin/info/certificate`, `/admin/info/terms`, `/admin/info/privacy`, and `/admin/info/returns`. Repeatable records use compact horizontal rows and popup editors; supported collections persist display order through `ContentEntry.sortOrder`.
 
-Attach images by uploading a JPEG, PNG or WebP up to 3 MB, or by choosing a ready public image from the Media Library. The upload endpoint is `POST /api/media`. Removing an attachment leaves its file in the library. Existing approved internal paths remain supported, and the homepage YouTube setting is saved in CMS JSON without a schema migration.
+Attach images by uploading a JPEG, PNG or WebP up to 3 MB, or by choosing a ready public image from the Media Library. Uploads use `POST /api/media`; CMS records retain stable `/api/media/{id}` URLs, and public reads are permission-checked and limited to approved ready images. Removing an attachment leaves its file in the library. Existing approved internal paths remain supported, and the homepage YouTube setting is saved in CMS JSON without a schema migration.
 
 ## Prerequisites
 
@@ -71,14 +71,14 @@ docker compose up -d postgres
 
 # 4. Generate Prisma client, deploy migrations, and seed official categories
 pnpm db:generate
-pnpm db:deploy
+pnpm db:deploy # includes ContentEntry.sortOrder for persistent CMS ordering
 node --env-file=.env prisma/seed-catalog-taxonomy.ts
 
 # 5. Start the development server
 pnpm dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. `proxy.ts` permanently redirects legacy `/en` and `/bn` URLs to their unprefixed English equivalents. The taxonomy seed inserts missing official categories while preserving existing category records. Run migrations and seeds only against the intended database.
+Open **[http://localhost:3000](http://localhost:3000)**. `proxy.ts` permanently redirects legacy `/en` and `/bn` URLs to their unprefixed English equivalents. Migration `20261216120000_content_entry_sort_order` adds `ContentEntry.sortOrder` with a zero default, preserving existing records; `pnpm db:deploy` applies it through Prisma Migrate. The taxonomy seed inserts missing official categories while preserving existing category records. Run migrations and seeds only against the intended database.
 
 > [!CAUTION]
 > Don't run `docker compose up` against an existing development database unless you intend to recreate the service, and never remove the `aia-home-solution-bd-postgres-data` volume without a backup.

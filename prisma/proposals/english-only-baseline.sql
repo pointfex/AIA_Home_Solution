@@ -2322,3 +2322,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Source: 20261216120000_content_entry_sort_order
+ALTER TABLE "ContentEntry"
+ADD COLUMN "sortOrder" INTEGER NOT NULL DEFAULT 0;

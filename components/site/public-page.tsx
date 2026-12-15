@@ -23,6 +23,7 @@ import { ServiceActions } from "./service-actions";
 import { ContactDetails, SocialLinks } from "./contact-details";
 import { ContactInquiryForm } from "./contact-inquiry-form";
 import { RelatedProducts } from "./related-products";
+import { organizationProfileType } from "@/lib/business/organization-profiles";
 
 
 
@@ -71,13 +72,38 @@ function PageSubnav({
   );
 }
 function QuotationCTA({ locale }: { locale: Locale }) {
-  return <ClosingCTA locale={locale} />;
+  return <ClosingCTA locale={locale} variant="services" />;
 }
 function clientInitials(name: string) {
   const parts = name.trim().replace(/[^\p{L}\p{N}\s]+/gu, " ").split(/\s+/).filter(Boolean);
   if (!parts.length) return "CL";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+type PublicOrganization = { slug: string; title: string; details: string; subtitle: string; role: string; website: string; photoUrl: string };
+
+function OrganizationCards({ entries, type }: { entries: PublicOrganization[]; type: "client" | "partner" }) {
+  if (!entries.length) return <div className="empty-state compact"><p>No published {type} profiles yet.</p></div>;
+  return (
+    <ul className={`storefront-client-grid storefront-client-grid-${type}`}>
+      {entries.map((entry) => (
+        <li key={entry.slug} className={`storefront-client-card storefront-client-card-${type}`}>
+          <div className={`storefront-client-logo storefront-client-media-${type}`}>
+            {entry.photoUrl ? <Image src={entry.photoUrl} fill alt="" sizes="160px" /> : (
+              <span className="storefront-client-initials" aria-hidden="true">{clientInitials(entry.title)}</span>
+            )}
+          </div>
+          <div className="storefront-client-meta">
+            <strong>{entry.title}</strong>
+            {(entry.subtitle || entry.role) && <span>{[entry.subtitle, entry.role].filter(Boolean).join(" · ")}</span>}
+            {entry.details && <p className="storefront-client-desc">{entry.details}</p>}
+            {entry.website && <a href={entry.website} target="_blank" rel="noreferrer">Visit website</a>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function OurWorksView({ locale }: { locale: Locale }) {
@@ -94,80 +120,60 @@ function OurWorksView({ locale }: { locale: Locale }) {
     return () => window.removeEventListener("hashchange", syncHash);
   }, []);
 
-  const activeView: "overview" | "clients" | "projects" =
+  const activeView: "overview" | "clients" | "partners" | "projects" =
     viewParam === "clients" || (!viewParam && hashView === "clients")
       ? "clients"
+      : viewParam === "partners" || (!viewParam && hashView === "partners")
+        ? "partners"
       : viewParam === "projects" || (!viewParam && hashView === "projects")
         ? "projects"
         : "overview";
 
-  const partners = Object.entries(pages)
-    .filter(([key]) => key.startsWith("partner-"))
-    .flatMap(([key, entry]) => {
+  const organizations = Object.entries(pages).flatMap(([key, entry]) => {
       const localized = entry[locale] || entry.en;
-      return localized ? [{ slug: key, ...localized }] : [];
+      if (!localized) return [];
+      const profile = localized.body.organizationProfile;
+      const type = organizationProfileType(key, profile?.type);
+      if (!type) return [];
+      return [{ slug: key, title: localized.title, type, details: profile?.details || localized.seo.description || "", subtitle: profile?.subtitle || "", role: profile?.role || "", website: profile?.website || "", photoUrl: profile?.photoUrl || localized.body.heroImage || "" }];
     });
+  const clients = organizations.filter((entry) => entry.type === "client");
+  const partners = organizations.filter((entry) => entry.type === "partner");
   const publishedProjects = portfolio.filter((p) => p.status === "published");
+  const base = href(locale, "our-works");
 
   return (
-    <section className="section-space">
+    <section className="section-space storefront-our-works-page">
       <div className="shell">
         <PageSubnav
           label="Our works navigation"
           items={[
-            { label: "Overview", href: href(locale, "our-works"), active: activeView === "overview" },
-            { label: "Clients", href: `${href(locale, "our-works")}?view=clients#clients`, active: activeView === "clients" },
-            { label: d.projects, href: `${href(locale, "our-works")}?view=projects#projects`, active: activeView === "projects" },
+            { label: "Overview", href: `${base}?view=overview#overview`, active: activeView === "overview" },
+            { label: d.projects, href: `${base}?view=projects#projects`, active: activeView === "projects" },
+            { label: "Clients", href: `${base}?view=clients#clients`, active: activeView === "clients" },
+            { label: "Partners", href: `${base}?view=partners#partners`, active: activeView === "partners" },
           ]}
         />
-        <PageIntro
-          label="Our Works"
-          title={activeView === "clients" ? "Clients & Partners" : d.projectsTitle}
-          description={
-            activeView === "clients"
-              ? "Organizations, residences, and partners we have worked with."
-              : publishedProjects.length
-                ? d.projectsPortfolioIntro
-                : d.projectsIntro
-          }
-        />
+        <div id="overview">
+          <PageIntro
+            label="Our Works"
+            title={activeView === "overview" ? "Our Works" : activeView === "projects" ? "Projects" : activeView === "clients" ? "Our Clients" : "Our Partners"}
+            description={activeView === "clients" ? "Organizations and residences we have worked with."
+              : activeView === "partners" ? "Trusted teams and organizations we work alongside."
+                : activeView === "projects" ? (publishedProjects.length ? d.projectsPortfolioIntro : d.projectsIntro)
+                  : "Explore completed projects, client relationships, and our trusted partners."}
+          />
+        </div>
         {(activeView === "overview" || activeView === "clients") && (
           <div id="clients" className="works-section">
-            <h2 className="subheading">Clients &amp; partners</h2>
-            {partners.length ? (
-              <ul className="storefront-client-grid">
-                {partners.map((partner) => (
-                  <li key={partner.slug} className="storefront-client-card">
-                    <div className="storefront-client-logo">
-                      {partner.body.heroImage ? (
-                        <Image
-                          src={partner.body.heroImage}
-                          fill
-                          alt=""
-                          sizes="160px"
-                        />
-                      ) : (
-                        <span className="storefront-client-initials" aria-hidden="true">
-                          {clientInitials(partner.title)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="storefront-client-meta">
-                      <strong>{partner.title}</strong>
-                      {partner.seo.description ? (
-                        <p className="storefront-client-desc">{partner.seo.description}</p>
-                      ) : (
-                        <span>Client &amp; partner</span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="empty-state compact">
-                <p>No client or partner profiles are currently published.</p>
-              </div>
-            )}
+            <h2 className="subheading">Our Clients</h2>
+            <OrganizationCards entries={clients} type="client" />
+          </div>
+        )}
+        {(activeView === "overview" || activeView === "partners") && (
+          <div id="partners" className="works-section">
+            <h2 className="subheading">Our Partners</h2>
+            <OrganizationCards entries={partners} type="partner" />
           </div>
         )}
         {(activeView === "overview" || activeView === "projects") && (
@@ -303,7 +309,7 @@ function PageContent({
   if (page === "services" && !slug)
     return (
       <>
-        <section className="section-space">
+        <section className="section-space storefront-services-page">
           <div className="shell">
             <PageSubnav
               label="Services navigation"

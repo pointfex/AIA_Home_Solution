@@ -22,5 +22,5 @@ export function useRemote<T>(path:string|null,initial?:{path:string;data:T}) {
   const seeded=seed!==undefined;
   useEffect(()=>{let active=true;if(!path||seeded)return;const controller=new AbortController();api<T>(path,"GET",undefined,controller.signal).then(result=>{if(active){setData(result);setError('');}}).catch(e=>{if(active&&!(e instanceof DOMException&&e.name==='AbortError')){setData(null);setError(formatAdminError(e));}}).finally(()=>{if(active){setLoading(false);setLoadedPath(path);}});return()=>{active=false;controller.abort();};},[path,revision,seeded]);
   const reload=useCallback(()=>{setLoading(true);setRevision(v=>v+1);},[]);
-  return {data:seed?seed.data:loadedPath===path?data:null,error:loadedPath===path?error:'',loading:!seeded&&!!path&&(loading||loadedPath!==path),reload};
+  return {data:seed?seed.data:loadedPath===path?data:null,setData,reload,error:loadedPath===path?error:'',loading:!seeded&&!!path&&(loading||loadedPath!==path)};
 }

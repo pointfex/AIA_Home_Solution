@@ -109,14 +109,14 @@ export function ProductQuickView({ product, locale, onClose }: {
           aria-label="Close Quick View" autoFocus><Icon name="close" /></button>
         {product.images.length ? <MediaGallery images={product.images} locale={locale} /> : <SolutionArt shape={product.illustration} />}
         <div>
-          <div className="card-meta-row">
+          <div className="card-meta-row quick-view-meta-row">
             <p className="section-label">Product details</p>
+            {product.brand && <p className="card-brand">{product.brand}</p>}
             <span className="availability-badge" data-status={product.availabilityStatus || "in-stock"}>
               {availabilityLabel(product.availabilityStatus)}
             </span>
           </div>
           <h2 id={titleId}>{product.name[locale]}</h2>
-          {product.brand && <p className="card-brand">{product.brand}</p>}
           {product.publicPrice?.amount.trim() ? (
             <p className="product-price product-price-detail" aria-label="Unit price">
               {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}

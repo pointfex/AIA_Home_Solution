@@ -2,6 +2,7 @@ import {reviewSchema,navigationSchema} from './editorial.ts';
 import {isInfoSlug} from "../info-routes.ts";
 import {z} from "zod";
 import {youtubeVideoId} from "./youtube.ts";
+import {organizationProfileTypes} from "./organization-profiles.ts";
 export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000).optional()}).strict().transform(({en})=>({en,bn:""}));
 export const slug=z.string().regex(/^[a-z0-9][a-z0-9-]{0,100}$/);
 export const imagePath=z.string().max(1000).regex(/^\/(?:api\/media\/[a-zA-Z0-9_-]+|(?:images|branding)\/[a-zA-Z0-9/_.-]+)$/).refine(v=>!v.includes(".."));
@@ -11,10 +12,11 @@ const boundedLocalized=(max:number)=>z.object({en:z.string().trim().max(max),bn:
 export const productPublicSchema=z.object({slug,category:slug,name:z.object({en:z.string().trim().min(1).max(160),bn:z.string().trim().max(160).optional()}).strict().transform(({en})=>({en,bn:""})),description:boundedLocalized(3000),illustration:z.enum(["linear","halo","lock","switch","sensor","camera","speaker","outdoor","network"]),images:z.array(mediaSchema.extend({alt:boundedLocalized(500)})).max(12),specifications:z.array(z.object({label:boundedLocalized(120),value:boundedLocalized(300)}).strict()).max(50),status:z.enum(["draft","published"]),contentKind:z.enum(["concept","verified-product"]),brand:z.string().trim().max(120).optional(),cameraType:z.string().trim().max(120).optional(),manufacturerUrl:z.url().max(2048).refine(s=>s.startsWith("https://")).optional(),collections:z.array(z.enum(["featured","new-arrivals","new-designs","hikvision"])).max(4).optional(),availabilityStatus:z.enum(["in-stock","pre-order","out-of-stock"]).default("in-stock"),priceVisibility:z.enum(["inherit","show","hide"]).default("inherit")}).strict();
 export const priceVisibilitySettingsInput=z.object({showPublicPrice:z.boolean(),expected:z.boolean()}).strict();
 export const productInput=z.object({id:z.string().optional(),revision:z.number().int().nonnegative(),sku:z.string().trim().min(1).max(80).refine(s=>!s.startsWith("DEMO-"),"Demo records cannot be saved as business products."),categoryId:z.string().min(1),unit:z.string().trim().min(1).max(20),editorial:productPublicSchema,unitPrice:moneyInput.optional(),sortOrder:z.number().int().min(0).max(100000).default(0)}).strict();
-export const categoryInput=z.object({id:z.string().optional(),slug,name:localized,description:localized,parentId:z.string().nullable(),revision:z.number().int().nonnegative(),publish:z.boolean(),sortOrder:z.number().int().nonnegative().default(0)}).strict();
+export const categoryInput=z.object({id:z.string().optional(),slug,name:localized,description:localized,parentId:z.string().nullable(),revision:z.number().int().nonnegative(),publish:z.boolean(),sortOrder:z.number().int().nonnegative().default(0),image:imagePath.nullable().optional(),visualIcon:z.enum(["lighting","automation","access","switches","sensors","security","audio","outdoor","layers"]).nullable().optional()}).strict();
 export const servicePublicSchema=z.object({slug,name:localized,description:localized,scope:z.array(localized).max(30),areas:z.array(slug).max(20),image:mediaSchema.optional(),status:z.enum(["draft","published"])}).strict();
 export const serviceInput=z.object({id:z.string().optional(),revision:z.number().int().nonnegative(),categoryId:z.string(),editorial:servicePublicSchema,relatedProductIds:z.array(z.string()).max(30).default([])}).strict();
 export const projectPublicSchema=z.object({slug,name:localized,category:localized,location:localized.nullable(),client:localized.optional(),scope:z.array(localized).max(30).optional(),deliverables:z.array(localized).max(30).optional(),cover:mediaSchema,gallery:z.array(mediaSchema).max(20),description:localized,areas:z.array(slug).max(20),status:z.enum(["draft","published"]),contentKind:z.enum(["concept","completed-project"])}).strict();
+export const organizationProfileSchema=z.object({type:z.enum(organizationProfileTypes),details:z.string().trim().max(3000).optional(),subtitle:z.string().trim().max(160).optional(),role:z.string().trim().max(160).optional(),sector:z.string().trim().max(160).optional(),location:z.string().trim().max(160).optional(),website:z.union([z.url().refine(value=>value.startsWith("https://")),z.literal("")]).optional().transform(value=>value||undefined),photoUrl:z.union([imagePath,z.literal(""),z.null()]).optional().transform(value=>value||undefined)}).strict();
 const optionalIsoDate=z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(()=>undefined));
 export const jobPublicSchema=z.object({slug,title:localized,team:localized,location:localized,description:localized,responsibilities:z.array(localized).max(30),requirements:z.array(localized).max(30),status:z.enum(['draft','published']),applicationsOpen:z.boolean().default(false),startDate:optionalIsoDate,closingDate:optionalIsoDate}).strict();
 export const heroYoutubeUrlInput=z.string().trim().max(2048).nullable().transform((value,ctx)=>{
@@ -35,7 +37,13 @@ const storefrontCtaHref=z.string().trim().min(1).max(2048).refine(value=>{
   }
 },"Use a site path beginning with / or an HTTPS URL.");
 const homepageCta=z.object({label:z.string().trim().min(1).max(80),href:storefrontCtaHref}).strict();
+export const homepageSectionIds=["spaces","catalogs","services","future","warranty","certificates","projects","partners","reviews"] as const;
+const homepageSectionSetting=z.object({visible:z.boolean().optional(),heading:z.string().trim().max(120).optional(),subtitle:z.string().trim().max(500).optional(),ctaLabel:z.string().trim().max(80).optional(),ctaHref:storefrontCtaHref.optional(),limit:z.number().int().min(1).max(20).optional()}).strict();
+const homepageSpace=z.object({id:slug,title:z.string().trim().min(1).max(100),description:z.string().trim().max(500),categoryId:slug.optional(),href:storefrontCtaHref.optional(),image:imagePath.optional(),visible:z.boolean(),published:z.boolean(),sortOrder:z.number().int().min(0).max(20)}).strict().refine(value=>Boolean(value.categoryId||value.href),{message:"Choose a category or destination link."});
+const futureTheme=z.object({heading:z.string().trim().max(120),body:z.string().trim().max(1000),cta:homepageCta.optional()}).strict();
+const warrantyCard=z.object({title:z.string().trim().min(1).max(120),description:z.string().trim().max(500),icon:z.enum(["clipboard","controls","shield"])}).strict();
 export const homepageSectionsSchema=z.object({
+  eyebrow:z.string().trim().max(80).optional(),
   headline:z.string().trim().min(1).max(180).optional(),
   subtitle:z.string().trim().max(1000).optional(),
   primaryCta:homepageCta.optional(),
@@ -44,6 +52,11 @@ export const homepageSectionsSchema=z.object({
   footerTagline:z.string().trim().max(500).optional(),
   footerCopyright:z.string().trim().max(200).optional(),
   footerAddressSummary:z.string().trim().max(240).optional(),
+  sectionOrder:z.array(z.enum(homepageSectionIds)).max(homepageSectionIds.length).refine(values=>new Set(values).size===values.length).optional(),
+  sections:z.partialRecord(z.enum(homepageSectionIds),homepageSectionSetting).optional(),
+  spaces:z.array(homepageSpace).max(20).refine(values=>new Set(values.map(value=>value.id)).size===values.length).optional(),
+  futureTheme:futureTheme.optional(),
+  warrantyCards:z.array(warrantyCard).length(3).optional(),
 }).strict();
 const publicPhone=z.string().trim().max(40).regex(/^(?:\+?[0-9() .-]*[0-9][0-9() .-]*)?$/,"Use a phone number or leave it blank.");
 export const officeLocationSchema=z.object({
@@ -89,7 +102,7 @@ export const certificateSchema = z.object({
   image: imagePath.optional(),
 }).strict();
 
-export const contentBodySchema=z.object({review:reviewSchema.optional(),navigation:navigationSchema.optional(),job:jobPublicSchema.optional(),project:projectPublicSchema.optional(),certificate:certificateSchema.optional(),copy:z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.string().max(15000),z.array(z.string().max(2000)).max(30)])).default({}),leadership:z.object({name:z.string().max(160),designation:z.string().max(160),biography:z.string().max(10000),photo:imagePath.optional()}).optional(),heroImage:imagePath.optional(),homepage:homepageSectionsSchema.optional(),officeLocation:officeLocationSchema.optional(),infoPage:infoPageSchema.optional(),hiddenSections:z.array(z.enum(["categories","services","projects","reviews","trust","cta"])).max(6).default([])}).strict();
+export const contentBodySchema=z.object({review:reviewSchema.optional(),navigation:navigationSchema.optional(),job:jobPublicSchema.optional(),project:projectPublicSchema.optional(),organizationProfile:organizationProfileSchema.optional(),certificate:certificateSchema.optional(),copy:z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.string().max(15000),z.array(z.string().max(2000)).max(30)])).default({}),leadership:z.object({name:z.string().max(160),designation:z.string().max(160),biography:z.string().max(10000),photo:imagePath.optional()}).optional(),heroImage:imagePath.optional(),homepage:homepageSectionsSchema.optional(),officeLocation:officeLocationSchema.optional(),infoPage:infoPageSchema.optional(),hiddenSections:z.array(z.enum(["categories","services","projects","reviews","trust","cta"])).max(6).default([])}).strict();
 // A malformed stored video URL must not hide the rest of the published homepage.
 export const publishedContentBodySchema=z.preprocess(raw=>{
   if(!raw||typeof raw!=="object"||!("homepage" in raw))return raw;
@@ -110,6 +123,8 @@ export const contentInput=z.object({
   }
   for(const locale of ["en"] as const){
     const body=input.body[locale];
+    if(body.organizationProfile&&input.kind!=="PAGE")ctx.addIssue({code:"custom",path:["body",locale,"organizationProfile"],message:"Client and partner profiles must be CMS pages."});
+    if(body.organizationProfile&&!input.title[locale].trim())ctx.addIssue({code:"custom",path:["title",locale],message:"A client or partner name is required."});
     if (body.infoPage && (input.kind !== "PAGE" || (input.slug !== "info" && !isInfoSlug(input.slug)))) {
       ctx.addIssue({code:"custom",path:["body",locale,"infoPage"],message:"Info content belongs on an Info page."});
     }

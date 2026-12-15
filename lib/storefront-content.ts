@@ -1,4 +1,5 @@
 import { publishedCatalogDomains } from "./catalog-taxonomy";
+import { organizationProfileType } from "./business/organization-profiles";
 import { parseGoogleMapsCoordinates, phoneHref } from "./business/contact-inquiry";
 import { youtubeVideoId } from "./business/youtube";
 import { dictionaries, type Locale } from "./i18n";
@@ -16,7 +17,7 @@ export function homepagePresentation(site: PublicSnapshot, body: HomeBody | unde
   const copy = { ...dictionaries.en, ...site.pages.global?.en?.body.copy, ...body?.copy } as typeof dictionaries.en;
   const fields = body?.homepage;
   return {
-    eyebrow: copy.intro,
+    eyebrow: fields?.eyebrow ?? copy.intro,
     headline: fields?.headline ?? `${copy.heroTitle} ${copy.heroAccent}`,
     subtitle: fields?.subtitle ?? copy.heroDescription,
     primaryCta: canonicalCta(fields?.primaryCta ?? { label: "Explore Catalogs", href: "/products" }),
@@ -61,7 +62,10 @@ export function homepageCollections(site: PublicSnapshot) {
     projects: site.portfolio.filter(({ status }) => status === "published"),
     partners: Object.keys(site.pages).sort().flatMap(slug => {
       const page = site.pages[slug]?.en;
-      return slug.startsWith("partner-") && page?.title.trim() ? [{ slug, ...page }] : [];
+      if (!page || !page.title.trim()) return [];
+      const profile = page.body.organizationProfile;
+      if (organizationProfileType(slug, profile?.type) !== "partner") return [];
+      return [{ slug, ...page, image: profile?.photoUrl || page.body.heroImage, details: profile?.details || page.seo.description }];
     }),
     reviews: site.reviews.filter(({ quote }) => quote.en.trim()),
   };

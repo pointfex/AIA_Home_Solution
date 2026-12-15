@@ -30,6 +30,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
  const [draft,setDraft]=useState<Draft|null>(null);
  const [formError,setFormError]=useState('');
  const [busy,setBusy]=useState(false);
+ const [imageUploading,setImageUploading]=useState(false);
  const [busyRowId,setBusyRowId]=useState<string|null>(null);
 
  const modalTitleId=useId();
@@ -97,7 +98,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
  }
 
  async function performSave(publish:boolean){
-  if(!draft||busy)return;
+  if(!draft||busy||imageUploading)return;
   const err=validateDraft(draft);
   if(err){setFormError(err);return;}
   setBusy(true);
@@ -151,7 +152,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
  }
 
  function handleSave(publish:boolean){
-  if(!draft||busy)return;
+  if(!draft||busy||imageUploading)return;
   const err=validateDraft(draft);
   if(err){setFormError(err);return;}
   if(publish){
@@ -348,7 +349,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
         const imageSrc=row.draft?.image?.src?.trim()||'';
 
         return (
-         <article key={row.id} className={`a-work-card ${isPublished?'is-published':'is-draft'}`}>
+         <article key={row.id} className={`a-work-card a-portfolio-row ${isPublished?'is-published':'is-draft'}`}>
           <div className="a-work-card-media">
            {imageSrc?(
             <Image src={imageSrc} alt="" width={116} height={84} unoptimized className="a-work-thumb"/>
@@ -375,19 +376,13 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
              </div>
              <h3>{title}</h3>
             </div>
-            <div className="a-register-actions a-work-actions">
-             <Button secondary disabled={rowBusy||!canUpdate} onClick={()=>open(row)}>
-              Edit
-             </Button>
-             <Button secondary={isPublished} disabled={rowBusy||!canPublish} onClick={()=>confirmPublish(row)}>
-              {isPublished?'Unpublish':'Publish'}
-             </Button>
-             <Button secondary danger disabled={rowBusy||!canArchive} onClick={()=>confirmDelete(row)}>
-              Delete
-             </Button>
-            </div>
            </div>
            {description&&<p className="a-work-desc">{description}</p>}
+          </div>
+          <div className="a-register-actions a-work-actions">
+           <Button secondary disabled={rowBusy||!canUpdate} onClick={()=>open(row)}>Edit</Button>
+           <Button secondary={isPublished} disabled={rowBusy||!canPublish} onClick={()=>confirmPublish(row)}>{isPublished?'Unpublish':'Publish'}</Button>
+           <Button secondary danger disabled={rowBusy||!canArchive} onClick={()=>confirmDelete(row)}>Delete</Button>
           </div>
          </article>
         );
@@ -401,7 +396,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
     <div
      className="a-modal-backdrop"
      onClick={event=>{
-      if(event.target===event.currentTarget&&!busy)setDraft(null);
+      if(event.target===event.currentTarget&&!busy&&!imageUploading)setDraft(null);
      }}
     >
      <section
@@ -412,7 +407,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
       aria-labelledby={modalTitleId}
       onKeyDown={event=>{
        dialog.onKeyDown(event);
-       if(event.key==='Escape'&&!busy){
+       if(event.key==='Escape'&&!busy&&!imageUploading){
         event.stopPropagation();
         setDraft(null);
        }
@@ -424,7 +419,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
         type="button"
         className="a-button a-button-secondary a-review-modal-close"
         aria-label="Close dialog"
-        disabled={busy}
+        disabled={busy||imageUploading}
         onClick={()=>setDraft(null)}
        >
         <Icon name="close"/>
@@ -541,6 +536,8 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
           src={draft.editorial.image?.src}
           actor={actor}
           disabled={busy}
+          instantPreview
+          onUploadingChange={setImageUploading}
           onChange={image=>setDraft({
            ...draft,
            editorial:{
@@ -576,11 +573,11 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
        {formError&&<p role="alert" className="a-validation a-review-modal-error">{formError}</p>}
 
        <footer className="a-modal-footer a-review-modal-footer">
-        <Button secondary disabled={busy} onClick={()=>setDraft(null)}>Cancel</Button>
+        <Button secondary disabled={busy||imageUploading} onClick={()=>setDraft(null)}>Cancel</Button>
         <button
          type="submit"
          className="a-button a-button-secondary"
-         disabled={busy||!hasAccess(actor,`services.${draft.id?'update':'create'}`)}
+         disabled={busy||imageUploading||!hasAccess(actor,`services.${draft.id?'update':'create'}`)}
         >
          {busy?'Saving…':'Save Draft'}
         </button>
@@ -588,7 +585,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
          <button
           type="button"
           className="a-button"
-          disabled={busy}
+          disabled={busy||imageUploading}
           onClick={()=>handleSave(true)}
          >
           {busy?'Publishing…':'Save & Publish'}
