@@ -1,31 +1,56 @@
 /* Site-wide brand values. The --ui-* aliases below adapt to the selected theme. */
 :root {
-  --sf-page: #f7f3ec;
-  --sf-white: #fcfaf6;
-  --sf-mineral: #efe9de;
-  --sf-hover: #e9e0d2;
-  --sf-border: #e4dccd;
-  --sf-ink: #1c1a17;
-  --sf-secondary: #5e574c;
-  --sf-muted: #72685a;
-  --sf-spruce: #1f3a34;
-  --sf-spruce-hover: #17302b;
-  --sf-spruce-tint: #e3ece8;
-  --sf-spruce-lift: #7fb09f;
-  --sf-spruce-tint-dark: #293d35;
-  --sf-copper: #b5603a;
-  --sf-copper-deep: #914524;
-  --sf-copper-tint: #f4e3d9;
-  --sf-copper-tint-dark: #3a2921;
-  --sf-copper-lift: #d98862;
-  --sf-amber: #d9a441;
-  --sf-dark: #14120f;
-  --sf-dark-elevated: #1c1a16;
-  --sf-dark-hover: #27231d;
-  --sf-dark-rule: #2e2a23;
-  --sf-dark-border: color-mix(in srgb, var(--sf-white) 15%, transparent);
-  --sf-dark-ink: #f1ece2;
-  --sf-dark-secondary: #c9bead;
+  --sf-page: #F9FAFB;
+  --sf-white: #FFFFFF;
+  --sf-mineral: #EEF5F6;
+  --sf-hover: #EEF5F6;
+  --sf-border: #DCE7E9;
+  --sf-ink: #142024;
+  --sf-secondary: #3E5056;
+  --sf-muted: #586C73;
+  --sf-spruce: #146C75;
+  --sf-spruce-hover: #0E555C;
+  --sf-spruce-tint: #EEF5F6;
+  --sf-spruce-lift: #2BA3AF;
+  --sf-spruce-tint-dark: #182B31;
+  --sf-copper: #0F5A62;
+  --sf-copper-deep: #0F5A62;
+  --sf-copper-tint: #E5F2F3;
+  --sf-copper-tint-dark: #182B31;
+  --sf-copper-lift: #38A3AD;
+  --sf-amber: #146C75;
+  --sf-dark: #0B1417;
+  --sf-sidebar: #0F1E22;
+  --sf-dark-elevated: #122025;
+  --sf-dark-hover: #182B31;
+  --sf-dark-rule: #1D3238;
+  --sf-dark-border: #1D3238;
+  --sf-dark-ink: #F1F6F7;
+  --sf-dark-secondary: #B8CCD0;
+  --font-display: var(--font-editorial), Georgia, serif;
+  --font-sans: var(--font-manrope), Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-hero: clamp(2.5rem, 5vw, 4.25rem);
+  --line-hero: 1.06;
+  --tracking-hero: -0.025em;
+  --text-h1: clamp(1.75rem, 3vw, 2.5rem);
+  --text-h2: var(--text-h1);
+  --line-heading: 1.15;
+  --tracking-heading: -0.02em;
+  --text-h3: clamp(1.125rem, 1.5vw, 1.375rem);
+  --line-h3: 1.3;
+  --text-lead: clamp(1rem, 1.25vw, 1.125rem);
+  --line-lead: 1.65;
+  --text-body: clamp(.9375rem, .96vw, 1rem);
+  --line-body: 1.6;
+  --text-ui: clamp(.875rem, .9vw, .9375rem);
+  --line-ui: 1.2;
+  --text-eyebrow: .75rem;
+  --tracking-eyebrow: .1em;
+  --text-caption: .8125rem;
+  --line-caption: 1.45;
+  --text-micro: .6875rem;
+  --tracking-meta: .02em;
   --sf-success: #316648;
   --sf-success-tint: #e4eee6;
   --sf-success-lift: #a7d2b3;
@@ -60,11 +85,11 @@
   --sf-space-8: 32px;
   --sf-reading-width: 68ch;
   --sf-target: 44px;
-  --sf-radius-control: 6px;
-  --sf-radius-icon: var(--sf-radius-control);
-  --sf-radius-card: 10px;
+  --sf-radius-control: 12px;
+  --sf-radius-icon: 12px;
+  --sf-radius-card: 16px;
   --sf-radius-panel: 16px;
-  --sf-radius-pill: 999px;
+  --sf-radius-pill: 9999px;
   --sf-shadow-rest: 0 2px 8px color-mix(in srgb, var(--sf-ink) 5%, transparent);
   --sf-shadow-hover: 0 8px 24px color-mix(in srgb, var(--sf-ink) 9%, transparent);
   --sf-focus-ring: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 30%, transparent);
@@ -84,6 +109,8 @@
 }
 html {
   color-scheme: light;
+  background: var(--ui-canvas);
+  overscroll-behavior-y: none;
   --ui-canvas: var(--sf-page);
   --ui-surface: var(--sf-white);
   --ui-ink: var(--sf-ink);
@@ -122,6 +149,11 @@ html {
 }
 html[data-theme="dark"] {
   color-scheme: dark;
+  --sf-page: #0B1417;
+  --sf-copper: #2BA3AF;
+  --sf-copper-deep: #48B4BE;
+  --sf-copper-lift: #48B4BE;
+  background: var(--ui-canvas);
   --ui-canvas: var(--sf-dark);
   --ui-surface: var(--sf-dark-elevated);
   --ui-ink: var(--sf-dark-ink);
@@ -145,6 +177,8 @@ html[data-theme="dark"] {
   --ui-info: var(--sf-info-lift);
   --ui-info-tint: var(--sf-info-tint-dark);
 }
+body { background: var(--ui-canvas); overscroll-behavior-y: none; }
+body:has(.storefront-footer) { background: var(--sf-dark); }
 
 :focus-visible {
   outline: 2px solid var(--ui-ink);
