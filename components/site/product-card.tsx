@@ -38,12 +38,10 @@ export function ProductCard({ product, locale, onQuickView }: {
         {product.contentKind === "concept" && <p className="card-type">{d.illustration}</p>}
         <h2>{product.name[locale]}</h2>
         <p>{product.description[locale]}</p>
-        {product.publicPrice?.amount.trim() ? (
+        {product.publicPrice?.amount.trim() && (
           <p className="product-price" aria-label="Unit price">
             {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
           </p>
-        ) : (
-          <p className="product-price-request">Request quotation</p>
         )}
         {product.manufacturerUrl && <a className="text-link manufacturer-source" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">Manufacturer reference</a>}
         <button type="button" className="text-link quick-view-trigger" onClick={onQuickView}>
@@ -117,12 +115,10 @@ export function ProductQuickView({ product, locale, onClose }: {
           </div>
           <h2 id={titleId}>{product.name[locale]}</h2>
           {product.brand && <p className="card-brand">{product.brand}</p>}
-          {product.publicPrice?.amount.trim() ? (
+          {product.publicPrice?.amount.trim() && (
             <p className="product-price product-price-detail" aria-label="Unit price">
               {formatPublicPrice(product.publicPrice.amount, product.publicPrice.currency)}
             </p>
-          ) : (
-            <p className="product-price-request">Request quotation</p>
           )}
           <p>{product.description[locale]}</p>
           {product.manufacturerUrl && <a className="text-link" href={product.manufacturerUrl} target="_blank" rel="noopener noreferrer">Manufacturer reference</a>}

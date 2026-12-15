@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, useContext, useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Icon } from "@/components/ui/icon";
 import { authClient } from "@/lib/auth-client";
 import { useCart } from "@/lib/cart";
@@ -12,9 +12,7 @@ import { Brand } from "./brand";
 import { usePublished } from "./published-provider";
 import { ThemeToggle } from "./theme-toggle";
 
-type Destination = { label: string; href: string };
-
-const works: Destination[] = [
+const works = [
   { label: "Overview", href: "/our-works" },
   { label: "Clients", href: "/our-works?view=clients#clients" },
   { label: "Projects", href: "/our-works?view=projects#projects" },
@@ -24,33 +22,49 @@ function matchesRoute(path: string, href: string) {
   return path === href || (href !== "/" && path.startsWith(`${href}/`));
 }
 
-function Disclosure({ label, name, className = "", active, lang, hover = false, iconOnly = false, children }: {
+type OpenDisclosure = { id: string; mode: "hover" | "pinned" | "restore-focus" } | null;
+const DisclosureContext = createContext<{
+  disclosure: OpenDisclosure;
+  setDisclosure: Dispatch<SetStateAction<OpenDisclosure>>;
+} | null>(null);
+
+function Disclosure({ label, name, className = "", active, lang, hover = false, inline = false, iconOnly = false, children }: {
   label: ReactNode;
   name?: string;
   className?: string;
   active?: boolean;
   lang?: string;
   hover?: boolean;
+  inline?: boolean;
   iconOnly?: boolean;
   children: (close: () => void, open: boolean) => ReactNode;
 }) {
-  const [mode, setMode] = useState<"hover" | "open" | "restore-focus" | null>(null);
+  const { disclosure, setDisclosure } = useContext(DisclosureContext)!;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const open = mode === "hover" || mode === "open";
+  const mode = disclosure?.id === id ? disclosure.mode : null;
+  const open = mode === "hover" || mode === "pinned";
 
   useEffect(() => {
     if (mode === "restore-focus") trigger.current?.focus({ preventScroll: true });
   }, [mode]);
 
+  function closeAndFocus() {
+    setDisclosure(current => current?.id === id ? { id, mode: "restore-focus" } : current);
+  }
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     function dismiss(event: PointerEvent) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setMode(null);
+      if (event.target instanceof Node && !root.current?.contains(event.target)) {
+        setDisclosure(current => current?.id === id ? null : current);
+      }
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.defaultPrevented) setMode(null);
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setDisclosure(current => current?.id === id ? null : current);
+      }
     }
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);
@@ -58,7 +72,7 @@ function Disclosure({ label, name, className = "", active, lang, hover = false, 
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("keydown", escape);
     };
-  }, [open]);
+  }, [id, inline, open, setDisclosure]);
 
   return (
     <div
@@ -66,21 +80,30 @@ function Disclosure({ label, name, className = "", active, lang, hover = false, 
       ref={root}
       lang={lang}
       onPointerEnter={(event) => {
-        if (hover && event.pointerType === "mouse") setMode((current) => current === "open" ? current : "hover");
+        if (hover && event.pointerType === "mouse") {
+          setDisclosure(current => current?.mode === "pinned" ? current : { id, mode: "hover" });
+        }
       }}
       onPointerLeave={() => {
         if (!root.current?.contains(document.activeElement)) {
-          setMode((current) => current === "hover" || current === "restore-focus" ? null : current);
+          setDisclosure(current => current?.id === id && current.mode === "hover" ? null : current);
         }
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setMode(null);
+        if (!inline && !event.currentTarget.contains(event.relatedTarget)) {
+          setDisclosure(current => current?.id === id ? null : current);
+        }
+      }}
+      onFocus={(event) => {
+        if (open && !trigger.current?.contains(event.target)) {
+          setDisclosure(current => current?.id === id && current.mode === "hover" ? { id, mode: "pinned" } : current);
+        }
       }}
       onKeyDown={(event) => {
         if (!open || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        setMode("restore-focus");
+        closeAndFocus();
       }}
     >
       <button
@@ -88,15 +111,16 @@ function Disclosure({ label, name, className = "", active, lang, hover = false, 
         type="button"
         className={iconOnly ? "storefront-disclosure-trigger storefront-icon-only" : "storefront-disclosure-trigger"}
         aria-label={name}
+        title={name}
         aria-expanded={open}
         aria-controls={id}
         data-active={active || undefined}
-        onClick={() => setMode((current) => current === "open" ? null : "open")}
+        onClick={() => setDisclosure(current => current?.id === id && current.mode === "pinned" ? null : { id, mode: "pinned" })}
       >
         {label} {!iconOnly && <Icon name="chevron" />}
       </button>
       <div id={id} className="storefront-disclosure-panel" data-open={open} hidden={!open}>
-        <div className="storefront-disclosure-content">{children(() => setMode("restore-focus"), open)}</div>
+        <div className="storefront-disclosure-content">{children(closeAndFocus, open)}</div>
       </div>
     </div>
   );
@@ -109,7 +133,7 @@ function ProductCategories({ close }: { close: () => void }) {
 
   return (
     <>
-      <Link href="/products" onNavigate={close}>All products</Link>
+      <Link className="storefront-nav-overview" href="/products" onNavigate={close}>All products <Icon name="arrow" /></Link>
       {roots.length === 0 ? (
         <p className="storefront-nav-empty">No categories available yet</p>
       ) : (
@@ -175,34 +199,29 @@ function Navigation({ path, info, close }: { path: string; info: InfoNavigation;
   const mobile = Boolean(close);
 
   function link(label: string, href: string, dismiss = close) {
-    return <Link href={href} aria-current={path === href ? "page" : undefined} onNavigate={dismiss}>{label}</Link>;
-  }
-
-  function group(label: string, destinations: Destination[]) {
-    return (
-      <Disclosure label={label} hover={!mobile} active={destinations.some(({ href }) => matchesRoute(path, href))}>
-        {(dismiss) => destinations.map(({ label, href }) => (
-          <div key={href}>{link(label, href, close ?? dismiss)}</div>
-        ))}
-      </Disclosure>
-    );
+    return <Link href={href} data-active={matchesRoute(path, href) || undefined}
+      aria-current={path === href ? "page" : undefined} onNavigate={dismiss}>{label}</Link>;
   }
 
   return (
     <>
       {link("Home", "/")}
-      <Disclosure label="Products" hover={!mobile} active={matchesRoute(path, "/products")}>
+      <Disclosure className="storefront-product-disclosure" label="Product" hover={!mobile} inline={mobile} active={matchesRoute(path, "/products")}>
         {(dismiss) => <ProductCategories close={close ?? dismiss} />}
       </Disclosure>
-      {link("Services", "/services")}
-      {group("Our Works", works)}
-      {link("Careers", "/careers")}
-      {link("Contact", "/contact")}
+      {link("Service", "/services")}
+      <Disclosure label="Our Works" hover={!mobile} inline={mobile} active={matchesRoute(path, "/our-works") || matchesRoute(path, "/projects")}>
+        {(dismiss) => works.map(({ label, href }) => (
+          <Link key={href} href={href} onNavigate={close ?? dismiss}>{label}</Link>
+        ))}
+      </Disclosure>
+      {link("Career", "/careers")}
+      {link("Contact Us", "/contact")}
       <Disclosure className="storefront-info-disclosure" lang={info.locale}
-        label={<span>{info.label}</span>} hover={!mobile} active={matchesRoute(path, info.href)}>
+        label={<span>{info.label}</span>} hover={!mobile} inline={mobile} active={matchesRoute(path, info.href)}>
         {(dismiss) => (
           <>
-            <Link className="storefront-info-overview" href={info.href} aria-current={path === info.href ? "page" : undefined}
+            <Link className="storefront-nav-overview" href={info.href} aria-current={path === info.href ? "page" : undefined}
               onNavigate={close ?? dismiss}>
               <span>{info.overview}</span><Icon name="arrow" />
             </Link>
@@ -237,18 +256,17 @@ function QuoteCart({ active }: { active: boolean }) {
 
   return (
     <Link href="/cart" className="storefront-cart" data-cart-target aria-current={active ? "page" : undefined}
+      title="Quotation cart"
       aria-label={`Quotation cart, ${count} ${count === 1 ? "item" : "items"}`}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3" />
-      </svg>
-      <span className="storefront-cart-count" aria-live="polite">{count > 99 ? "99+" : count}</span>
+      <Icon name="cart" />
+      <span className="storefront-cart-count" data-empty={count === 0} aria-live="polite">{count > 99 ? "99+" : count}</span>
     </Link>
   );
 }
 
 function LoginLink() {
   return (
-    <Link className="storefront-account" href="/login" aria-label="Sign in or create an account">
+    <Link className="storefront-account" href="/login" title="Sign in or create an account" aria-label="Sign in or create an account">
       <Icon name="user" />
     </Link>
   );
@@ -314,24 +332,33 @@ export function Header({ info }: { info: InfoNavigation }) {
   const path = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const drawerClose = useRef<HTMLButtonElement>(null);
   const drawerId = useId();
-  const [open, setOpen] = useState(false);
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  const [disclosure, setDisclosure] = useState<OpenDisclosure>(null);
+  const [previousPath, setPreviousPath] = useState(path);
+  if (path !== previousPath) {
+    setPreviousPath(path);
+    setDisclosure(null);
+  }
+  const open = drawerPath === path;
   const [scrolled, setScrolled] = useState(false);
   const close = () => dialog.current?.close();
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)");
-    function dismissOnDesktop() {
+    function resetMenus() {
+      setDisclosure(null);
       if (desktop.matches) dialog.current?.close();
     }
     function updateScroll() {
       setScrolled(window.scrollY > 0);
     }
     updateScroll();
-    desktop.addEventListener("change", dismissOnDesktop);
+    desktop.addEventListener("change", resetMenus);
     window.addEventListener("scroll", updateScroll, { passive: true });
     return () => {
-      desktop.removeEventListener("change", dismissOnDesktop);
+      desktop.removeEventListener("change", resetMenus);
       window.removeEventListener("scroll", updateScroll);
     };
   }, []);
@@ -342,51 +369,57 @@ export function Header({ info }: { info: InfoNavigation }) {
 
   return (
     <header className="storefront-header" lang="en" data-scrolled={scrolled} data-custom-logo={customLogo || undefined}>
-      <div className="storefront-wrap storefront-nav-row">
-        <Brand locale="en" appearance="theme" />
-        <nav className="storefront-desktop-nav" aria-label="Primary navigation" key={path}><Navigation path={path} info={info} /></nav>
-        <div className="storefront-nav-actions">
-          <Disclosure key={`search:${path}`} className="storefront-search-menu" name="Search products" iconOnly label={<Icon name="search" />}>
-            {(dismiss, searchOpen) => searchOpen && (
-              <Suspense fallback={null}><ProductSearch close={dismiss} /></Suspense>
-            )}
-          </Disclosure>
-          <ThemeToggle />
-          <QuoteCart active={path === "/cart"} />
-          {connected ? <ConnectedAccount key={`account:${path}`} /> : <LoginLink />}
-          <button className="storefront-menu-trigger" type="button" ref={trigger}
-            aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open}
-            aria-controls={drawerId} onClick={() => {
-              dialog.current?.showModal();
-              setOpen(true);
-            }}>
-            <Icon name="menu" />
-          </button>
-        </div>
-      </div>
-      <dialog
-        ref={dialog}
-        id={drawerId}
-        className="storefront-drawer"
-        aria-labelledby={`${drawerId}-title`}
-        onClose={() => {
-          setOpen(false);
-          trigger.current?.focus({ preventScroll: true });
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) close();
-        }}
-      >
-        <div className="storefront-drawer-content">
-          <div className="storefront-drawer-head">
-            <h2 id={`${drawerId}-title`}>Menu</h2>
-            <div className="storefront-drawer-actions">
-              <button type="button" aria-label="Close menu" onClick={close}><Icon name="close" /></button>
+      <DisclosureContext.Provider value={{ disclosure, setDisclosure }}>
+        <div className="storefront-wrap storefront-nav-row">
+          <Brand locale="en" appearance="theme" />
+          <nav className="storefront-desktop-nav" aria-label="Primary navigation"><Navigation path={path} info={info} /></nav>
+          <div className="storefront-nav-actions">
+            <Disclosure className="storefront-search-menu" name="Search products" iconOnly label={<Icon name="search" />}>
+              {(dismiss, searchOpen) => searchOpen && (
+                <Suspense fallback={null}><ProductSearch close={dismiss} /></Suspense>
+              )}
+            </Disclosure>
+            <ThemeToggle className="storefront-desktop-theme" />
+            <QuoteCart active={path === "/cart"} />
+            <div className="storefront-account-slot">
+              {connected ? <ConnectedAccount /> : <LoginLink />}
             </div>
+            <button className="storefront-menu-trigger" type="button" ref={trigger}
+              aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open}
+              aria-controls={drawerId} onClick={() => {
+                setDisclosure(null);
+                dialog.current?.showModal();
+                drawerClose.current?.focus();
+                setDrawerPath(path);
+              }}>
+              <Icon name="menu" />
+            </button>
           </div>
-          {open && <nav aria-label="Mobile navigation"><Navigation path={path} info={info} close={close} /></nav>}
         </div>
-      </dialog>
+        <dialog
+          ref={dialog}
+          id={drawerId}
+          className="storefront-drawer"
+          aria-labelledby={`${drawerId}-title`}
+          onClose={() => {
+            setDrawerPath(null);
+            setDisclosure(null);
+            trigger.current?.focus({ preventScroll: true });
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) close();
+          }}
+        >
+          <div className="storefront-drawer-content">
+            <div className="storefront-drawer-head">
+              <h2 id={`${drawerId}-title`}>Menu</h2>
+              <button ref={drawerClose} type="button" aria-label="Close menu" onClick={close}><Icon name="close" /></button>
+            </div>
+            {open && <nav aria-label="Mobile navigation"><Navigation path={path} info={info} close={close} /></nav>}
+            <ThemeToggle className="storefront-drawer-theme" showLabel />
+          </div>
+        </dialog>
+      </DisclosureContext.Provider>
     </header>
   );
 }

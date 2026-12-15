@@ -91,6 +91,7 @@ export function RequestFlow({ locale }: { locale: Locale }) {
       key={locale + ":" + entryKey + ":" + languageRevision}
       locale={locale}
       entryKey={entryKey}
+      fromCart={entry === "cart"}
       initialProducts={initialProducts}
       initialServices={
         entry === "service" && selectedService ? [selectedService.slug] : []
@@ -103,6 +104,7 @@ export function RequestFlow({ locale }: { locale: Locale }) {
 function RequestForm({
   locale,
   entryKey,
+  fromCart,
   initialProducts,
   initialServices,
   initialCustom,
@@ -110,6 +112,7 @@ function RequestForm({
 }: {
   locale: Locale;
   entryKey: string;
+  fromCart: boolean;
   initialProducts: CartLine[];
   initialServices: string[];
   initialCustom: boolean;
@@ -284,7 +287,7 @@ function RequestForm({
             ? " (" + d.illustration + ")"
             : ""),
         quantity: line.quantity,
-        price: publicLinePrice(publicProducts.find(p=>p.slug===line.id)?.publicPrice,line.quantity),
+        price: fromCart ? undefined : publicLinePrice(publicProducts.find(p=>p.slug===line.id)?.publicPrice,line.quantity),
       })),
       services: [
         ...draft.services.map(
@@ -303,7 +306,7 @@ function RequestForm({
     setPrinting(true);
     setDocumentData(null);
     try {
-      const response=await fetch('/api/catalog',{cache:'no-store'});
+      const response=await fetch(fromCart ? '/api/catalog?view=availability' : '/api/catalog',{cache:'no-store'});
       if(!response.ok)throw new Error('Catalog unavailable');
       const latest=await response.json() as PublicCatalogPrices;
       if(!Array.isArray(latest.products))throw new Error('Catalog unavailable');
@@ -311,7 +314,7 @@ function RequestForm({
       setDocumentData(documentSnapshot(latest.products));
     } catch {
       setPrinting(false);
-      setResult('Could not verify the latest public prices. Please retry the PDF download.');
+      setResult('Could not verify the latest catalog information. Please retry the PDF download.');
       return;
     }
     // Wait for the portal and letterhead image before opening the print dialog.

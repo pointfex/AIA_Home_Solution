@@ -11,7 +11,7 @@ export function SolutionArt({
   return (
     <div className={`solution-art shape-${shape}`} aria-hidden="true">
       <svg viewBox="0 0 400 300" fill="none">
-        <g stroke="var(--sf-dark-secondary)" strokeWidth="1.5" fill="var(--sf-spruce)">
+        <g stroke="var(--sf-dark-secondary)" strokeWidth="1.5" fill="var(--sf-espresso)">
           {shape === "lock" && (
             <>
               <rect x="165" y="35" width="70" height="235" rx="13" />
@@ -21,7 +21,7 @@ export function SolutionArt({
                 width="48"
                 height="72"
                 rx="5"
-                fill="var(--sf-spruce-hover)"
+                fill="var(--sf-espresso-hover)"
               />
               <circle cx="200" cy="83" r="10" />
               <path d="M187 157h89v16h-89z" />
@@ -35,7 +35,7 @@ export function SolutionArt({
               <path d="M172 72v156m55-156v156" />
               <path
                 d="M138 199h14m38 0h15m39 0h15"
-                stroke="var(--sf-copper-lift)"
+                stroke="var(--sf-bronze-lift)"
                 strokeWidth="3"
               />
             </>
@@ -78,7 +78,7 @@ export function SolutionArt({
             <>
               <path d="M172 113h56v141h-56z" />
               <path d="M156 91h88v30h-88z" />
-              <path d="M163 121h74v14h-74z" fill="var(--sf-copper-tint)" />
+              <path d="M163 121h74v14h-74z" fill="var(--sf-bronze-tint)" />
               <ellipse cx="200" cy="255" rx="61" ry="5" opacity=".35" />
             </>
           )}
@@ -88,7 +88,7 @@ export function SolutionArt({
               <path d="M122 152V74m156 78V74" strokeWidth="7" />
               <path
                 d="M122 191h9m14 0h9m14 0h9"
-                stroke="var(--sf-copper-lift)"
+                stroke="var(--sf-bronze-lift)"
                 strokeWidth="4"
               />
               <path d="M223 183h51v17h-51z" />

@@ -67,6 +67,17 @@ test('homepage and office drafts validate their visual fields and tolerate a bro
   assert.equal(recovered.homepage.headline,homepage.headline);
   assert.equal(recovered.heroImage,home.body.en.heroImage);
   assert.equal(contentInput.safeParse({...home,slug:'about'}).success,false);
+  const mediaOnly = { headline: '  ', subtitle: '', primaryCta: null, secondaryCta: null, videoOverlay: {} };
+  assert.deepEqual(publishedContentBodySchema.parse({ homepage: mediaOnly }).homepage, {
+    ...mediaOnly, headline: '',
+  });
+  const videoOverlay = { headline: 'Video only', secondaryCta: { label: 'Visit', href: '/services' } };
+  const split = contentInput.parse({ ...home, body: { en: { homepage: { ...homepage, videoOverlay } } } });
+  assert.deepEqual(split.body.en.homepage.videoOverlay, videoOverlay);
+  assert.equal(split.body.en.homepage.headline, homepage.headline);
+  for (const secondaryCta of [{ label: '', href: '/services' }, { label: 'Go', href: '' }, { label: 'Go', href: '//example.com' }]) {
+    assert.equal(contentInput.safeParse({ ...home, body: { en: { homepage: { videoOverlay: { secondaryCta } } } } }).success, false);
+  }
 
   const officeLocation={address:'Dhaka',phone:'+8801700000000',whatsapp:'+8801700000000',email:'office@example.com',coordinates:{latitude:23.81,longitude:90.41}};
   const contact={...home,slug:'contact',body:{en:{officeLocation},bn:{}}};

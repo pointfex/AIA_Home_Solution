@@ -5,7 +5,7 @@ import Link from "next/link";
 import Script from "next/script";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { homepagePresentation } from "@/lib/storefront-content";
+import { homepageHeroPoster, homepagePresentation } from "@/lib/storefront-content";
 import { usePublished } from "./published-provider";
 
 type YouTubePlayer = {
@@ -25,9 +25,10 @@ type YouTubeWindow = Window & {
   };
 };
 
-function HeroVideo({ videoId, onFailure }: { videoId: string; onFailure: () => void }) {
+function HeroVideo({ videoId, ready, onPlayback, onFailure }: {
+  videoId: string; ready: boolean; onPlayback: () => void; onFailure: () => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const host = container.current;
@@ -52,9 +53,10 @@ function HeroVideo({ videoId, onFailure }: { videoId: string; onFailure: () => v
     const deadline = window.setTimeout(onFailure, 12_000);
     function syncPlayback(state: number) {
       if (!active) return;
-      const playing = state === 1; // YouTube's PLAYING state
-      if (playing) window.clearTimeout(deadline);
-      setReady(playing);
+      if (state === 1) { // YouTube's PLAYING state
+        window.clearTimeout(deadline);
+        onPlayback();
+      }
     }
     // The external loader can finish before the player constructor is available.
     const waitForPlayer = window.setInterval(() => {
@@ -86,7 +88,7 @@ function HeroVideo({ videoId, onFailure }: { videoId: string; onFailure: () => v
       player?.destroy();
       iframe.remove();
     };
-  }, [videoId, onFailure]);
+  }, [videoId, onPlayback, onFailure]);
 
   return <>
     <Script src="https://www.youtube.com/iframe_api" strategy="afterInteractive" onError={onFailure} />
@@ -96,15 +98,25 @@ function HeroVideo({ videoId, onFailure }: { videoId: string; onFailure: () => v
 
 export function Hero({ preview }: { preview?: ReturnType<typeof homepagePresentation> } = {}) {
   const site = usePublished();
-  const { eyebrow, headline, subtitle, primaryCta, secondaryCta, image, videoId } = preview ?? homepagePresentation(site);
+  const { photo, video, image, videoId } = preview ?? homepagePresentation(site);
   const previewTitle = useId();
   const titleId = preview ? previewTitle : "storefront-hero-title";
   const Heading = preview ? "h3" : "h1";
   const [failedVideoId, setFailedVideoId] = useState<string | null>(null);
+  const [startedVideoId, setStartedVideoId] = useState<string | null>(null);
   const [prefersMotion, setPrefersMotion] = useState(false);
   const [playbackChoice, setPlaybackChoice] = useState<boolean>();
   const playing = Boolean(videoId && videoId !== failedVideoId && (playbackChoice ?? (!preview && prefersMotion)));
-  const onVideoFailure = useCallback(() => setFailedVideoId(videoId), [videoId]);
+  const videoVisible = playing && startedVideoId === videoId;
+  const onVideoPlayback = useCallback(() => setStartedVideoId(videoId), [videoId]);
+  const onVideoFailure = useCallback(() => {
+    setFailedVideoId(videoId);
+    setStartedVideoId(null);
+  }, [videoId]);
+  const { headline, subtitle, primaryCta, secondaryCta } = videoVisible ? video : photo;
+  const actions = [primaryCta, secondaryCta] as const;
+  const hasActions = actions.some(cta => cta?.label.trim() && cta.href.trim());
+  const hasOverlay = Boolean(headline.trim() || subtitle.trim() || hasActions);
 
   useEffect(() => {
     if (!videoId) return;
@@ -116,36 +128,42 @@ export function Hero({ preview }: { preview?: ReturnType<typeof homepagePresenta
   }, [videoId]);
 
   return (
-    <section className="storefront-hero" aria-labelledby={titleId}>
+    <section className="storefront-hero" data-preview={preview ? true : undefined}
+      data-panorama={(!videoVisible && image === homepageHeroPoster) || undefined}
+      aria-labelledby={titleId}>
+      <div className="storefront-hero-media" aria-hidden="true">
+        <div className="storefront-hero-backdrop">
+          <Image src={image} alt="" fill sizes={preview ? "(max-width: 768px) 100vw, 75vw" : "100vw"} fetchPriority={preview ? "auto" : "high"} loading="eager" />
+        </div>
+        {playing && videoId && <HeroVideo key={videoId} videoId={videoId} ready={videoVisible}
+          onPlayback={onVideoPlayback} onFailure={onVideoFailure} />}
+        {hasOverlay && <div className="storefront-hero-scrim" />}
+      </div>
       <div className="storefront-wrap storefront-hero-inner">
-        <div className="storefront-hero-copy">
-          <p className="storefront-eyebrow">{eyebrow}</p>
-          <Heading className="storefront-hero-heading" id={titleId}>{headline}</Heading>
-          {subtitle && <p className="storefront-hero-description">{subtitle}</p>}
-          <div className="storefront-hero-actions">
-            {preview ? <>
-              <span className="storefront-button">{primaryCta.label} <Icon name="arrow" /></span>
-              <span className="storefront-button storefront-button-outline">{secondaryCta.label}</span>
-            </> : <>
-              <Link className="storefront-button" href={primaryCta.href}>{primaryCta.label} <Icon name="arrow" /></Link>
-              <Link className="storefront-button storefront-button-outline" href={secondaryCta.href}>{secondaryCta.label}</Link>
-            </>}
-            {videoId && (
-              <button className="storefront-video-toggle" type="button" onClick={() => {
-                setFailedVideoId(null);
-                setPlaybackChoice(!playing);
-              }}>
-                <Icon name={playing ? "pause" : "play"} /> {playing ? "Stop video" : "Play video"}
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="storefront-hero-media">
-          <div className="storefront-hero-backdrop" aria-hidden="true">
-            <Image src={image} alt="" fill sizes="(max-width: 767px) 100vw, 55vw" fetchPriority={preview ? "auto" : "high"} loading="eager" />
-          </div>
-          {playing && videoId && <HeroVideo key={videoId} videoId={videoId} onFailure={onVideoFailure} />}
-        </div>
+        {hasOverlay ? <div className="storefront-hero-copy">
+          <Heading className={headline.trim() ? "storefront-hero-heading" : "sr-only"} id={titleId}>
+            {headline.trim() || site.company.name}
+          </Heading>
+          {subtitle.trim() && <p className="storefront-hero-description">{subtitle}</p>}
+          {hasActions && <div className="storefront-hero-actions">
+            {actions.map((cta, index) => {
+              if (!cta?.label.trim() || !cta.href.trim()) return null;
+              const className = `storefront-button${index === 1 ? " storefront-button-outline" : ""}`;
+              return preview
+                ? <span key={index} className={className}>{cta.label} <Icon name="arrow" /></span>
+                : <Link key={index} className={className} href={cta.href}>{cta.label} <Icon name="arrow" /></Link>;
+            })}
+          </div>}
+        </div> : <Heading className="sr-only" id={titleId}>{site.company.name}</Heading>}
+        {videoId && (
+          <button className="storefront-video-toggle" type="button" onClick={() => {
+            setFailedVideoId(null);
+            setStartedVideoId(null);
+            setPlaybackChoice(!playing);
+          }}>
+            <Icon name={playing ? "pause" : "play"} /> {playing ? "Stop video" : "Play video"}
+          </button>
+        )}
       </div>
     </section>
   );

@@ -13,7 +13,7 @@ html[data-theme="dark"] .brand-appearance-theme .brand-on-dark { display: block;
 .branded-loading { display: grid; place-items: center; min-height: clamp(220px, 32svh, 310px); padding: 24px; color: var(--foreground); background: var(--background); }
 .branded-loading-compact { min-height: 220px; }
 .branded-loading-visual { display: block; width: clamp(132px, 26vw, 176px); max-width: 100%; opacity: 0; animation: brand-loading-appear 160ms ease-out 120ms both; }
-.brand-edge-light { pointer-events: none; position: absolute; inset: 0; opacity: .85; background: linear-gradient(105deg, transparent 34%, var(--sf-copper-lift) 44%, var(--sf-copper-tint) 49%, var(--sf-copper-lift) 54%, transparent 64%); background-size: 200% 100%; background-position: 130% 50%; -webkit-mask: var(--brand-edge-mask) center / contain no-repeat; mask: var(--brand-edge-mask) center / contain no-repeat; animation: brand-edge-travel 6s ease-in-out infinite; }
+.brand-edge-light { pointer-events: none; position: absolute; inset: 0; opacity: .85; background: linear-gradient(105deg, transparent 34%, var(--sf-bronze-lift) 44%, var(--sf-bronze-tint) 49%, var(--sf-bronze-lift) 54%, transparent 64%); background-size: 200% 100%; background-position: 130% 50%; -webkit-mask: var(--brand-edge-mask) center / contain no-repeat; mask: var(--brand-edge-mask) center / contain no-repeat; animation: brand-edge-travel 6s ease-in-out infinite; }
 @keyframes brand-edge-travel { 0% { background-position: 130% 50%; } 100% { background-position: -30% 50%; } }
 @keyframes brand-loading-appear { from { opacity: 0; } to { opacity: 1; } }
 @supports not (mask-image: url("")) { .brand-edge-light { display: none; } }
@@ -89,7 +89,7 @@ html[data-theme="dark"] .aia-preloader {
   inset: 0 auto 0 0;
   width: 55%;
   border-radius: inherit;
-  background: linear-gradient(90deg, transparent, var(--sf-brass, var(--sf-copper)), transparent);
+  background: linear-gradient(90deg, transparent, var(--sf-brass, var(--sf-bronze)), transparent);
   animation: aia-preloader-sweep 1.2s ease-in-out infinite;
 }
 @keyframes aia-preloader-enter {

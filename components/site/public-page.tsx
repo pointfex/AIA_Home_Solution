@@ -305,6 +305,11 @@ function PageContent({
       <>
         <section className="section-space">
           <div className="shell">
+            <PageIntro
+              label={d.services}
+              title={d.servicesTitle}
+              description={d.servicesIntro}
+            />
             <PageSubnav
               label="Services navigation"
               current={href(locale, "services")}
@@ -319,11 +324,6 @@ function PageContent({
                   href: `${href(locale, "services")}?${new URLSearchParams({ category: c.id })}`,
                 })),
               ]}
-            />
-            <PageIntro
-              label={d.services}
-              title={d.servicesTitle}
-              description={d.servicesIntro}
             />
             <Suspense fallback={<BrandedLoading compact />}>
               <ServiceCatalog

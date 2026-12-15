@@ -2,26 +2,44 @@ import { publishedCatalogDomains } from "./catalog-taxonomy";
 import { parseGoogleMapsCoordinates, phoneHref } from "./business/contact-inquiry";
 import { youtubeVideoId } from "./business/youtube";
 import { dictionaries, type Locale } from "./i18n";
-import { media } from "./public-content";
 import type { PublishedPage, PublicSnapshot } from "./public-snapshot";
 
 type HomeBody = PublishedPage["body"];
+type HomeOverlay = Pick<NonNullable<HomeBody["homepage"]>, "headline" | "subtitle" | "primaryCta" | "secondaryCta">;
 
-function canonicalCta<T extends { href: string }>(cta: T): T {
+export const homepageHeroPoster = "/images/daylight-dining-hero.webp";
+
+function canonicalCta(cta: HomeOverlay["primaryCta"]) {
+  if (!cta) return null;
+  if (!cta.href.trim()) return cta;
   const href = cta.href.replace(/^\/(?:en|bn)(?=\/|\?|#|$)/, "");
+  if (href.startsWith("//")) return cta;
   return { ...cta, href: !href || href.startsWith("?") || href.startsWith("#") ? `/${href}` : href };
 }
 
+function heroOverlay(fields?: HomeOverlay, fallback?: HomeOverlay) {
+  const { headline = fallback?.headline ?? "", subtitle = fallback?.subtitle ?? "",
+    primaryCta = fallback?.primaryCta, secondaryCta = fallback?.secondaryCta } = fields ?? {};
+  return { headline, subtitle, primaryCta: canonicalCta(primaryCta), secondaryCta: canonicalCta(secondaryCta) };
+}
+
 export function homepagePresentation(site: PublicSnapshot, body: HomeBody | undefined = site.pages.home?.en?.body) {
-  const copy = { ...dictionaries.en, ...site.pages.global?.en?.body.copy, ...body?.copy } as typeof dictionaries.en;
+  const overrides = { ...site.pages.global?.en?.body.copy, ...body?.copy } as Partial<typeof dictionaries.en>;
+  const copy = { ...dictionaries.en, ...overrides };
   const fields = body?.homepage;
+  const stockPhoto = !body?.heroImage || body.heroImage === homepageHeroPoster;
+  const photoDefaults = {
+    headline: overrides.heroTitle !== undefined || overrides.heroAccent !== undefined
+      ? `${copy.heroTitle} ${copy.heroAccent}` : stockPhoto ? "Modern Living with Smart Control" : "",
+    subtitle: overrides.heroDescription ?? (stockPhoto ? "Lighting, access, security and automation designed around your everyday life." : ""),
+    primaryCta: stockPhoto ? { label: "Explore Products", href: "/products" } : null,
+    secondaryCta: stockPhoto ? { label: "Request a Quotation", href: "/request?entry=direct&type=quotation" } : null,
+  };
   return {
-    eyebrow: copy.intro,
-    headline: fields?.headline ?? `${copy.heroTitle} ${copy.heroAccent}`,
-    subtitle: fields?.subtitle ?? copy.heroDescription,
-    primaryCta: canonicalCta(fields?.primaryCta ?? { label: "Explore Catalogs", href: "/products" }),
-    secondaryCta: canonicalCta(fields?.secondaryCta ?? { label: "Request Quotation", href: "/request?entry=direct&type=quotation" }),
-    image: body?.heroImage ?? media.home.src,
+    photo: heroOverlay(fields, photoDefaults),
+    // Existing CMS entries used their saved photo fields for both media types.
+    video: heroOverlay(fields?.videoOverlay ?? fields),
+    image: body?.heroImage ?? homepageHeroPoster,
     videoId: fields?.heroYoutubeUrl === undefined ? site.heroYoutubeId : youtubeVideoId(fields.heroYoutubeUrl),
     footerTagline: fields?.footerTagline ?? copy.footerCopy,
     footerCopyright: fields?.footerCopyright ?? "© 2026 AI Home Solution BD Limited",

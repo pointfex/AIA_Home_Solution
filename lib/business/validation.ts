@@ -35,11 +35,14 @@ const storefrontCtaHref=z.string().trim().min(1).max(2048).refine(value=>{
   }
 },"Use a site path beginning with / or an HTTPS URL.");
 const homepageCta=z.object({label:z.string().trim().min(1).max(80),href:storefrontCtaHref}).strict();
-export const homepageSectionsSchema=z.object({
-  headline:z.string().trim().min(1).max(180).optional(),
+const homepageOverlaySchema=z.object({
+  headline:z.string().trim().max(180).optional(),
   subtitle:z.string().trim().max(1000).optional(),
-  primaryCta:homepageCta.optional(),
-  secondaryCta:homepageCta.optional(),
+  primaryCta:homepageCta.nullable().optional(),
+  secondaryCta:homepageCta.nullable().optional(),
+}).strict();
+export const homepageSectionsSchema=homepageOverlaySchema.extend({
+  videoOverlay:homepageOverlaySchema.optional(),
   heroYoutubeUrl:heroYoutubeUrlInput.optional(),
   footerTagline:z.string().trim().max(500).optional(),
   footerCopyright:z.string().trim().max(200).optional(),

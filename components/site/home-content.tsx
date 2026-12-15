@@ -8,9 +8,11 @@ import { flattenCategories } from "@/lib/category-tree";
 import { type CatalogDomainId } from "@/lib/catalog-taxonomy";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
-import { homepageCollections } from "@/lib/storefront-content";
+import { homepageCollections, homepageHeroPoster } from "@/lib/storefront-content";
+import { media } from "@/lib/public-content";
 import { Hero } from "./hero";
 import { usePublished, useSiteCopy } from "./published-provider";
+import { SpaceCarousel } from "./space-carousel";
 
 function reviewInitials(name: string) {
   const parts = name.trim().replace(/[^\p{L}\p{N}\s]+/gu, " ").split(/\s+/).filter(Boolean);
@@ -198,6 +200,7 @@ const defaultSpaces: {
   title: string;
   description: string;
   icon: IconName;
+  photo?: { src: string; alt: string };
   matchCategories: string[];
 }[] = [
   {
@@ -205,42 +208,48 @@ const defaultSpaces: {
     title: "Living & Lounge",
     description: "Layered architectural lighting, dimming scenes, and whole-room ambiance.",
     icon: "spark",
-    matchCategories: ["lighting", "smart-home-automation", "audio-entertainment"],
+    photo: { src: media.home.src, alt: media.home.alt.en },
+    matchCategories: ["lighting", "smart-home-automation", "automation", "audio-entertainment", "audio"],
   },
   {
     id: "kitchen-dining",
     title: "Kitchen & Dining",
     description: "Task illumination, warm pendant control, and smart switch automation.",
     icon: "controls",
-    matchCategories: ["switches-sockets", "lighting"],
+    photo: { src: homepageHeroPoster, alt: "Bronze pendant above a walnut dining table" },
+    matchCategories: ["switches-sockets", "switches", "lighting"],
   },
   {
     id: "bedroom-suites",
     title: "Bedroom & Private Suites",
     description: "Soft bedside scenes, curtain automation, and occupancy-aware comfort.",
     icon: "layers",
-    matchCategories: ["smart-home-automation", "sensors-control", "lighting"],
+    photo: { src: "/images/spaces/bedroom.webp", alt: "Ivory bedding and walnut paneling with warm bedside lighting" },
+    matchCategories: ["smart-home-automation", "automation", "sensors-control", "sensors", "lighting"],
   },
   {
     id: "office-commercial",
     title: "Office & Commercial",
     description: "Energy-efficient workspace lighting, scheduling, and digital infrastructure.",
     icon: "architecture",
-    matchCategories: ["digital-commercial", "lighting", "sensors-control"],
+    photo: { src: media.commercial.src, alt: media.commercial.alt.en },
+    matchCategories: ["digital-commercial", "audio", "lighting", "sensors-control", "sensors"],
   },
   {
     id: "entry-security",
     title: "Entry & Security",
     description: "Smart door locks, access control, and perimeter CCTV surveillance.",
     icon: "lock",
-    matchCategories: ["smart-door-locks", "cctv-security"],
+    photo: { src: "/images/spaces/entry.webp", alt: "Walnut front door with a keypad lock and wall light" },
+    matchCategories: ["smart-door-locks", "access", "cctv-security", "security"],
   },
   {
     id: "outdoor-facade",
     title: "Outdoor & Facade",
     description: "Weather-rated architectural floodlights, pathway lighting, and exterior monitoring.",
     icon: "globe",
-    matchCategories: ["outdoor-maintenance", "cctv-security", "lighting"],
+    photo: { src: "/images/spaces/outdoor.webp", alt: "Modern facade and garden path illuminated at dusk" },
+    matchCategories: ["outdoor-maintenance", "outdoor", "cctv-security", "security", "lighting"],
   },
 ];
 
@@ -248,9 +257,9 @@ function SectionLink({ href, label }: { href: string; label: string }) {
   return <Link className="storefront-section-link" href={href}>{label}<Icon name="arrow" /></Link>;
 }
 
-function HomeListing({ items, empty }: { items: { label: string; href: string }[]; empty: string }) {
-  return items.length ? (
-    <ul className="storefront-catalog-grid">
+function HomeListing({ items }: { items: { label: string; href: string }[] }) {
+  return (
+    <ul className="storefront-featured-grid">
       {items.map(item => (
         <li key={item.href} className="storefront-domain-card">
           <Link href={item.href} className="storefront-domain-link">
@@ -259,7 +268,7 @@ function HomeListing({ items, empty }: { items: { label: string; href: string }[
         </li>
       ))}
     </ul>
-  ) : <p className="storefront-empty">{empty}</p>;
+  );
 }
 
 export function HomeContent({ locale }: { locale: Locale }) {
@@ -278,11 +287,12 @@ export function HomeContent({ locale }: { locale: Locale }) {
     const page = spacePages.get(category.id);
     const title = page?.title.trim() || category.name.en.trim();
     if (!title || (!page && !spaceIds.has(category.id))) return [];
+    const src = page?.body.heroImage;
     return [{
       id: category.id,
       title,
       description: page?.seo.description || category.description.en,
-      image: page?.body.heroImage,
+      photo: src ? { src, alt: "" } : defaultSpaces.find((space) => space.id === category.id)?.photo,
       href: `/products?${new URLSearchParams({ category: category.id })}`,
       icon: "layers" as IconName,
     }];
@@ -296,7 +306,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
           id: space.id,
           title: space.title,
           description: space.description,
-          image: undefined as string | undefined,
+          photo: space.photo,
           href: matched ? `/products?${new URLSearchParams({ category: matched })}` : "/products",
           icon: space.icon,
         };
@@ -310,104 +320,226 @@ export function HomeContent({ locale }: { locale: Locale }) {
   return (
     <main id="main-content" className="storefront-home" data-page-path={href(locale)} lang="en">
       <Hero />
-      <section className="storefront-section" aria-labelledby="storefront-spaces-title">
-        <div className="storefront-wrap">
-          <div className="storefront-section-head">
-            <div>
-              <h2 id="storefront-spaces-title">Shop by space</h2>
-              <p>Start with the environment you’re designing.</p>
-            </div>
-            <SectionLink href="/products" label="Browse the catalog" />
-          </div>
-          <ul className="storefront-spaces">
-            {displaySpaces.map(({ id, title, description, image, href: spaceHref, icon }) => (
-              <li key={id}>
-                <Link href={spaceHref} className={image ? "storefront-space-card has-image" : "storefront-space-card"}>
-                  {image && <span className="storefront-space-image">
-                    <Image fill src={image} alt="" sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 38vw" />
-                  </span>}
-                  {!image && (
-                    <span className="storefront-space-icon" aria-hidden="true">
-                      <Icon name={icon} />
-                    </span>
-                  )}
-                  <span className="storefront-space-copy">
-                    <strong>{title}</strong>
-                    {description && <span>{description}</span>}
-                    <span className="storefront-space-cta">
-                      Explore space <Icon name="arrow" />
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
       <section className="storefront-section storefront-catalogs" aria-labelledby="storefront-catalogs-title">
         <div className="storefront-wrap">
           <div className="storefront-section-head">
-            <div>
-              <h2 id="storefront-catalogs-title">Top catalogs</h2>
-              <p>Browse by product category and request a quotation for your project.</p>
-            </div>
+            <h2 id="storefront-catalogs-title">Top catalogs</h2>
             <SectionLink href="/products" label="View all products" />
           </div>
           {domains.length ? (
             <ul className="storefront-catalog-grid">
-              {domains.map(({ id, name, href, children }) => (
-                <li className="storefront-domain-card" key={id}>
-                  <Link className="storefront-domain-link" href={href}>
-                    <span className="storefront-domain-art">
-                      <span className="storefront-domain-icon-frame">
-                        <CatalogDomainIcon domain={id} />
+              {domains.map(({ id, name, href, children }) => {
+                const categoryIds = new Set([id, ...children.map((child) => child.id)]);
+                const product = [...featured, ...products].find((item) => categoryIds.has(item.category) && item.images.length);
+                const image = product?.images[0];
+                return (
+                  <li className="storefront-domain-card" key={id}>
+                    <Link className="storefront-domain-link" href={href} aria-labelledby={`home-catalog-${id}`}>
+                      <span className="storefront-domain-art">
+                        {image ? (
+                          <Image src={image.src} alt={image.alt.en} fill sizes="(max-width: 374px) 100vw, (max-width: 767px) 50vw, (max-width: 1199px) 33vw, 360px" />
+                        ) : (
+                          <CatalogDomainIcon domain={id} />
+                        )}
                       </span>
-                      <span className="storefront-domain-art-arrow" aria-hidden="true">
-                        <Icon name="diagonal" />
+                      <span className="storefront-domain-name">
+                        <strong id={`home-catalog-${id}`}>{name}</strong><Icon name="arrow" />
                       </span>
-                    </span>
-                    <span className="storefront-domain-name"><strong>{name}</strong><Icon name="arrow" /></span>
-                  </Link>
-                  {children.length > 0 && (
-                    <details className="storefront-domain-branches">
-                      <summary>
-                        <span>
-                          Subcategories <span className="storefront-domain-count">{children.length}</span>
-                        </span>
-                        <Icon name="chevron" />
-                      </summary>
-                      <ul>
-                        {children.map((child) => (
-                          <li key={child.id}>
-                            <Link href={child.href}>
-                              {child.name}
-                              {child.description && <small>{child.description}</small>}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                </li>
-              ))}
+                    </Link>
+                    {children.length > 0 && (
+                      <details className="storefront-domain-branches">
+                        <summary>
+                          <span>
+                            Subcategories <span className="storefront-domain-count">{children.length}</span>
+                          </span>
+                          <Icon name="chevron" />
+                        </summary>
+                        <ul>
+                          {children.map((child) => (
+                            <li key={child.id}>
+                              <Link href={child.href}>
+                                {child.name}
+                                {child.description && <small>{child.description}</small>}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : <p className="storefront-empty">No catalog categories are currently published.</p>}
           {domains.length > 0 && !products.length && (
             <p className="storefront-catalog-note">No products are currently published.</p>
           )}
           {featured.length > 0 && (
-            <div className="mt-8">
-              <h3 className="mb-4 text-2xl">Featured products</h3>
+            <div className="storefront-featured">
+              <h3>Featured products</h3>
               <HomeListing items={featured.slice(0, 4).map(product => ({
                 label: product.name.en,
                 href: `/products?${new URLSearchParams({ product: product.slug })}`,
-              }))} empty="No featured products are currently published." />
+              }))} />
             </div>
           )}
         </div>
       </section>
 
+      <section className="storefront-section storefront-spaces-section" aria-labelledby="storefront-spaces-title">
+        <div className="storefront-wrap storefront-section-head">
+          <h2 id="storefront-spaces-title">Shop by space</h2>
+        </div>
+        <SpaceCarousel spaces={displaySpaces} />
+      </section>
+
+      <section className="storefront-section storefront-warranty" aria-labelledby="storefront-warranty-title">
+        <div className="storefront-wrap storefront-warranty-panel">
+          <div className="storefront-section-head">
+            <div>
+              <h2 id="storefront-warranty-title">{warranty?.title || "Warranty & support"}</h2>
+              <p>{warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
+            </div>
+            <Link className="storefront-button storefront-button-outline" href="/info/return-policy">
+              Read the return policy <Icon name="arrow" />
+            </Link>
+          </div>
+          <ul className="storefront-assurances">
+            {approvedAssurances.length ? approvedAssurances.map((point, index) => (
+              <li key={index}><Icon name="shield" /><p>{point}</p></li>
+            )) : assurances.map(({ icon, title, description }) => (
+              <li key={title}><Icon name={icon} /><h3>{title}</h3><p>{description}</p></li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="storefront-section storefront-future" aria-labelledby="storefront-future-title">
+        <div className="storefront-wrap storefront-future-grid">
+          <div className="storefront-future-visual" aria-hidden="true">
+            <Image src={future?.body.heroImage ?? media.commercial.src} fill alt="" sizes="(max-width: 767px) 100vw, 50vw" />
+          </div>
+          <div className="storefront-future-copy">
+            <h2 id="storefront-future-title">{future?.title || "Our future theme"}</h2>
+            <p>{future?.seo.description || "We see architectural lighting and smart controls as part of the same design. The aim is a space that feels right at different times of day, with lighting that’s easy to adjust as the way you use it changes."}</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="storefront-section storefront-certificates-section" aria-labelledby="storefront-certificates-title">
+        <div className="storefront-wrap">
+          <div className="storefront-section-head">
+            <h2 id="storefront-certificates-title">Certificates &amp; accreditations</h2>
+            <SectionLink href="/info/certificate" label="View credentials" />
+          </div>
+          {certificates.length ? (
+            <ul className="storefront-certificates">
+              {certificates.map(({ slug, title, body, seo }) => {
+                const cert = body.certificate;
+                const certImage = cert?.image || body.heroImage;
+                const issuer = cert?.issuer?.trim();
+                const yearOrCode = cert?.yearOrCode?.trim();
+                const description = (cert?.description ?? seo.description ?? "").trim();
+                return (
+                  <li key={slug} className="storefront-certificate-card">
+                    {certImage && (
+                      <a className="storefront-certificate-image" href={certImage} aria-label={`View certificate: ${title}`}>
+                        <Image src={certImage} fill alt="" sizes="(max-width: 760px) 100vw, 320px" />
+                      </a>
+                    )}
+                    <div className="storefront-certificate-body">
+                      {yearOrCode && <span className="storefront-certificate-code">{yearOrCode}</span>}
+                      <h3>{title}</h3>
+                      {issuer && <p className="storefront-certificate-issuer">Issued by {issuer}</p>}
+                      {description && <p className="storefront-certificate-desc">{description}</p>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="storefront-empty">No certificates are currently published.</p>}
+        </div>
+      </section>
+
+      {!home?.hiddenSections.includes("trust") && (
+        <section className="storefront-section storefront-partners" aria-labelledby="storefront-partners-title">
+          <div className="storefront-wrap">
+            <div className="storefront-section-head">
+              <h2 id="storefront-partners-title">Clients &amp; partners</h2>
+              <SectionLink href="/our-works?view=clients#clients" label="View all clients" />
+            </div>
+            {partners.length ? (
+              <ul className="storefront-client-grid">
+                {partners.map(({ slug, title, body, seo }) => (
+                  <li key={slug} className="storefront-client-card">
+                    <div className="storefront-client-logo">
+                      {body.heroImage ? (
+                        <Image src={body.heroImage} fill alt="" sizes="160px" />
+                      ) : (
+                        <span className="storefront-client-initials" aria-hidden="true">
+                          {reviewInitials(title)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="storefront-client-meta">
+                      <strong>{title}</strong>
+                      {seo.description && <p className="storefront-client-desc">{seo.description}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="storefront-empty">No client or partner profiles are currently published.</p>}
+          </div>
+        </section>
+      )}
+
+      {!home?.hiddenSections.includes("reviews") && (
+        <section className="storefront-section storefront-reviews" aria-labelledby="storefront-reviews-title">
+          <div className="storefront-wrap">
+            <div className="storefront-section-head"><h2 id="storefront-reviews-title">Customer reviews</h2></div>
+            {reviews.length ? (
+              <AutoScrollStrip label="Review list" className="storefront-hscroll-reviews">
+                <div className="storefront-review-grid storefront-hscroll-list">
+                  {reviews.map(({ id, quote, name, context, rating }) => {
+                    const stars = clampReviewRating(rating);
+                    const roleOrLocation = context?.trim();
+                    return (
+                      <figure key={id} className="storefront-review-card storefront-hscroll-item">
+                        <div className="storefront-review-body">
+                          <div className="storefront-review-top">
+                            <div className="storefront-review-rating" role="img" aria-label={`Rated ${stars} out of 5 stars`}>
+                              {[1, 2, 3, 4, 5].map(star => (
+                                <svg
+                                  key={star}
+                                  viewBox="0 0 20 20"
+                                  aria-hidden="true"
+                                  className={star <= stars ? "storefront-review-star is-filled" : "storefront-review-star"}
+                                >
+                                  <path d="m10 2.2 2.38 4.83 5.33.77-3.85 3.76.91 5.31L10 14.36l-4.77 2.51.91-5.31L2.29 7.8l5.33-.77L10 2.2Z" />
+                                </svg>
+                              ))}
+                            </div>
+                            <span className="storefront-review-verified">Verified</span>
+                          </div>
+                          <blockquote className="storefront-review-quote">
+                            <p>{quote.en}</p>
+                          </blockquote>
+                        </div>
+                        <figcaption className="storefront-review-author">
+                          <div className="storefront-review-meta">
+                            <strong>{name}</strong>
+                            {roleOrLocation && <span>{roleOrLocation}</span>}
+                          </div>
+                        </figcaption>
+                      </figure>
+                    );
+                  })}
+                </div>
+              </AutoScrollStrip>
+            ) : <p className="storefront-empty">No verified customer reviews are currently published.</p>}
+          </div>
+        </section>
+      )}
       {!home?.hiddenSections.includes("services") && (
         <section className="storefront-section" aria-labelledby="storefront-services-title">
           <div className="storefront-wrap">
@@ -421,7 +553,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
             {services.length ? (
               <AutoScrollStrip label="Services" className="storefront-hscroll-services">
                 <ul className="storefront-service-grid storefront-hscroll-list">
-                  {services.map((service, index) => {
+                  {services.map((service) => {
                     const description = service.description.en.trim();
                     const scopeCount = service.scope.length;
                     const imageSrc = service.image?.src?.trim();
@@ -443,10 +575,9 @@ export function HomeContent({ locale }: { locale: Locale }) {
                                 <Icon name="controls" />
                               </span>
                             )}
-                            <span className="storefront-service-index">
-                              {String(index + 1).padStart(2, "0")}
-                              {scopeCount > 0 ? ` · ${scopeCount} ${scopeCount === 1 ? "step" : "steps"}` : ""}
-                            </span>
+                            {scopeCount > 0 && <span className="storefront-service-index">
+                              {scopeCount} {scopeCount === 1 ? "step" : "steps"}
+                            </span>}
                           </div>
                           <h3>{service.name.en}</h3>
                           {description && <p className="storefront-service-desc">{description}</p>}
@@ -463,84 +594,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
           </div>
         </section>
       )}
-
-      <section className="storefront-future" aria-labelledby="storefront-future-title">
-        <div className="storefront-wrap storefront-future-grid" data-has-image={Boolean(future?.body.heroImage)}>
-          <div className="storefront-future-copy">
-            <h2 id="storefront-future-title">{future?.title || "Our future theme"}</h2>
-            <p>{future?.seo.description || "We see architectural lighting and smart controls as part of the same design. The aim is a space that feels right at different times of day, with lighting that’s easy to adjust as the way you use it changes."}</p>
-          </div>
-          {future?.body.heroImage && <div className="storefront-future-visual" aria-hidden="true">
-            <Image src={future.body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 50vw" />
-          </div>}
-        </div>
-      </section>
-
-      <section className="storefront-section storefront-warranty" aria-labelledby="storefront-warranty-title">
-        <div className="storefront-wrap">
-          <div className="storefront-section-head">
-            <div>
-              <h2 id="storefront-warranty-title">{warranty?.title || "Warranty & support"}</h2>
-              <p>{warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
-            </div>
-            <SectionLink href="/info/return-policy" label="Read the return policy" />
-          </div>
-          <ul className="storefront-assurances">
-            {approvedAssurances.length ? approvedAssurances.map((point, index) => (
-              <li key={index}><Icon name="shield" /><p>{point}</p></li>
-            )) : assurances.map(({ icon, title, description }) => (
-              <li key={title}><Icon name={icon} /><h3>{title}</h3><p>{description}</p></li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="storefront-section storefront-certificates-section" aria-labelledby="storefront-certificates-title">
-        <div className="storefront-wrap">
-          <div className="storefront-section-head">
-            <div>
-              <h2 id="storefront-certificates-title">Certificates &amp; accreditations</h2>
-              <p>Quality standards, partner authorizations, and safety compliance.</p>
-            </div>
-            <SectionLink href="/info/certificate" label="View credentials" />
-          </div>
-          {certificates.length ? (
-            <AutoScrollStrip label="Certificates and accreditations" className="storefront-hscroll-certificates">
-              <ul className="storefront-certificates storefront-hscroll-list">
-                {certificates.map(({ slug, title, body, seo }) => {
-                  const cert = body.certificate;
-                  const certImage = cert?.image || body.heroImage;
-                  const issuer = cert?.issuer?.trim();
-                  const yearOrCode = cert?.yearOrCode?.trim();
-                  const description = (cert?.description ?? seo.description ?? "").trim();
-                  return (
-                    <li key={slug} className="storefront-certificate-card storefront-hscroll-item">
-                      {certImage ? (
-                        <a className="storefront-certificate-image" href={certImage} aria-label={`View certificate: ${title}`}>
-                          <Image src={certImage} fill alt="" sizes="(max-width: 760px) 100vw, 320px" />
-                        </a>
-                      ) : (
-                        <div className="storefront-certificate-emblem" aria-hidden="true">
-                          <span className="storefront-certificate-seal">
-                            <Icon name="shield" />
-                          </span>
-                          {yearOrCode && <span className="storefront-certificate-code">{yearOrCode}</span>}
-                        </div>
-                      )}
-                      <div className="storefront-certificate-body">
-                        {certImage && yearOrCode && <span className="storefront-certificate-code">{yearOrCode}</span>}
-                        <h3>{title}</h3>
-                        {issuer && <p className="storefront-certificate-issuer">Issued by {issuer}</p>}
-                        {description && <p className="storefront-certificate-desc">{description}</p>}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </AutoScrollStrip>
-          ) : <p className="storefront-empty">No certificates are currently published.</p>}
-        </div>
-      </section>
 
       {!home?.hiddenSections.includes("projects") && (
         <section className="storefront-section" aria-labelledby="storefront-projects-title">
@@ -600,95 +653,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
                 })}
               </div>
             ) : <p className="storefront-empty">No completed projects are currently published.</p>}
-          </div>
-        </section>
-      )}
-
-      {!home?.hiddenSections.includes("trust") && (
-        <section className="storefront-section storefront-partners" aria-labelledby="storefront-partners-title">
-          <div className="storefront-wrap">
-            <div className="storefront-section-head">
-              <h2 id="storefront-partners-title">Clients &amp; partners</h2>
-              <SectionLink href="/our-works?view=clients#clients" label="View all clients" />
-            </div>
-            {partners.length ? (
-              <AutoScrollStrip label="Clients and partners" className="storefront-hscroll-clients">
-                <ul className="storefront-client-grid storefront-hscroll-list">
-                  {partners.map(({ slug, title, body, seo }) => (
-                    <li key={slug} className="storefront-client-card storefront-hscroll-item">
-                      <div className="storefront-client-logo">
-                        {body.heroImage ? (
-                          <Image src={body.heroImage} fill alt="" sizes="160px" />
-                        ) : (
-                          <span className="storefront-client-initials" aria-hidden="true">
-                            {reviewInitials(title)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="storefront-client-meta">
-                        <strong>{title}</strong>
-                        {seo.description ? (
-                          <p className="storefront-client-desc">{seo.description}</p>
-                        ) : (
-                          <span>Client &amp; partner</span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </AutoScrollStrip>
-            ) : <p className="storefront-empty">No client or partner profiles are currently published.</p>}
-          </div>
-        </section>
-      )}
-
-      {!home?.hiddenSections.includes("reviews") && (
-        <section className="storefront-section storefront-reviews" aria-labelledby="storefront-reviews-title">
-          <div className="storefront-wrap">
-            <div className="storefront-section-head"><h2 id="storefront-reviews-title">Customer reviews</h2></div>
-            {reviews.length ? (
-              <AutoScrollStrip label="Customer reviews" className="storefront-hscroll-reviews">
-                <div className="storefront-review-grid storefront-hscroll-list">
-                  {reviews.map(({ id, quote, name, context, rating }) => {
-                    const stars = clampReviewRating(rating);
-                    const roleOrLocation = context?.trim();
-                    return (
-                      <figure key={id} className="storefront-review-card storefront-hscroll-item">
-                        <div className="storefront-review-body">
-                          <div className="storefront-review-top">
-                            <div className="storefront-review-rating" role="img" aria-label={`Rated ${stars} out of 5 stars`}>
-                              {[1, 2, 3, 4, 5].map(star => (
-                                <svg
-                                  key={star}
-                                  viewBox="0 0 20 20"
-                                  aria-hidden="true"
-                                  className={star <= stars ? "storefront-review-star is-filled" : "storefront-review-star"}
-                                >
-                                  <path d="m10 2.2 2.38 4.83 5.33.77-3.85 3.76.91 5.31L10 14.36l-4.77 2.51.91-5.31L2.29 7.8l5.33-.77L10 2.2Z" />
-                                </svg>
-                              ))}
-                            </div>
-                            <span className="storefront-review-verified">Verified</span>
-                          </div>
-                          <blockquote className="storefront-review-quote">
-                            <p>{quote.en}</p>
-                          </blockquote>
-                        </div>
-                        <figcaption className="storefront-review-author">
-                          <span className="storefront-review-avatar" aria-hidden="true">
-                            {reviewInitials(name)}
-                          </span>
-                          <div className="storefront-review-meta">
-                            <strong>{name}</strong>
-                            {roleOrLocation && <span>{roleOrLocation}</span>}
-                          </div>
-                        </figcaption>
-                      </figure>
-                    );
-                  })}
-                </div>
-              </AutoScrollStrip>
-            ) : <p className="storefront-empty">No verified customer reviews are currently published.</p>}
           </div>
         </section>
       )}

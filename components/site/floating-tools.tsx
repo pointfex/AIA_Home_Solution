@@ -11,7 +11,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { CartToast } from "./cart-toast";
 
 const protectedControls =
-  'footer a, .info-page :is(a, h1, h2, .info-hero p, .info-section-text p, .info-section li), main form :is(input:not([type="hidden"]), select, textarea, button), main :is(.button, .storefront-section-head p, .storefront-section-link, .storefront-hero-description, .product-actions button, .product-actions a, .pagination button, .pagination a, [class*="pagination"] button, [class*="pagination"] a)';
+  'footer a, .info-page :is(a, h1, h2, .info-hero p, .info-section-text p, .info-section li), main form :is(input:not([type="hidden"]), select, textarea, button), main :is(.button, .storefront-button, .storefront-video-toggle, .storefront-section-head p, .storefront-section-link, .storefront-hero-description, .product-actions button, .product-actions a, .pagination button, .pagination a, [class*="pagination"] button, [class*="pagination"] a)';
 
 function cornerBottom(width: number, height: number, right: number, minimumBottom: number, obstacles: DOMRect[]) {
   const topLimit = 80;
@@ -108,22 +108,24 @@ function ContactDock() {
     <aside className="site-quick-tools" aria-label="Website tools" ref={root} data-inline={inline || undefined}>
       <div className="site-quick-dock" ref={dock}>
         <ThemeToggle className="site-quick-theme" />
-        <button type="button" className="site-chat-trigger" ref={trigger} aria-label="WhatsApp contact"
-          aria-expanded={open} aria-controls={id} onClick={() => open ? dismiss() : setOpen(true)}>
-          <Icon name="whatsapp" />
-        </button>
+        {chat ? (
+          <a className="site-chat-trigger" href={chat} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp">
+            <Icon name="whatsapp" />
+          </a>
+        ) : (
+          <button type="button" className="site-chat-trigger" ref={trigger} aria-label="WhatsApp contact"
+            aria-expanded={open} aria-controls={id} onClick={() => open ? dismiss() : setOpen(true)}>
+            <Icon name="whatsapp" />
+          </button>
+        )}
       </div>
       <section id={id} className="site-chat-card" ref={panel} hidden={!open} aria-labelledby={`${id}-title`}>
         <div className="site-chat-heading">
           <h2 id={`${id}-title`}>AI Home Solution BD Limited</h2>
           <button type="button" aria-label="Close WhatsApp contact" onClick={() => dismiss()}><Icon name="close" /></button>
         </div>
-        <p>Need a quotation or product guidance? Chat directly with our team.</p>
-        {chat ? (
-          <a className="site-chat-action" href={chat} target="_blank" rel="noopener noreferrer">Start WhatsApp Chat</a>
-        ) : (
-          <><p>WhatsApp contact is currently unavailable.</p><Link className="site-chat-action" href="/contact" onNavigate={() => dismiss(false)}>Contact Us</Link></>
-        )}
+        <p>WhatsApp contact is currently unavailable.</p>
+        <Link className="site-chat-action" href="/contact" onNavigate={() => dismiss(false)}>Contact Us</Link>
       </section>
     </aside>
   );

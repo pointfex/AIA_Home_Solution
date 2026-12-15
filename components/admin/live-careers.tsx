@@ -14,6 +14,7 @@ import {Button,Empty,Field,useDialogFocus} from './ui';
 type Job=z.infer<typeof jobPublicSchema>;
 type Draft=z.infer<typeof contentInput>;
 type Row={id:string;revision:number;status:string;createdAt?:string;updatedAt?:string;draft:Draft};
+type StoredRow=Omit<Row,'draft'>&{slug:string;draft:Draft|null;translations:{locale:string;title:string;body:Draft['body']['en'];seo:Draft['seo']['en']}[]};
 type StatusFilter='all'|'published'|'draft';
 
 function slugify(value:string){
@@ -46,9 +47,18 @@ export function LiveCareers({actor,notify}:{actor:AccessProfile;notify:(s:string
 
  const modalTitleId=useId();
  const dialog=useDialogFocus(Boolean(job));
- const records=useRemote<Row[]>('content?kind=CAREER');
+ const records=useRemote<StoredRow[]>('content?kind=CAREER');
 
- const list=(records.data??[]).filter(row=>row.status!=='ARCHIVED');
+ const list:Row[]=(records.data??[]).filter(row=>row.status!=='ARCHIVED').map(row=>{
+  if(row.draft)return {...row,draft:row.draft};
+  const english=row.translations.find(translation=>translation.locale==='en');
+  return {...row,draft:{
+   slug:row.slug,kind:'CAREER',revision:row.revision,
+   title:{en:english?.title||row.slug,bn:''},
+   body:{en:english?.body||{copy:{},hiddenSections:[]},bn:{copy:{},hiddenSections:[]}},
+   seo:{en:english?.seo||{title:'',description:''},bn:{title:'',description:''}},
+  }};
+ });
  const publishedCount=list.filter(row=>row.status==='PUBLISHED').length;
  const openCount=list.filter(row=>{
   const item=row.draft.body.en.job;

@@ -1,18 +1,8 @@
-import Image from "@/components/ui/image";
 import { Icon } from "@/components/ui/icon";
 import type { InfoContent } from "@/lib/business/validation";
 import type { InfoPageKey } from "@/lib/info-routes";
-
-export function InfoImage({ image, primary = false }: {
-  image: NonNullable<InfoContent["image"]>;
-  primary?: boolean;
-}) {
-  return <div className="info-image">
-    <Image src={image.src} alt={image.alt} fill loading={primary ? "eager" : undefined} sizes={primary
-      ? "(max-width: 767px) 100vw, 640px"
-      : "(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 400px"} />
-  </div>;
-}
+import { InfoImage } from "./info-image";
+export { InfoImage } from "./info-image";
 
 export function InfoSections({ page, sections }: {
   page: InfoPageKey;

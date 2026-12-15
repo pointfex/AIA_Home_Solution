@@ -2,7 +2,7 @@
    remain in globals.css; cinematic image surfaces stay dark in either theme. */
 :root {
   color-scheme: dark;
-  --accent: var(--sf-copper);
+  --accent: var(--sf-bronze);
   --control-surface: var(--sf-dark-elevated);
   --control-ink: var(--sf-mineral);
   accent-color: var(--accent);
@@ -13,7 +13,7 @@ html[data-theme="light"] {
   --foreground: var(--sf-dark-elevated);
   --muted: var(--sf-ink);
   --line: var(--sf-ink);
-  --accent: var(--sf-copper-deep);
+  --accent: var(--sf-bronze-deep);
   --control-surface: var(--sf-mineral);
   --control-ink: var(--sf-dark-elevated);
 }
@@ -35,7 +35,7 @@ html[data-theme="light"] {
 .auth-art {
   --foreground: var(--sf-mineral);
   --muted: var(--sf-ink);
-  --accent: var(--sf-copper);
+  --accent: var(--sf-bronze);
   color: var(--sf-mineral);
 }
 .site-footer {
@@ -49,24 +49,24 @@ html[data-theme="light"] .site-header {
   box-shadow: 0 1px 0 color-mix(in srgb, var(--sf-dark-hover) 7.84%, transparent);
 }
 html[data-theme="light"] .header-contact {
-  border-color: var(--sf-copper-lift);
+  border-color: var(--sf-bronze-lift);
 }
 html[data-theme="light"] .featured-section,
 html[data-theme="light"] .about-preview {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .quotation-strip {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .notice {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
   color: var(--sf-dark-hover);
 }
 html[data-theme="light"] .notice strong {
   color: var(--sf-dark-elevated);
 }
 html[data-theme="light"] .quotation-form {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .quotation-form .notice {
   background: transparent;
@@ -110,7 +110,7 @@ html[data-theme="light"] .search-field input::placeholder {
   opacity: 1;
 }
 html[data-theme="light"] .button:disabled {
-  background: var(--sf-spruce-tint);
+  background: var(--sf-espresso-tint);
   color: var(--sf-dark-hover);
 }
 html[data-theme="light"] .button-dark {
@@ -118,7 +118,7 @@ html[data-theme="light"] .button-dark {
   background: var(--sf-dark-elevated);
 }
 html[data-theme="light"] .form-status {
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .form-failed {
   color: var(--sf-danger);
@@ -133,24 +133,24 @@ html[data-theme="light"] .mobile-menu {
   background: var(--sf-page);
 }
 html[data-theme="light"] .mobile-menu nav a[aria-current] {
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .category-navigation button[aria-pressed="true"] {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
   color: var(--sf-muted);
 }
 html[data-theme="light"] .card-copy .card-type {
-  color: var(--sf-copper);
+  color: var(--sf-bronze);
 }
 html[data-theme="light"] .solution-link:hover h3,
 html[data-theme="light"] .product-card a:hover h2,
 html[data-theme="light"] .product-card a:hover h3 {
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .detail-art,
 html[data-theme="light"] .solution-art,
 html[data-theme="light"] .product-art {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 html[data-theme="light"] .detail-art > p {
   color: var(--sf-dark-hover);
@@ -179,7 +179,7 @@ html[data-theme="light"] .detail-art > p {
 .fixture-light {
   display: block;
   opacity: 1;
-  color: var(--sf-copper-tint);
+  color: var(--sf-bronze-tint);
   mix-blend-mode: screen;
 }
 .fixture-highlight,
@@ -193,7 +193,7 @@ html[data-theme="light"] .detail-art > p {
   opacity: 0.95;
 }
 .fixture-glow {
-  color: var(--sf-copper-tint);
+  color: var(--sf-bronze-tint);
   filter: blur(3px);
   opacity: 0.55;
 }
@@ -403,10 +403,10 @@ html[data-theme="light"] .detail-art > p {
   position: relative;
   background: var(--sf-success);
   color: var(--sf-white);
-  border: 1px solid var(--sf-copper-lift);
+  border: 1px solid var(--sf-bronze-lift);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--sf-copper) 13.33%, transparent),
-    0 0 16px color-mix(in srgb, var(--sf-copper) 20%, transparent);
+    0 0 0 3px color-mix(in srgb, var(--sf-bronze) 13.33%, transparent),
+    0 0 16px color-mix(in srgb, var(--sf-bronze) 20%, transparent);
 }
 .whatsapp-center {
   position: relative;
@@ -429,7 +429,7 @@ html[data-theme="light"] .detail-art > p {
   border-radius: 50%;
   background: repeating-conic-gradient(
     transparent 0deg 19deg,
-    color-mix(in srgb, var(--sf-copper-lift) 69.02%, transparent) 20deg 23deg,
+    color-mix(in srgb, var(--sf-bronze-lift) 69.02%, transparent) 20deg 23deg,
     transparent 24deg 30deg
   );
   mask-image: radial-gradient(transparent 58%, var(--sf-ink) 64%);

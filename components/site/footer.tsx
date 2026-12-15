@@ -90,6 +90,7 @@ export function Footer({ info }: { info: InfoNavigation }) {
             <li key={id}><Link href={href} aria-label={name} title={name}><CatalogDomainIcon domain={id} /></Link></li>
           )) : <li><Link href="/products" aria-label="Browse the catalog" title="Browse the catalog"><CatalogDomainIcon domain="catalog" /></Link></li>}
         </ul>
+        <p className="storefront-after-footer-name">{company.name}</p>
       </nav>
     </footer>
   );

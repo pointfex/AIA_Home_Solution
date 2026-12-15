@@ -32,6 +32,7 @@ type PageRow = {
 type EditorProps = { actor: AccessProfile; locale: Locale; notify: (message: string) => void };
 type PageBody = ContentDraft["body"]["en"];
 type HomepageFields = NonNullable<PageBody["homepage"]>;
+type HeroOverlay = NonNullable<HomepageFields["videoOverlay"]>;
 
 function pageDraft(page: Page, row?: PageRow): ContentDraft {
   const stored = contentInput.safeParse(englishContent(row?.draft));
@@ -160,6 +161,39 @@ function PageActions({ busy, canEdit, canPublish, error, save }: {
   </section>;
 }
 
+function HeroOverlayFields({ media, value, edit }: {
+  media: "Photo" | "Video"; value: HeroOverlay; edit: (change: Partial<HeroOverlay>) => void;
+}) {
+  const prefix = media.toLowerCase();
+  return <>
+    <Field wide label={`${media} headline`}>
+      <input name={`${prefix}Headline`} maxLength={180} value={value.headline ?? ""}
+        onChange={event => edit({ headline: event.target.value })} />
+    </Field>
+    <Field wide label={`${media} subtitle`}>
+      <textarea name={`${prefix}Subtitle`} maxLength={1000} rows={2} value={value.subtitle ?? ""}
+        onChange={event => edit({ subtitle: event.target.value })} />
+    </Field>
+    {([["primaryCta", "primary"], ["secondaryCta", "secondary"]] as const).map(([key, label]) => {
+      const cta = value[key] ?? { label: "", href: "" };
+      function update(change: Partial<typeof cta>) {
+        const next = { ...cta, ...change };
+        edit({ [key]: next.label.trim() || next.href.trim() ? next : null });
+      }
+      return <div key={key} className="a-wide grid gap-4 sm:grid-cols-2">
+        <Field label={`${media} ${label} button label`}>
+          <input name={`${prefix}${key}Label`} maxLength={80} value={cta.label}
+            onChange={event => update({ label: event.target.value })} />
+        </Field>
+        <Field label={`${media} ${label} button link`}>
+          <input name={`${prefix}${key}Link`} maxLength={2048} value={cta.href} placeholder="/products"
+            onChange={event => update({ href: event.target.value })} />
+        </Field>
+      </div>;
+    })}
+  </>;
+}
+
 export function HomepageEditor({ actor, locale, notify }: EditorProps) {
   const site = usePublished();
   const editor = usePageEditor("home", actor, notify);
@@ -177,41 +211,40 @@ export function HomepageEditor({ actor, locale, notify }: EditorProps) {
   const videoUrl = fields?.heroYoutubeUrl === undefined && visual.videoId
     ? `https://www.youtube.com/watch?v=${visual.videoId}`
     : fields?.heroYoutubeUrl ?? "";
+  const photo = {
+    ...visual.photo,
+    primaryCta: fields?.primaryCta === undefined ? visual.photo.primaryCta : fields.primaryCta,
+    secondaryCta: fields?.secondaryCta === undefined ? visual.photo.secondaryCta : fields.secondaryCta,
+  };
+  const videoOverlay = fields?.videoOverlay ?? visual.video;
   const destination = (module: string) => href(locale, `admin/${module}`);
 
   return <div className="a-administration-stack">
     <section className="a-panel a-panel-pad a-cms-panel">
       <div className="a-cms-panel-head">
-        <h2>Hero</h2>
-        <p className="a-support">Configure the homepage headline, call-to-action buttons, and hero media.</p>
+        <h2>Homepage banner</h2>
+        <p className="a-support">The photo and video fill the first screen. Leave the headline or subtitle blank to hide it. To show a button, enter both a label and a site path or HTTPS link. Clear both fields to hide it.</p>
       </div>
       {editor.legacyBlocked && <p role="alert" className="a-validation">This saved page contains older translations. Editing and image uploads are blocked until the approved data migration preserves them.</p>}
       <fieldset className="a-form-grid" disabled={!editor.canEdit || editor.busy}>
-        <Field wide label="Hero headline">
-          <input name="heroHeadline" maxLength={180} value={visual.headline} onChange={event => edit({ headline: event.target.value })} />
-        </Field>
-        <Field wide label="Hero subtitle">
-          <textarea name="heroSubtitle" maxLength={1000} rows={3} value={visual.subtitle} onChange={event => edit({ subtitle: event.target.value })} />
-        </Field>
-        {([["primaryCta", "Primary"], ["secondaryCta", "Secondary"]] as const).map(([key, label]) => (
-          <div key={key} className="a-wide grid gap-4 sm:grid-cols-2">
-            <Field label={`${label} CTA label`}>
-              <input name={`${key}Label`} maxLength={80} value={visual[key].label}
-                onChange={event => edit({ [key]: { ...visual[key], label: event.target.value } })} />
-            </Field>
-            <Field label={`${label} CTA link`}>
-              <input name={`${key}Link`} maxLength={2048} value={visual[key].href} placeholder="/products"
-                onChange={event => edit({ [key]: { ...visual[key], href: event.target.value } })} />
-            </Field>
-          </div>
-        ))}
-        <Field wide label="Hero YouTube video URL">
-          <input name="heroYoutubeUrl" type="text" inputMode="url" maxLength={2048} value={videoUrl} placeholder="https://youtu.be/…"
-            onChange={event => edit({ heroYoutubeUrl: event.target.value || null })} />
-          <small>Leave blank to use the fallback image. Site paths or HTTPS URLs can be used for the buttons above.</small>
-        </Field>
-        <MediaAttachmentControl label="Fallback hero image" src={body.heroImage} actor={actor}
+        <legend>Photo banner</legend>
+        <MediaAttachmentControl label="Banner photo" src={body.heroImage} actor={actor}
           onChange={image => editor.amend({ ...body, heroImage: image?.src })} />
+        <HeroOverlayFields media="Photo" value={photo}
+          edit={change => edit({ ...(videoUrl ? { videoOverlay } : {}), ...change })} />
+      </fieldset>
+      <fieldset className="a-form-grid mt-6 border-t border-(--ui-border) pt-4" disabled={!editor.canEdit || editor.busy}>
+        <legend>Video banner</legend>
+        <Field wide label="YouTube video URL">
+          <input name="heroYoutubeUrl" type="text" inputMode="url" maxLength={2048} value={videoUrl} placeholder="https://youtu.be/…"
+            onChange={event => edit({
+              heroYoutubeUrl: event.target.value || null,
+              videoOverlay: fields?.videoOverlay ?? (videoUrl ? videoOverlay : {}),
+            })} />
+          <small>The photo banner is shown while the video loads, when it is stopped, or when it cannot play.</small>
+        </Field>
+        <HeroOverlayFields media="Video" value={videoOverlay}
+          edit={change => edit({ videoOverlay: { ...videoOverlay, ...change } })} />
       </fieldset>
     </section>
 

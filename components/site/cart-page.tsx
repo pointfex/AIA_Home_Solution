@@ -1,8 +1,6 @@
 "use client";
 import Image from "@/components/ui/image";
 import Link from "next/link";
-import { formatPublicPrice } from "@/lib/business/policy";
-import { publicLinePrice } from "@/lib/business/public-pricing";
 import { Icon } from "@/components/ui/icon";
 import { clearCart, setCartQuantity, useCart } from "@/lib/cart";
 import { flattenCategories } from "@/lib/category-tree";
@@ -110,10 +108,6 @@ export function CartPage({ locale }: { locale: Locale }) {
                         <h2 className="cart-item-title">
                           <Link href={productUrl}>{product.name[locale]}</Link>
                         </h2>
-                        {product.publicPrice && <p className="product-price">
-                          {formatPublicPrice(product.publicPrice.amount,product.publicPrice.currency)} each
-                          <small> · Line total: {formatPublicPrice(publicLinePrice(product.publicPrice,line.quantity)?.lineTotal||"0.00",product.publicPrice.currency)}</small>
-                        </p>}
                         {product.description[locale] && (
                           <p className="cart-item-desc">{product.description[locale]}</p>
                         )}

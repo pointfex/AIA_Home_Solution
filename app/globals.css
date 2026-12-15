@@ -120,7 +120,7 @@ em {
   color: var(--sf-ink);
 }
 .button-gold:hover:not(:disabled) {
-  background: var(--sf-copper-tint);
+  background: var(--sf-bronze-tint);
 }
 .button-dark {
   background: var(--foreground);
@@ -258,7 +258,7 @@ em {
   display: inline-flex;
   align-items: center;
   padding: 10px 14px;
-  border: 1px solid var(--sf-copper-deep);
+  border: 1px solid var(--sf-bronze-deep);
   color: var(--gold);
   font-size: 12px;
   white-space: nowrap;
@@ -336,7 +336,7 @@ html:has(dialog[open]) {
   inset: 0;
   width: 100%;
   height: 100%;
-  color: var(--sf-copper-tint);
+  color: var(--sf-bronze-tint);
   opacity: 0.5;
   mix-blend-mode: screen;
 }
@@ -366,7 +366,7 @@ html:has(dialog[open]) {
   flex-grow: 1;
 }
 .hero-intro {
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
   font-size: 14px;
 }
 .hero h1 {
@@ -377,7 +377,7 @@ html:has(dialog[open]) {
   max-width: 800px;
 }
 .hero h1 em {
-  color: var(--sf-copper);
+  color: var(--sf-bronze);
 }
 .hero-description {
   max-width: 420px;
@@ -392,7 +392,7 @@ html:has(dialog[open]) {
   margin-top: 32px;
 }
 .hero-actions .text-link {
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
 }
 .hero-bottom {
   display: flex;
@@ -412,7 +412,7 @@ html:has(dialog[open]) {
   justify-content: center;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--sf-copper-deep);
+  border: 1px solid var(--sf-bronze-deep);
   border-radius: 50%;
 }
 .motion-control svg {
@@ -490,7 +490,7 @@ html:has(dialog[open]) {
 .card-copy .card-type {
   font-size: 12px;
   margin-bottom: 8px;
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
 }
 .card-copy h2,
 .card-copy h3 {
@@ -535,11 +535,11 @@ html:has(dialog[open]) {
   margin-top: 18px;
 }
 .service-preview {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
   color: var(--sf-dark-elevated);
 }
 .service-preview .section-label {
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
 }
 .service-preview p:not(.section-label) {
   color: var(--sf-ink);
@@ -548,8 +548,8 @@ html:has(dialog[open]) {
   color: var(--sf-ink);
 }
 .service-preview .text-link {
-  color: var(--sf-copper-deep);
-  text-decoration-color: color-mix(in srgb, var(--sf-copper-deep) 53.33%, transparent);
+  color: var(--sf-bronze-deep);
+  text-decoration-color: color-mix(in srgb, var(--sf-bronze-deep) 53.33%, transparent);
 }
 .service-index {
   display: flex;
@@ -564,7 +564,7 @@ html:has(dialog[open]) {
     serif;
 }
 .service-index a:hover {
-  color: var(--sf-copper);
+  color: var(--sf-bronze);
 }
 .project-grid {
   display: grid;
@@ -751,7 +751,7 @@ html:has(dialog[open]) {
 }
 .category-navigation button[aria-pressed="true"] {
   background: var(--sf-dark-hover);
-  color: var(--sf-copper-tint);
+  color: var(--sf-bronze-tint);
 }
 .search-field {
   display: flex;
@@ -975,7 +975,7 @@ html:has(dialog[open]) {
   padding: 13px 14px;
   min-height: 50px;
   background: var(--sf-dark-elevated);
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
   border: 1px solid var(--sf-ink);
   border-radius: 0;
   font-size: 16px;
@@ -1002,7 +1002,7 @@ html:has(dialog[open]) {
 }
 .form-status {
   margin-top: 20px;
-  color: var(--sf-copper-deep);
+  color: var(--sf-bronze-deep);
   font-size: 14px;
 }
 .form-failed {
@@ -1129,10 +1129,10 @@ html:has(dialog[open]) {
   background: transparent;
 }
 .collection-card .product-ground {
-  background: radial-gradient(ellipse, color-mix(in srgb, var(--sf-copper-deep) 20%, transparent), transparent 65%);
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--sf-bronze-deep) 20%, transparent), transparent 65%);
 }
 .collection-card .lamp-cable {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 .collection-card .product-halo {
   opacity: 0.75;
@@ -1162,7 +1162,7 @@ html:has(dialog[open]) {
   border-bottom: 2px solid transparent;
 }
 .filter-list button[aria-pressed="true"] {
-  border-color: var(--sf-copper-deep);
+  border-color: var(--sf-bronze-deep);
   color: var(--sf-dark-hover);
 }
 .product-count {
@@ -1180,7 +1180,7 @@ html:has(dialog[open]) {
   isolation: isolate;
   height: 280px;
   overflow: hidden;
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 .product-ground {
   position: absolute;
@@ -1189,12 +1189,12 @@ html:has(dialog[open]) {
   left: 14%;
   bottom: 12%;
   border-radius: 50%;
-  background: radial-gradient(ellipse, color-mix(in srgb, var(--sf-copper-deep) 14.12%, transparent), transparent 70%);
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--sf-bronze-deep) 14.12%, transparent), transparent 70%);
 }
 .product-halo {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 64%, color-mix(in srgb, var(--sf-copper-tint) 41.96%, transparent), transparent 60%);
+  background: radial-gradient(ellipse at 50% 64%, color-mix(in srgb, var(--sf-bronze-tint) 41.96%, transparent), transparent 60%);
   opacity: 0.5;
 }
 .lamp {
@@ -1214,7 +1214,7 @@ html:has(dialog[open]) {
 }
 .lamp-cable {
   width: 1px;
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
   height: 180%;
   bottom: 73%;
   left: 30%;
@@ -1223,30 +1223,30 @@ html:has(dialog[open]) {
   left: 70%;
 }
 .lamp-body {
-  background: linear-gradient(100deg, var(--sf-secondary), var(--sf-copper-lift) 40%, var(--sf-copper-deep));
+  background: linear-gradient(100deg, var(--sf-secondary), var(--sf-bronze-lift) 40%, var(--sf-bronze-deep));
 }
 .art-halo .lamp-body {
   width: 100%;
   height: 43%;
-  border: 7px solid var(--sf-copper-deep);
-  border-bottom-color: var(--sf-copper-lift);
-  border-top-color: var(--sf-copper-deep);
+  border: 7px solid var(--sf-bronze-deep);
+  border-bottom-color: var(--sf-bronze-lift);
+  border-top-color: var(--sf-bronze-deep);
   border-radius: 50%;
   top: 0;
   box-shadow:
-    0 5px 12px color-mix(in srgb, var(--sf-copper-lift) 40%, transparent),
-    inset 0 -3px 4px color-mix(in srgb, var(--sf-copper-tint) 46.67%, transparent);
+    0 5px 12px color-mix(in srgb, var(--sf-bronze-lift) 40%, transparent),
+    inset 0 -3px 4px color-mix(in srgb, var(--sf-bronze-tint) 46.67%, transparent);
   background: transparent;
   transform: rotate(-13deg);
 }
 .art-halo .lamp-light {
   width: 89%;
   height: 33%;
-  border: 2px solid var(--sf-copper-tint);
+  border: 2px solid var(--sf-bronze-tint);
   border-radius: 50%;
   top: 6%;
   left: 5%;
-  box-shadow: 0 5px 12px color-mix(in srgb, var(--sf-copper-lift) 33.33%, transparent);
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--sf-bronze-lift) 33.33%, transparent);
   transform: rotate(-13deg);
 }
 .art-halo .cable-one {
@@ -1265,26 +1265,26 @@ html:has(dialog[open]) {
   width: 106%;
   height: 7%;
   top: 19%;
-  box-shadow: 0 5px 0 var(--sf-copper-deep);
+  box-shadow: 0 5px 0 var(--sf-bronze-deep);
 }
 .art-linear .lamp-light {
   width: 106%;
   height: 2px;
   top: 27%;
-  background: var(--sf-copper-tint);
-  box-shadow: 0 3px 17px color-mix(in srgb, var(--sf-copper-tint) 72.94%, transparent);
+  background: var(--sf-bronze-tint);
+  box-shadow: 0 3px 17px color-mix(in srgb, var(--sf-bronze-tint) 72.94%, transparent);
 }
 .art-linear .lamp-secondary {
   width: 55%;
   height: 7%;
   top: 44%;
   left: 10%;
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
   transform: rotate(59deg);
   transform-origin: left;
   box-shadow:
-    0 3px 1px var(--sf-copper),
-    0 4px 12px color-mix(in srgb, var(--sf-copper-lift) 40%, transparent);
+    0 3px 1px var(--sf-bronze),
+    0 4px 12px color-mix(in srgb, var(--sf-bronze-lift) 40%, transparent);
 }
 .art-linear .lamp-cable {
   bottom: 80%;
@@ -1318,9 +1318,9 @@ html:has(dialog[open]) {
   height: 18%;
   top: 58%;
   left: 29.5%;
-  background: radial-gradient(ellipse, var(--sf-copper-tint), var(--sf-copper) 55%, var(--sf-dark-hover) 60%);
+  background: radial-gradient(ellipse, var(--sf-bronze-tint), var(--sf-bronze) 55%, var(--sf-dark-hover) 60%);
   border-radius: 50%;
-  box-shadow: 0 13px 24px color-mix(in srgb, var(--sf-copper-lift) 40%, transparent);
+  box-shadow: 0 13px 24px color-mix(in srgb, var(--sf-bronze-lift) 40%, transparent);
 }
 .art-spot .lamp-secondary {
   width: 22%;
@@ -1336,7 +1336,7 @@ html:has(dialog[open]) {
   background: conic-gradient(
     from 148deg at 49% 45%,
     transparent,
-    color-mix(in srgb, var(--sf-copper-tint) 45.88%, transparent) 20deg,
+    color-mix(in srgb, var(--sf-bronze-tint) 45.88%, transparent) 20deg,
     transparent 45deg
   );
 }
@@ -1359,16 +1359,16 @@ html:has(dialog[open]) {
   left: 5%;
   width: 60%;
   height: 3px;
-  background: var(--sf-copper-tint);
-  box-shadow: 0 -8px 30px 13px color-mix(in srgb, var(--sf-copper-lift) 40%, transparent);
+  background: var(--sf-bronze-tint);
+  box-shadow: 0 -8px 30px 13px color-mix(in srgb, var(--sf-bronze-lift) 40%, transparent);
 }
 .art-wall .lamp-secondary {
   bottom: 0;
   left: 5%;
   width: 60%;
   height: 2px;
-  background: var(--sf-copper-tint);
-  box-shadow: 0 10px 30px 15px color-mix(in srgb, var(--sf-copper-lift) 46.67%, transparent);
+  background: var(--sf-bronze-tint);
+  box-shadow: 0 10px 30px 15px color-mix(in srgb, var(--sf-bronze-lift) 46.67%, transparent);
 }
 .art-wall .lamp-cable {
   display: none;
@@ -1378,10 +1378,10 @@ html:has(dialog[open]) {
   background: conic-gradient(
     from 154deg at 49% 50%,
     transparent 0deg,
-    color-mix(in srgb, var(--sf-copper-lift) 40%, transparent) 28deg,
+    color-mix(in srgb, var(--sf-bronze-lift) 40%, transparent) 28deg,
     transparent 55deg,
     transparent 180deg,
-    color-mix(in srgb, var(--sf-copper-lift) 40%, transparent) 207deg,
+    color-mix(in srgb, var(--sf-bronze-lift) 40%, transparent) 207deg,
     transparent 235deg
   );
 }
@@ -1395,7 +1395,7 @@ html:has(dialog[open]) {
   opacity: 0.15;
 }
 .lamp-cable {
-  background: var(--sf-copper-deep);
+  background: var(--sf-bronze-deep);
 }
 .product-art .product-ground {
   background: radial-gradient(ellipse, color-mix(in srgb, var(--sf-dark) 37.65%, transparent), transparent 70%);

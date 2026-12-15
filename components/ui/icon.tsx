@@ -18,6 +18,7 @@ const paths = {
   activity: <path d="M2 12h5l3-8 4 16 3-8h5"/>,
   clock: <><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></>,
   search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></>,
+  cart: <><path d="M2 3h3l3 12h11l3-9H6" /><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /></>,
   chevron: <path d="m9 5 7 7-7 7"/>,
   edit: <><path d="m4 16 12-12 4 4L8 20H4v-4Zm10-10 4 4"/></>,
   swap: <><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></>,

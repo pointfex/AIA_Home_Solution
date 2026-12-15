@@ -5,6 +5,7 @@ import { navigation } from "@/lib/public-content";
 import { publishedSite } from "@/lib/server/published";
 import { HomeContent } from "@/components/site/home-content";
 import { PublicPage } from "@/components/site/public-page";
+import { PublishedProductPrices } from "@/components/site/published-provider";
 import { InfoPage, infoMetadata } from "@/components/site/info-page";
 import { infoPath, infoSlugs, resolveInfoRoute } from "@/lib/info-routes";
 import { requestCopy } from "@/lib/request-copy";
@@ -101,7 +102,14 @@ async function ResolvedPage({ params }: Props) {
         jobs.some((j) => j.slug === slug[1] && j.status === "published")));
   const isServiceDetail = slug.length === 2 && slug[0] === "services";
   if ((isServiceDetail && !dynamicItem) || (!routes.includes(slug.join("/")) && !dynamicItem)) notFound();
-  return <PublicPage locale={lang} segments={slug} />;
+  const page = <PublicPage locale={lang} segments={slug} />;
+  if (slug[0] === "products" || isServiceDetail) {
+    const prices = Object.fromEntries(productConcepts.flatMap(({ slug, publicPrice }) =>
+      publicPrice ? [[slug, publicPrice] as const] : [],
+    ));
+    return <PublishedProductPrices prices={prices}>{page}</PublishedProductPrices>;
+  }
+  return page;
 }
 
 export default function Page({ params }: Props) {

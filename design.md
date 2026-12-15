@@ -1,50 +1,46 @@
 # AIA Home Solutions BD design system
 
-The storefront pairs warm ivory and stone with spruce and restrained copper. The same palette supports the customer account, Staff workspace, and Admin CMS. Published media supplies the imagery. Empty collections show a short explanation.
+Warm ivory surfaces, espresso typography, and restrained bronze accents carry through the storefront, customer account, Staff workspace, and Admin CMS. Published media supplies the imagery. Empty collections explain what is available.
 
-## Color and dark mode
+## Color
 
-`app/design-tokens.css` is the web palette. Use theme-aware `--ui-*` values for interfaces and fixed `--sf-*` values for swatches and surfaces that deliberately retain one color in both modes, such as the spruce sidebar.
+Use the theme-aware `--ui-*` aliases in controls and text. The fixed colors and light and dark definitions live in `app/design-tokens.css`.
 
-| Role | Light | Dark | Use |
-| --- | --- | --- | --- |
-| Canvas | `#F7F3EC` | `#14120F` | Page and workspace background |
-| Surface | `#FCFAF6` | `#1C1A16` | Cards, forms, raised panels |
-| Stone | `#EFE9DE` | `#27231D` | Alternate section and input surface |
-| Rule | `#E4DCCD` | `#2E2A23` | Decorative separators |
-| Ink | `#1C1A17` | `#F1ECE2` | Main copy and focus outline |
-| Secondary | `#5E574C` | `#C9BEAD` | Body copy and helper text |
-| Spruce | `#1F3A34` | `#7FB09F` | Primary actions and selected controls |
-| Copper | `#914524` | `#D98862` | Text accent, section rules and focus detail |
-| Amber | `#D9A441` | `#D9A441` | Small decoration and markers |
+| Role | Light | Dark |
+| --- | --- | --- |
+| Canvas | `#FCF7EF` | `#1B140F` |
+| Header and hero base | `#FBEFE4` | `#261D16` |
+| Raised surface | `#FFFDF9` | `#261D16` |
+| Alternate surface | `#F4E5D5` | `#30241B` |
+| Main text | `#39200E` | `#FFF3E6` |
+| Secondary text | `#624B39` | `#D9C5B2` |
+| Primary action | `#412207` | `#EBBE91` |
+| Accent text and focus | `#8D4C15` | `#E9AF75` |
+| Decorative rule | `#D6C3B0` | `#3E2E22` |
+| Control boundary | `#907A67` | `#927B67` |
 
-Use the theme-specific success, warning, danger, and information tints with their matching foregrounds. Pair color with visible state text. Use warm ink at 50% for modal backdrops. Scannable QR artwork and the Google sign-in mark use dedicated fixed color tokens. Printed documents carry their own small inline palette so archived output works independently of the website and its theme.
+Use `#B7732C` for decorative bronze details and `#128C4A` for the WhatsApp button. Status colors pair with labels and theme-specific tints. The fixed espresso Admin sidebar and footer use ivory text and the original ivory logo. Light is the default and the existing theme setting persists before paint.
 
-Light is the default. Persist the visitor’s choice and apply it before paint. In dark mode use the lifted spruce and copper for text and controls, and keep large surfaces a warm neutral.
+## Typography and layout
 
-The color audit covered `app/{globals,refinements,business,branding,public-updates,admin,administration,design-tokens}.css`, `app/login/auth.css`, and the storefront and Information stylesheets. Component colors appeared in the Google mark, QR codes, preview backgrounds, charts, loading skeletons, and product concept artwork. These web surfaces now reference the shared tokens. Official image files and document print styling carry their intrinsic colors.
-
-## Type, size, and spacing
-
-- Use Cormorant Garamond for display and headings, Manrope for interface copy, and tabular figures for registers and amounts. Geist and the Bengali fallback remain available to the independent PDF renderer.
-- Use the fluid display, H1, H2, and H3 tokens. H4 is 18px, body is 16px at 1.6 line height, small text is 14px, and captions are 12px.
-- Use a 4px base with 8, 12, 16, 20, 24, and 32px spacing steps. Keep reading lines around 68ch. Use 20–24px card padding and fluid page gutters.
-- Use 6px for controls, 10px for cards, and 16px for large panels and dialogs. Pills suit status and count badges. Warm shadows separate raised items from the canvas.
+- Use Cormorant Garamond for editorial headings, including the italic homepage headline. Use Manrope for controls, body copy and dense workspace titles. Use tabular numerals for quantities and amounts.
+- Use a 4px base unit, 8px corners for controls and cards, and 16px corners for large panels. Keep prose near 68 characters per line.
+- The main public container uses a 1440px maximum with fluid side gutters. Photo and video banners cover the viewport below the navigation. Editors can set headlines, subtitles and buttons for each medium. Mobile overlays sit toward the bottom so the subject stays visible.
+- Keep delays and interaction transitions short. Respect reduced motion in navigation, reviews and hero playback.
 
 ## Components
 
-| Component | Treatment |
+| Surface | Treatment |
 | --- | --- |
-| Storefront header | Spruce top rule, warm sticky surface, 44px action targets, keyboard disclosures and native mobile drawer |
-| Editorial hero | Text and primary action on the canvas beside framed media. Stack copy and media on mobile and offer explicit playback controls |
-| Home collections | Image tiles with captions for supplied space images, asymmetric category layouts, a flat warranty band, framed certificates, a quiet partner strip, and manually controlled pull quotes |
-| Buttons and forms | Spruce primary actions, labeled controls, visible invalid and focus states, and disabled and loading feedback |
-| Tables | Hairline rows, spruce-tinted headings, sticky headers in longer desktop registers, a workspace density toggle, and intentional contained overflow |
-| Workspace | Fixed spruce rail, light or dark neutral content, an editorial module heading, and clearly separated metrics and form panels |
-| Customer account | Spruce introduction, summary metrics, and individually labeled status and quotation actions |
-| Dialog and preview | Controlled width, focus containment, restored focus, independent scrolling, and explicit close controls |
-| PDF | Independent A4 palette, readable totals, watermark and page numbering |
+| Storefront header | Original full logo, shared active and focus styles, one disclosure open at a time, 44px utility controls, icon-only account, and a mobile drawer with a labeled theme switch |
+| Home collections | Uniform catalog tiles, a room photo carousel with a featured center card, an inset sand warranty panel, a split espresso section for Our Future, a wrapping partner and credential grid, and manually controlled reviews |
+| Cart | Product images, specifications, availability, quantities and a clear quotation action. Product pricing remains in the catalog. |
+| Authentication | Original logo, a single form surface, accessible auth-mode tabs and visible validation |
+| Customer portal | Warm header and summary, status labels and explicit quotation preview actions |
+| Workspace | Espresso rail, ivory work area, compact Manrope module headers, and scrollable tables with stable actions |
+| Document studio | Shared fields and toolbar, independently scrollable A4 preview, and existing export and issue controls |
+| Printable documents | Independent forest-and-copper paper palette with existing totals, watermark and page numbering |
 
-Use published imagery, theme aliases, visible focus, and semantic state labels. Keep data and business rules in their existing sources. Avoid decorative badges, placeholder imagery, auto-scrolling copy, and hardcoded hex in UI components. Keep in-page motion short and honor reduced motion.
+Use the actual content and data source for each surface. Keep focus visible, label every field and icon action, and verify desktop, tablet and mobile layouts in both themes.
 
-Check 360, 390, 768, 1024, 1280, 1440, and 1920 CSS pixels in both themes. Check keyboard focus, intentional inner scrolling, readable text and control contrast against the actual adjacent background.
+Page introductions share a compact title, description, and divider. Mobile form fields use 16px text. Workspace panels use Manrope headings, 13px table values, and clear field labels. Information pages keep a comfortable reading measure and show an accessible fallback when a published image cannot load.

@@ -29,7 +29,7 @@ function subscribe(notify: () => void) {
   };
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({ className, showLabel }: { className?: string; showLabel?: boolean }) {
   const theme = useSyncExternalStore(subscribe, currentTheme, () => "light");
   const label = theme === "light" ? "Switch to dark mode" : "Switch to light mode";
 
@@ -43,6 +43,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       window.dispatchEvent(new Event(themeEvent));
     }}>
       <Icon name={theme === "light" ? "moon" : "sun"} />
+      {showLabel && <span>{label}</span>}
     </button>
   );
 }

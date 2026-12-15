@@ -20,7 +20,7 @@ const copy = {
     "DRAFT REQUEST · NOT SUBMITTED",
   ),
   consultation: text("Contact for Consultation"),
-  cart: text("Consultation cart"),
+  cart: text("Quotation cart"),
   add: text("Add to Cart"),
   added: text(
     "Added to your consultation cart.",
@@ -35,7 +35,7 @@ const copy = {
     "Collect products to discuss together. This is a consultation list; availability and scope need review.",
   ),
   browse: text("Continue browsing"),
-  proceed: text("Email your shortlist"),
+  proceed: text("Request a Quotation"),
   book: text("Contact for Service"),
   next: text("Continue"),
   back: text("Back"),

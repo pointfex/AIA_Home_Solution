@@ -11,5 +11,6 @@ export async function PublishedFrame({ children }: { children: React.ReactNode }
       ? { ...entry, body: { ...entry.body, infoPage: undefined } }
       : entry }];
   }));
-  return <PublishedProvider value={{ ...site, pages }}>{children}</PublishedProvider>;
+  const products = site.products.map((product) => ({ ...product, publicPrice: undefined }));
+  return <PublishedProvider value={{ ...site, products, pages, showPublicPrice: false }}>{children}</PublishedProvider>;
 }
