@@ -21,7 +21,7 @@ import {redactIdentities} from "@/lib/business/identity-redaction";
 import {customerProfile,customerAction,requestAction} from '@/lib/server/relationships';
 import {dashboardData} from '@/lib/server/dashboard';
 import {grantQuotation} from '@/lib/server/portal';
-import {documentSettings,saveDocumentSettings} from '@/lib/server/document-settings';
+import {documentSettings,saveDocumentSettings,saveDefaultCommercialTerms} from '@/lib/server/document-settings';
 import {businessReport} from '@/lib/server/reports';
 import {isReportKind,reportCsv,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
@@ -167,7 +167,7 @@ async function handle(request:Request,{params}:Context) {
     } else {
       requireOrigin(request);const body=await jsonBody(request);
       if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpError(422,"INVALID_INPUT");
-      if(!action&&id!=="reorder"&&['products','categories','services','content','projects','quotations','documents','customers'].includes(resource)) {
+      if(!action&&id!=="reorder"&&id!=="defaults"&&['products','categories','services','content','projects','quotations','documents','customers'].includes(resource)) {
         await authorize(`${resourceScope}.${body.id?'update':'create'}`,request.headers);
       }
       switch(resource) {
@@ -182,8 +182,8 @@ async function handle(request:Request,{params}:Context) {
         case "invitations":result=await administrationMutation(actor,request.headers,body,(tx,input)=>inviteStaff(tx,actor,input));break;
         case "users":case "staff":result=await administrationMutation(actor,request.headers,body,(tx,input)=>updateAccess(tx,actor,input));break;
         case "roles":throw new HttpError(405,"ROLE_TIERS_FIXED");
-        case "quotations":if(action==='archive'){result=await archiveQuotation(actor,id,body);break;}if(action==='mark-sent'){await authorize('quotations.issue',request.headers);result=await recordQuotationDispatch(actor,id,body);break;}if(action?.startsWith('portal-')){if(actor.root&&!await sensitiveSession(request.headers))throw new HttpError(403,'RECENT_PASSWORD_AND_MFA_REQUIRED');z.object({confirm:z.literal(true)}).strict().parse(body);result=await grantQuotation(actor,id,action==='portal-revoke');break;}if(!action&&body.requestId)await authorize('requests.view',request.headers);if(!action&&body.customerId)await authorize('customers.view',request.headers);result=id&&action?await quoteAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveQuotation(actor,body);break;
-        case "documents":if(!action&&body.requestId)await authorize('requests.view',request.headers);if(action==='archive'){result=await archiveCommercialDocument(actor,id,body);break;}if(!action&&body.sourceQuotationVersionId)await authorize('quotations.view',request.headers);result=id&&action?await documentAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveCommercialDraft(actor,body);break;
+        case "quotations":if(id==='defaults'&&!action){if(request.method!=='POST')throw new HttpError(405,'METHOD_REJECTED');await authorize('company.update',request.headers);result=await saveDefaultCommercialTerms(actor,body);break;}if(action==='archive'){result=await archiveQuotation(actor,id,body);break;}if(action==='mark-sent'){await authorize('quotations.issue',request.headers);result=await recordQuotationDispatch(actor,id,body);break;}if(action?.startsWith('portal-')){if(actor.root&&!await sensitiveSession(request.headers))throw new HttpError(403,'RECENT_PASSWORD_AND_MFA_REQUIRED');z.object({confirm:z.literal(true)}).strict().parse(body);result=await grantQuotation(actor,id,action==='portal-revoke');break;}if(!action&&body.requestId)await authorize('requests.view',request.headers);if(!action&&body.customerId)await authorize('customers.view',request.headers);result=id&&action?await quoteAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveQuotation(actor,body);break;
+        case "documents":if(id==='defaults'&&!action){if(request.method!=='POST')throw new HttpError(405,'METHOD_REJECTED');await authorize('company.update',request.headers);result=await saveDefaultCommercialTerms(actor,body);break;}if(!action&&body.requestId)await authorize('requests.view',request.headers);if(action==='archive'){result=await archiveCommercialDocument(actor,id,body);break;}if(!action&&body.sourceQuotationVersionId)await authorize('quotations.view',request.headers);result=id&&action?await documentAction(actor,id,action as 'submit'|'approve'|'issue',body):await saveCommercialDraft(actor,body);break;
         case "sales":if(action==='deliver'){await authorize('sales.view',request.headers);await authorize('inventory.update',request.headers);await authorize('documents.create',request.headers);if(body.saleId!==id)throw new HttpError(422,'SALE_ID_MISMATCH');result=await recordDelivery(actor,body);break;}if(action==='document'){await authorize('documents.create',request.headers);await authorize('payments.view',request.headers);result=await documentFromSale(actor,body);break;}await authorize('documents.view',request.headers);if(action!=='commit')throw new HttpError(501,'SALE_ACTION_NOT_CONNECTED');result=await commitSale(actor,body);break;
         case "payments":if(action==='receipt'){await authorize('documents.create',request.headers);result=await receiptDraft(actor,body);}else{if(request.method!=='POST'||id)throw new HttpError(405,'METHOD_REJECTED');result=await recordPayment(actor,body);}break;
         case "payment-methods":result=await savePaymentMethod(actor,body);break;

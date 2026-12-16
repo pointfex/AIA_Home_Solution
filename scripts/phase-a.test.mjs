@@ -97,7 +97,7 @@ test('admin quotation settings override website, tag, note and prepared-by, with
   const base = { name: 'AIA', address: 'Dhaka', phone: '+880 1', email: 'info@example.com', logo: '', documentFooter: '' };
   const issued = { mode: 'issued', number: 'QUO-2026-000001' };
   const def = renderQuotation(emptyQuotation(), base, '', issued);
-  assert.ok(def.includes('www.example.com') && def.includes('OFFICIAL ESTIMATE') && def.includes('Sales Memo') && !def.includes('Prepared by'));
+  assert.ok(def.includes('www.example.com') && def.includes('OFFICIAL ESTIMATE') && !def.includes('Sales Memo') && !def.includes('Prepared by'));
   const custom = renderQuotation(emptyQuotation(), { ...base, quote: { website: 'aia.test', preparedBy: 'Sales <Desk>', note: { en: 'Custom note', bn: '' }, badge: { en: 'Formal offer', bn: '' } } }, '', issued);
   assert.ok(custom.includes('aia.test') && custom.includes('FORMAL OFFER') && custom.includes('Custom note') && custom.includes('Sales &lt;Desk&gt;') && !custom.includes('Sales Memo'));
 });
@@ -122,7 +122,7 @@ test('quotation tag treats $ literally and memos keep their compact terms layout
 test('commercial templates use the Dhaka render stamp and omit empty sections', async () => {
   const { documentStamp, renderQuotation, renderSalesDocument } = await import('../lib/business/documents.ts');
   const stamp = documentStamp(new Date('2026-12-12T19:02:03Z'));
-  assert.equal(stamp, 'AI-generated document · Generated 13 Dec 2026, 01:02:03 (Asia/Dhaka)');
+  assert.equal(stamp, 'Prepared: 13 Dec 2026, 01:02:03 (Asia/Dhaka)');
 
   const draft = { ...emptyQuotation(), terms: ' ', paymentTerms: ' ' };
   const presentation = { mode: 'draft', stamp };
@@ -131,7 +131,7 @@ test('commercial templates use the Dhaka render stamp and omit empty sections', 
   for (const html of [quote, memo]) {
     assert.ok(html.includes(`@bottom-left{content:"${stamp}"`));
     assert.ok(html.includes(`<p class="document-stamp">${stamp}</p>`));
-    assert.doesNotMatch(html, /<h2>(Terms|Terms & Conditions|Payment terms|Payment Terms)<\/h2>|Prepared by/i);
+    assert.doesNotMatch(html, /<h2>(Terms|Terms & Conditions|Payment terms|Payment Terms)<\/h2>|Prepared by|Final invoicing and payment receipts/i);
   }
   assert.match(memo, /class="sales-summary">.*Grand total.*Paid amount.*Balance due/);
 });
