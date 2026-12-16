@@ -123,7 +123,6 @@ export function LiveCatalog({
 
   const canPrice = hasAccess(actor, editing?.id ? "pricing.update" : "pricing.create");
   const canTogglePublicPrice = hasAccess(actor, "products.publish") && hasAccess(actor, "pricing.update");
-  const showPublicPrice = records.data?.showPublicPrice === true;
   const twoLayerCategories = orderedTwoLayerCategories(categories.data);
   const activeCategories = twoLayerCategories.filter(({ row }) => row.status !== "ARCHIVED");
 
@@ -155,22 +154,21 @@ export function LiveCatalog({
         manufacturerUrl: draft?.manufacturerUrl,
         collections: draft?.collections || [],
         availabilityStatus: draft?.availabilityStatus || "in-stock",
-        priceVisibility: draft?.priceVisibility || "inherit",
+        priceVisibility: draft?.priceVisibility === "show" ? "show" : "hide",
       },
     });
   }
 
-  async function toggleGlobalPrice() {
-    if (busy || !canTogglePublicPrice || !records.data) return;
+  async function toggleRowPriceVisibility(row: ProductRow, next: "show" | "hide") {
+    if (busy || !canTogglePublicPrice || row.status === "ARCHIVED") return;
     setBusy(true);
     try {
-      const next = !showPublicPrice;
-      await api("products/price-visibility", "POST", {
-        showPublicPrice: next,
-        expected: showPublicPrice,
+      await api(`products/${row.id}/price-visibility`, "POST", {
+        revision: row.revision,
+        visibility: next,
       });
       records.reload();
-      notify(next ? "Default public prices are now ON. Product overrides still apply." : "Default public prices are now OFF. Product overrides still apply.");
+      notify(next === "show" ? "Price is now shown on the public catalog." : "Price is now hidden on the public catalog.");
     } catch (e) {
       notify(formatAdminError(e));
     } finally {
@@ -306,13 +304,9 @@ export function LiveCatalog({
               setPage(1);
             }}
           />
-          <details className="a-catalog-actions" onClick={event=>{if((event.target as Element).closest('button')){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}} onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}>
-            <summary>Actions <Icon name="chevron"/></summary>
-            <div className="a-catalog-actions-menu">
-              <Button disabled={!hasAccess(actor,"products.create")||!categories.data?.length||busy} onClick={()=>open()}>New product</Button>
-              <button type="button" className="a-button a-button-secondary" aria-pressed={showPublicPrice} disabled={!canTogglePublicPrice||busy||records.loading||!records.data} onClick={()=>void toggleGlobalPrice()}>{showPublicPrice?'Hide default prices':'Show default prices'}</button>
-            </div>
-          </details>
+          <Button disabled={!hasAccess(actor, "products.create") || !categories.data?.length || busy} onClick={() => open()}>
+            New product
+          </Button>
         </div>
         {records.error && (
           <p role="alert" className="a-validation">
@@ -334,8 +328,7 @@ export function LiveCatalog({
             <tbody>
               {visibleRows.map((row) => {
                 const availability = row.draft?.availabilityStatus === "out-of-stock" ? "Out of stock" : row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
-                const visibilityMode = row.draft?.priceVisibility || "inherit";
-                const publicShown = resolvePublicPriceVisibility(showPublicPrice, visibilityMode);
+                const publicShown = resolvePublicPriceVisibility(false, row.draft?.priceVisibility);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
                 const categoryHidden =
                   row.category?.status !== "PUBLISHED" ||
@@ -394,10 +387,18 @@ export function LiveCatalog({
                     {hasAccess(actor, "pricing.view") && (
                       <td data-label="Private / Public BDT" className="a-money">
                         <span>{row.privatePrice?.unitPrice || "Unset"}</span>
-                        <small>{row.privatePrice?.unitPrice ? (publicShown ? "Public: ON" : "Public: OFF") : "No price set"}</small>
-                        {canTogglePublicPrice && <select name={`price-visibility-${row.id}`} aria-label={`Price visibility for ${row.draft?.name.en||row.slug}`} value={visibilityMode} disabled={busy||row.status==='ARCHIVED'} onChange={async e=>{
-                          setBusy(true);try{await api(`products/${row.id}/price-visibility`,'POST',{revision:row.revision,visibility:e.target.value});records.reload();notify('Public price visibility updated.');}catch(error){notify(formatAdminError(error));}finally{setBusy(false);}
-                        }}><option value="inherit">Default ({showPublicPrice?'ON':'OFF'})</option><option value="show">Show price</option><option value="hide">Hide price</option></select>}
+                        <small>{row.privatePrice?.unitPrice ? (publicShown ? "Price shown" : "Price hidden") : "No price set"}</small>
+                        {canTogglePublicPrice && (
+                          <button
+                            type="button"
+                            className="a-button a-button-secondary"
+                            aria-pressed={publicShown}
+                            disabled={busy || row.status === "ARCHIVED"}
+                            onClick={() => void toggleRowPriceVisibility(row, publicShown ? "hide" : "show")}
+                          >
+                            {publicShown ? "Hide price" : "Show price"}
+                          </button>
+                        )}
                       </td>
                     )}
                     <td data-label="Actions">
@@ -586,21 +587,20 @@ export function LiveCatalog({
                 <Field label="Public price visibility">
                   <select
                     name="productPriceVisibility"
-                    disabled={!hasAccess(actor,"pricing.update")}
-                    value={editing.editorial.priceVisibility || "inherit"}
+                    disabled={!hasAccess(actor, "pricing.update")}
+                    value={editing.editorial.priceVisibility === "show" ? "show" : "hide"}
                     onChange={(e) =>
                       setEditing({
                         ...editing,
                         editorial: {
                           ...editing.editorial,
-                          priceVisibility: e.target.value as "inherit" | "show" | "hide",
+                          priceVisibility: e.target.value as "show" | "hide",
                         },
                       })
                     }
                   >
-                    <option value="inherit">Inherit global ({showPublicPrice ? "ON" : "OFF"})</option>
-                    <option value="show">Always show on public catalog</option>
-                    <option value="hide">Always hide on public catalog</option>
+                    <option value="hide">Hide price (default)</option>
+                    <option value="show">Show price</option>
                   </select>
                 </Field>
                 {canPrice && (

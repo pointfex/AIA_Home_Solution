@@ -262,8 +262,9 @@ test('public price visibility resolves global switch and per-product overrides a
   assert.equal(resolvePublicPriceVisibility(false, 'inherit'), false);
   assert.equal(resolvePublicPriceVisibility(false, 'show'), true);
   assert.equal(resolvePublicPriceVisibility(false, 'hide'), false);
-  assert.equal(resolvePublicPriceVisibility(true), true);
-  assert.equal(resolvePublicPriceVisibility(true, 'inherit'), true);
+  assert.equal(resolvePublicPriceVisibility(true), false);
+  assert.equal(resolvePublicPriceVisibility(true, 'inherit'), false);
+  assert.equal(resolvePublicPriceVisibility(true, 'show'), true);
   assert.equal(resolvePublicPriceVisibility(true, 'hide'), false);
   assert.equal(formatPublicPrice('', 'BDT'), '');
   assert.equal(formatPublicPrice('98999999999999.01','BDT'),'BDT 98,999,999,999,999.01');
@@ -297,7 +298,7 @@ test('productPublicSchema defaults availabilityStatus and priceVisibility while 
   };
   const parsed = productPublicSchema.parse(base);
   assert.equal(parsed.availabilityStatus, 'in-stock');
-  assert.equal(parsed.priceVisibility, 'inherit');
+  assert.equal(parsed.priceVisibility, 'hide');
   assert.equal(productPublicSchema.safeParse({ ...base, availabilityStatus: 'pre-order', priceVisibility: 'show' }).success, true);
   assert.equal(productPublicSchema.safeParse({ ...base, availabilityStatus: 'backorder' }).success, false);
   assert.equal(productPublicSchema.safeParse({ ...base, unitPrice: '6500' }).success, false);
