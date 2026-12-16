@@ -56,7 +56,15 @@ export function MemoStudio({
     catalog?: CatalogPickerItem[];
     sideTool?: ReactNode;
     save: () => void;
-    onNew: (draft: SalesDraft) => void;
+    onNew: (draft?: SalesDraft) => void;
+    defaultTerms?: {
+      canSave: boolean;
+      saving: boolean;
+      hasSaved: boolean;
+      matchesSaved: boolean;
+      onSave: () => void;
+      onReset: () => void;
+    };
   };
 }) {
   const [source, setSource] = useState(dataset.quotations[0]?.id || ""),
@@ -178,7 +186,7 @@ export function MemoStudio({
             secondary
             onClick={() => {
               if (connected) {
-                connected.onNew({ ...emptyMemo(), demo: false, date: new Date().toISOString().slice(0, 10) });
+                connected.onNew();
                 return;
               }
               if (draft.items.length || draft.client) setSaved([...saved, structuredClone(draft)]);
@@ -597,14 +605,60 @@ export function MemoStudio({
                   onChange={(e) => update("issuer", e.target.value)}
                 />
               </Field>
-              <Field label="Memo payment terms" wide>
+              <Field label="Terms & conditions" wide>
+                <textarea
+                  name="memoTerms"
+                  rows={3}
+                  maxLength={4000}
+                  placeholder="Write standard terms & conditions for quotations, sales memos, and invoices…"
+                  value={draft.terms}
+                  onChange={(e) => update("terms", e.target.value)}
+                />
+              </Field>
+              <Field label="Payment terms" wide>
                 <textarea
                   name="memoPaymentTerms"
                   rows={2}
+                  maxLength={2000}
                   value={draft.paymentTerms}
                   onChange={(e) => update("paymentTerms", e.target.value)}
                 />
               </Field>
+              <Field label="Delivery & installation" wide>
+                <textarea
+                  name="memoDeliveryTerms"
+                  rows={2}
+                  maxLength={2000}
+                  value={draft.deliveryTerms}
+                  onChange={(e) => update("deliveryTerms", e.target.value)}
+                />
+              </Field>
+              {connected?.defaultTerms && (
+                <div className="a-default-terms-bar a-field-wide">
+                  <p>
+                    Saved default terms automatically pre-fill every new Quotation, Sales Memo, and Invoice for all users.
+                  </p>
+                  <div className="a-register-actions">
+                    {connected.defaultTerms.canSave && (
+                      <Button
+                        disabled={connected.busy || connected.defaultTerms.saving}
+                        onClick={connected.defaultTerms.onSave}
+                      >
+                        {connected.defaultTerms.saving ? "Saving defaults…" : "Save as default terms"}
+                      </Button>
+                    )}
+                    {connected.defaultTerms.hasSaved && !connected.defaultTerms.matchesSaved && (
+                      <Button
+                        secondary
+                        disabled={connected.busy || connected.defaultTerms.saving}
+                        onClick={connected.defaultTerms.onReset}
+                      >
+                        Use saved defaults
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
               <Field label="Memo notes" wide>
                 <textarea
                   name="memoNotes"

@@ -1,6 +1,6 @@
 "use client";
 import {useSearchParams} from 'next/navigation';
-import {useDeferredValue,useEffect,useState} from 'react';
+import {useDeferredValue,useEffect,useRef,useState} from 'react';
 import {Icon} from '@/components/ui/icon';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatAdminError} from '@/lib/admin/format-error';
@@ -86,7 +86,10 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const productsRemote=useRemote<{rows:ProductCatalogRow[]}>(hasAccess(actor,'products.view')?'products?page=1':null);
  const servicesRemote=useRemote<ServiceCatalogRow[]>(hasAccess(actor,'services.view')?'services?page=1':null);
  const [draftDate]=useState(today);
- const defaults=useRemote<{taxPercent:string;validDays:number;terms:{en:string;bn:string};paymentTerms:{en:string;bn:string};deliveryTerms:{en:string;bn:string}}>(resource+'/defaults');
+ const defaults=useRemote<{revision?:number;taxPercent:string;validDays:number;terms:{en:string;bn:string};paymentTerms:{en:string;bn:string};deliveryTerms:{en:string;bn:string}}>(resource+'/defaults');
+ const [savingDefaults,setSavingDefaults]=useState(false);
+ const docDetailRef=useRef<HTMLDivElement>(null);
+ const pendingScrollRef=useRef(false);
  function newQuote():QuotationDraft{const settings=defaults.data;return {...emptyQuotation(),date:draftDate,taxPercent:settings?.taxPercent||'0',validUntil:settings?.validDays?new Date(Date.parse(draftDate+'T00:00:00Z')+settings.validDays*86400000).toISOString().slice(0,10):'',terms:settings?.terms[locale]||settings?.terms.en||'',paymentTerms:settings?.paymentTerms[locale]||settings?.paymentTerms.en||'',deliveryTerms:settings?.deliveryTerms[locale]||settings?.deliveryTerms.en||''};}
  const requests=useRemote<RequestRow[]>(!!initialRequestId&&hasAccess(actor,'requests.view')?`requests${initialRequestId?'?id='+encodeURIComponent(initialRequestId):''}`:null),customers=useRemote<CustomerOption[]>(hasAccess(actor,'customers.view')?'customers':null);
  const [requestId,setRequestId]=useState(''),[customerId,setCustomerId]=useState('');
@@ -165,10 +168,41 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    onConfirm:action,
   });
  }
- function openDocumentation(row:RecordRow){replaceDraft(async()=>{open(row);await loadDocumentationPdf(row);});}
+ function openDocumentation(row:RecordRow){replaceDraft(async()=>{pendingScrollRef.current=true;open(row);await loadDocumentationPdf(row);});}
  function closeDocumentation(){replaceDraft(()=>reset());}
  function changeQuotation(value:QuotationDraft){setUnsaved(true);setDraft(value);}
  function changeMemo(value:SalesDraft){setUnsaved(true);setMemo(value);}
+ async function saveAsDefaultTerms(){
+  if(savingDefaults||busy||!hasAccess(actor,'company.update'))return;
+  const activeDoc=quotation?draft:memo;
+  setSavingDefaults(true);
+  try{
+   await api(`${resource}/defaults`,'POST',{
+    revision:defaults.data?.revision??0,
+    terms:activeDoc.terms,
+    paymentTerms:activeDoc.paymentTerms,
+    deliveryTerms:activeDoc.deliveryTerms,
+   });
+   defaults.reload();
+   notify('Default terms saved for all new Quotations, Sales Memos, and Invoices.');
+  }catch(e){notify(formatAdminError(e));}finally{setSavingDefaults(false);}
+ }
+ function resetToDefaultTerms(){
+  const fallback=newQuote();
+  if(quotation)changeQuotation({...draft,terms:fallback.terms,paymentTerms:fallback.paymentTerms,deliveryTerms:fallback.deliveryTerms});
+  else changeMemo({...memo,terms:fallback.terms,paymentTerms:fallback.paymentTerms,deliveryTerms:fallback.deliveryTerms});
+  notify('Saved default terms applied.');
+ }
+ useEffect(()=>{
+  if(!pendingScrollRef.current||view!=='documentation'||!activeSelected||!version)return;
+  pendingScrollRef.current=false;
+  requestAnimationFrame(()=>{
+   const target=docDetailRef.current;
+   if(!target)return;
+   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   target.scrollIntoView({behavior:reduced?'auto':'smooth',block:'start'});
+  });
+ },[view,activeSelected,version]);
  async function work(action:()=>Promise<unknown>,successMsg='Changes saved successfully.'){if(busy)return;setBusy(true);try{await action();records.reload();notify(successMsg);}catch(e){notify(formatAdminError(e));}finally{setBusy(false);}}
  async function refresh(id:string,withPdf=false){const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(id)}`);if(rows[0]){open(rows[0]);if(withPdf)await loadDocumentationPdf(rows[0]);}}
  async function save(){
@@ -312,10 +346,14 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
            </div>
            <Button secondary onClick={()=>{
             const qDraft=qv?.termsSnapshot?.draft;
-            const nextDraft=qDraft?structuredClone(qDraft):newQuote();
+            const fallback=newQuote();
+            const nextDraft=qDraft?structuredClone(qDraft):fallback;
             setDismissedPreload(true);setRequestId('');setChosenRequest(null);setCustomerId(row.customerId||'');
             changeMemo({
              ...nextDraft,
+             terms:nextDraft.terms.trim()?nextDraft.terms:fallback.terms,
+             paymentTerms:nextDraft.paymentTerms.trim()?nextDraft.paymentTerms:fallback.paymentTerms,
+             deliveryTerms:nextDraft.deliveryTerms.trim()?nextDraft.deliveryTerms:fallback.deliveryTerms,
              kind:section==='invoices'?'INVOICE':'MEMO',
              date:draftDate,
              phone:nextDraft.phone||qContact?.phone||'',
@@ -461,7 +499,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   </div>
  </section>}
 
- {view==='documentation'&&activeSelected&&version&&<div className="a-doc-split">
+ {view==='documentation'&&activeSelected&&version&&<div ref={docDetailRef} className="a-doc-split">
   <div className="a-doc-controls">{lifecycleSection}</div>
   <div className="a-preview-column">
    {docPdfHtml?<DocumentPreview html={docPdfHtml} label={`${activeSelected.number||activeSelected.reference||contactOf(activeSelected)?.name||`${singularTitle} PDF`}`} presentation={isIssuedStatus?'issued':'draft'} onClose={closeDocumentation}/>:<section className="a-panel a-panel-pad"><p className="a-support">Loading PDF preview…</p></section>}
@@ -469,7 +507,23 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  </div>}
 
  {unsaved&&<p className="a-support" data-unsaved-commercial>Unsaved changes</p>}
- {view==='prepare'&&editorVisible&&(quotation?<QuotationEditor quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel}}/>:<MemoStudio draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>)}
+ {view==='prepare'&&editorVisible&&(()=>{
+  const savedTerms=defaults.data?.terms[locale]||defaults.data?.terms.en||'';
+  const savedPayment=defaults.data?.paymentTerms[locale]||defaults.data?.paymentTerms.en||'';
+  const savedDelivery=defaults.data?.deliveryTerms[locale]||defaults.data?.deliveryTerms.en||'';
+  const activeDoc=quotation?draft:memo;
+  const defaultTerms={
+   canSave:hasAccess(actor,'company.update'),
+   saving:savingDefaults,
+   hasSaved:Boolean(savedTerms||savedPayment||savedDelivery),
+   matchesSaved:activeDoc.terms.trim()===savedTerms.trim()&&activeDoc.paymentTerms.trim()===savedPayment.trim()&&activeDoc.deliveryTerms.trim()===savedDelivery.trim(),
+   onSave:()=>void saveAsDefaultTerms(),
+   onReset:resetToDefaultTerms,
+  };
+  return quotation
+   ?<QuotationEditor quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
+   :<MemoStudio draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
+ })()}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>
   <section {...savedDialog} className="a-modal a-confirm-dialog a-saved-dialog" role="dialog" aria-modal="true" aria-labelledby="quote-saved-title">
@@ -485,7 +539,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
     <p>The Prepare {singularTitle} form has been cleared so you can start a new {singularTitle.toLowerCase()} right away.</p>
    </div>
    <div className="a-confirm-actions">
-    <Button secondary onClick={()=>{const id=savedModal.id;setSavedModal(null);setView('documentation');void refresh(id,true);}}>View PDF</Button>
+    <Button secondary onClick={()=>{const id=savedModal.id;setSavedModal(null);pendingScrollRef.current=true;setView('documentation');void refresh(id,true);}}>View PDF</Button>
     <Button onClick={()=>setSavedModal(null)}>Create New {singularTitle}</Button>
    </div>
   </section>

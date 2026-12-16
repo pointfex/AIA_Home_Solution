@@ -92,14 +92,12 @@ export function eligibleClaim(input: {
 export type AvailabilityStatus = "in-stock" | "pre-order" | "out-of-stock";
 export type PriceVisibility = "inherit" | "show" | "hide";
 
-// Global toggle defaults OFF; per-product "show"/"hide" overrides it explicitly.
+// Prices are hidden by default; only an explicit per-product "show" exposes public pricing.
 export function resolvePublicPriceVisibility(
-  globalShowPublicPrice: boolean,
-  productVisibility: PriceVisibility = "inherit",
+  _globalShowPublicPrice: boolean,
+  productVisibility: PriceVisibility = "hide",
 ): boolean {
-  if (productVisibility === "show") return true;
-  if (productVisibility === "hide") return false;
-  return globalShowPublicPrice;
+  return productVisibility === "show";
 }
 
 export function readShowPublicPrice(numberingPreferences: unknown): boolean {

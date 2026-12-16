@@ -8,9 +8,9 @@ export async function customerProfile(actor:AccessProfile,id:string){
  if(!customer||customer.archivedAt)throw new HttpError(404,'CUSTOMER_NOT_FOUND');
  const [requests,quotations,sales,documents,activity]=await Promise.all([
   hasAccess(actor,'requests.view')?prisma.customerRequest.findMany({where:{customerId:id,archivedAt:null},select:{id:true,reference:true,status:true,kind:true,contactSnapshot:true,preferredAt:true},orderBy:{createdAt:'desc'},take:50}):null,
-  hasAccess(actor,'quotations.view')?prisma.quotation.findMany({where:{customerId:id},select:{id:true,number:true,versions:{orderBy:{revision:'desc'},take:1,select:{status:true,total:true}}},orderBy:{createdAt:'desc'},take:50}):null,
+  hasAccess(actor,'quotations.view')?prisma.quotation.findMany({where:{customerId:id,archivedAt:null},select:{id:true,number:true,versions:{orderBy:{revision:'desc'},take:1,select:{status:true,total:true}}},orderBy:{createdAt:'desc'},take:50}):null,
   hasAccess(actor,'sales.view')?prisma.sale.findMany({where:{customerId:id,demoScope:null,state:'COMMITTED'},select:{id:true,reference:true,total:true,saleDate:true,...(hasAccess(actor,'payments.view')?{allocations:{select:{amount:true,payment:{select:{state:true,reference:true}}}}}:{})},orderBy:{saleDate:'desc'},take:50}):null,
-  hasAccess(actor,'documents.view')?prisma.businessDocument.findMany({where:{customerId:id},select:{id:true,reference:true,kind:true},orderBy:{createdAt:'desc'},take:50}):null,
+  hasAccess(actor,'documents.view')?prisma.businessDocument.findMany({where:{customerId:id,archivedAt:null},select:{id:true,reference:true,kind:true},orderBy:{createdAt:'desc'},take:50}):null,
   prisma.auditLog.findMany({where:{entityType:'Customer',entityId:id,action:{in:['customer.followup','customer.create','customer.update','customer.archive']}},select:{id:true,action:true,metadata:true,createdAt:true},orderBy:{createdAt:'desc'},take:50}),
  ]);return {...customer,requests,quotations,sales,documents,activity};
 }

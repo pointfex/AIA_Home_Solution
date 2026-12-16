@@ -51,6 +51,14 @@ export function QuotationEditor({
       label: string;
       onClose: () => void;
     } | null;
+    defaultTerms?: {
+      canSave: boolean;
+      saving: boolean;
+      hasSaved: boolean;
+      matchesSaved: boolean;
+      onSave: () => void;
+      onReset: () => void;
+    };
   };
 }) {
   const [showCatalog, setShowCatalog] = useState(() => q.items.length === 0),
@@ -437,10 +445,11 @@ export function QuotationEditor({
                   }
                 />
               </Field>
-              <Field label="Terms & validity" wide>
+              <Field label="Terms & conditions" wide>
                 <textarea
                   name="quoteTerms"
                   rows={3}
+                  placeholder="Write standard terms & conditions for quotations, sales memos, and invoices…"
                   value={q.terms}
                   onChange={(e) => change("terms", e.target.value)}
                   maxLength={4000}
@@ -464,6 +473,32 @@ export function QuotationEditor({
                   maxLength={2000}
                 />
               </Field>
+              {connected?.defaultTerms && (
+                <div className="a-default-terms-bar a-field-wide">
+                  <p>
+                    Saved default terms automatically pre-fill every new Quotation, Sales Memo, and Invoice for all users.
+                  </p>
+                  <div className="a-register-actions">
+                    {connected.defaultTerms.canSave && (
+                      <Button
+                        disabled={connected.busy || connected.defaultTerms.saving}
+                        onClick={connected.defaultTerms.onSave}
+                      >
+                        {connected.defaultTerms.saving ? "Saving defaults…" : "Save as default terms"}
+                      </Button>
+                    )}
+                    {connected.defaultTerms.hasSaved && !connected.defaultTerms.matchesSaved && (
+                      <Button
+                        secondary
+                        disabled={connected.busy || connected.defaultTerms.saving}
+                        onClick={connected.defaultTerms.onReset}
+                      >
+                        Use saved defaults
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
               <Field label="Notes" wide>
                 <textarea
                   name="quoteNotes"
