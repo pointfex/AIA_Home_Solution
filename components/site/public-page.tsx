@@ -270,9 +270,13 @@ function PageContent({
   if (page === "cart") return <CartPage locale={locale} />;
   if (page === "request")
     return (
-      <section className="section-space">
+      <section className="section-space request-section">
         <div className="shell request-shell">
-          <PageIntro title={requestCopy(locale).consultation} />
+          <PageIntro
+            label={d.contact}
+            title={requestCopy(locale).consultation}
+            description="Confirm your selections, share your contact details, and choose how our team should follow up."
+          />
           <Suspense fallback={<BrandedLoading compact />}>
             <RequestFlow locale={locale} />
           </Suspense>

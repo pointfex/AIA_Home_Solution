@@ -1,10 +1,13 @@
 "use client";
 import { publicLinePrice } from "@/lib/business/public-pricing";
 import type { PublicCatalogPrices, PublicCatalogProduct } from "@/lib/business/public-pricing";
-import {usePublished} from "./published-provider";
+import { formatPublicPrice } from "@/lib/business/policy";
+import { flattenCategories } from "@/lib/category-tree";
+import { usePublished } from "./published-provider";
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -13,9 +16,9 @@ import {
 } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "@/components/ui/image";
 import { Icon } from "@/components/ui/icon";
 import { useCart, validateCart, type CartLine } from "@/lib/cart";
-
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import { phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import {
@@ -40,10 +43,18 @@ import {
 import { RequestDocument, type RequestDocumentData } from "./request-document";
 import { RequestSuccessToast } from "./request-success-toast";
 import { BrandedLoading } from "./branded-loading";
+import { SolutionArt } from "./solution-art";
 
 const subscribe = () => () => {};
+
+const communicationLabels: Record<string, string> = {
+  phone: "Phone",
+  email: "Email",
+  whatsapp: "WhatsApp",
+};
+
 export function RequestFlow({ locale }: { locale: Locale }) {
-  const {services}=usePublished();
+  const { services } = usePublished();
   const params = useSearchParams(),
     { items } = useCart();
   const pathname = usePathname();
@@ -100,6 +111,7 @@ export function RequestFlow({ locale }: { locale: Locale }) {
     />
   );
 }
+
 function RequestForm({
   locale,
   entryKey,
@@ -115,12 +127,13 @@ function RequestForm({
   initialCustom: boolean;
   initialPurpose: keyof typeof requestPurposes;
 }) {
-  const site=usePublished();
-  const {products,services,company,connected}=site;
-  const office=storefrontOffice(site,locale);
-  const officeTel=phoneHref(office.phone);
+  const site = usePublished();
+  const { products, categories, services, company, connected } = site;
+  const office = storefrontOffice(site, locale);
+  const officeTel = phoneHref(office.phone);
   const c = requestCopy(locale),
     d = dictionaries[locale];
+  const uid = useId();
   const [draftState, setDraft] = useState<RequestDraft>(
     () =>
       consumeLanguageDraft(entryKey, locale) || {
@@ -148,9 +161,28 @@ function RequestForm({
         position: 0,
       },
   );
-  const draft=useMemo(()=>({...draftState,lines:draftState.lines.filter(line=>products.some(p=>p.slug===line.id)),services:draftState.services.filter(id=>services.some(s=>s.slug===id))}),[draftState,products,services]);
-  const hasUnavailable=draft.lines.some(line=>products.find(product=>product.slug===line.id)?.availabilityStatus==='out-of-stock');
-  const [preferredCommunication,setPreferredCommunication]=useState("phone");
+  const draft = useMemo(
+    () => ({
+      ...draftState,
+      lines: draftState.lines.filter((line) =>
+        products.some((p) => p.slug === line.id),
+      ),
+      services: draftState.services.filter((id) =>
+        services.some((s) => s.slug === id),
+      ),
+    }),
+    [draftState, products, services],
+  );
+  const categoryNames = useMemo(
+    () => new Map(flattenCategories(categories).map((cat) => [cat.id, cat.name[locale]])),
+    [categories, locale],
+  );
+  const hasUnavailable = draft.lines.some(
+    (line) =>
+      products.find((product) => product.slug === line.id)?.availabilityStatus ===
+      "out-of-stock",
+  );
+  const [preferredCommunication, setPreferredCommunication] = useState("phone");
   const [error, setError] = useState(false),
     [downloaded, setDownloaded] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -162,8 +194,10 @@ function RequestForm({
   const [successReference, setSuccessReference] = useState("");
   const dismissSuccess = useCallback(() => setSuccessReference(""), []);
   const [submissionNotice, setSubmissionNotice] = useState(false);
-  const [result,setResult]=useState(""),[sending,setSending]=useState(false),[consent,setConsent]=useState(false);
-  const submissionKey=useRef<string|null>(null);
+  const [result, setResult] = useState(""),
+    [sending, setSending] = useState(false),
+    [consent, setConsent] = useState(false);
+  const submissionKey = useRef<string | null>(null);
   const latest = useRef(draft);
   useEffect(() => {
     latest.current = draft;
@@ -179,54 +213,124 @@ function RequestForm({
     return () =>
       window.removeEventListener("aia:request-language-switch", preserve);
   }, [entryKey]);
+
   const needsCustom = draft.custom || draft.purpose === "other";
+  const emailRequired = connected && preferredCommunication === "email";
+  const emailFormatBad =
+    !!draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim());
+  const emailInvalid = (emailRequired && !draft.email.trim()) || emailFormatBad;
+  const dateInvalid = draft.mode !== "contact" && !validPreferredDate(draft.date);
+
   const patch = (values: Partial<RequestDraft>) => {
     setDraft((previous) => ({ ...previous, ...values }));
     setError(false);
     setSubmissionNotice(false);
-    submissionKey.current=null;setResult("");setRecordedReference("");
+    submissionKey.current = null;
+    setResult("");
+    setRecordedReference("");
     setDownloaded(false);
     setDocumentData(null);
   };
+
   function validDetails() {
-    return (
-      !!draft.name.trim() &&
-      validPhone(draft.phone) &&
-      (!draft.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email))
-    );
+    return !!draft.name.trim() && validPhone(draft.phone) && !emailInvalid;
   }
+
   async function submitRequest(event: FormEvent) {
     event.preventDefault();
-    if (!validate()||sending) return;
-    if(!connected){setSubmissionNotice(true);return;}
-    if(!consent){setResult('Please consent to AIA storing this request for follow-up.');return;}
-    setSending(true);setResult('');setSuccessReference('');
+    if (!validate() || sending) return;
+    if (!connected) {
+      setSubmissionNotice(true);
+      return;
+    }
+    if (!consent) {
+      setResult("Please consent to AIA storing this request for follow-up.");
+      return;
+    }
+    setSending(true);
+    setResult("");
+    setSuccessReference("");
     submissionKey.current ||= crypto.randomUUID();
     try {
-      const response=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        idempotencyKey:submissionKey.current,kind:draft.lines.length?'MULTI_PRODUCT_QUOTATION':draft.services.length?'SERVICE_BOOKING':draft.purpose==='inquiry'?'ENQUIRY':'CONSULTATION',
-        name:draft.name,email:draft.email,phone:draft.phone,address:draft.address,
-        requirements:[draft.notes,draft.customDescription,'Purpose: '+draft.purpose,'Meeting: '+draft.mode,'Time: '+draft.time,'Alternative: '+draft.alternative,'Services: '+draft.services.join(', ')].join('\n'),
-        preferredCommunication,...(draft.date?{preferredDate:draft.date}:{}),items:draft.lines.map(l=>({slug:l.id,quantity:l.quantity})),serviceSlugs:draft.services,consent:true
-      })});
-      const data=await response.json();if(!response.ok)throw new Error(data.error==='PRODUCT_OUT_OF_STOCK'?'This product is now out of stock.':data.error==='INSUFFICIENT_STOCK'?'Requested quantity exceeds available stock. Reduce the quantity and retry.':data.error||'Submission failed. Please retry.');
+      const response = await fetch("/api/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idempotencyKey: submissionKey.current,
+          kind: draft.lines.length
+            ? "MULTI_PRODUCT_QUOTATION"
+            : draft.services.length
+              ? "SERVICE_BOOKING"
+              : draft.purpose === "inquiry"
+                ? "ENQUIRY"
+                : "CONSULTATION",
+          name: draft.name,
+          email: draft.email,
+          phone: draft.phone,
+          address: draft.address,
+          requirements: [
+            draft.notes,
+            draft.customDescription,
+            "Purpose: " + draft.purpose,
+            "Meeting: " + draft.mode,
+            "Time: " + draft.time,
+            "Alternative: " + draft.alternative,
+            "Services: " + draft.services.join(", "),
+          ].join("\n"),
+          preferredCommunication,
+          ...(draft.date ? { preferredDate: draft.date } : {}),
+          items: draft.lines.map((l) => ({ slug: l.id, quantity: l.quantity })),
+          serviceSlugs: draft.services,
+          consent: true,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          data.error === "PRODUCT_OUT_OF_STOCK"
+            ? "This product is now out of stock."
+            : data.error === "INSUFFICIENT_STOCK"
+              ? "Requested quantity exceeds available stock. Reduce the quantity and retry."
+              : data.error || "Submission failed. Please retry.",
+        );
       setRecordedReference(data.reference);
       setSuccessReference(data.reference);
-      setResult('Request recorded: ' + data.reference + '. AIA will review it; this does not confirm an appointment.');
-    }catch(error){setResult((error as Error).message);}finally{setSending(false);}
+      setResult(
+        "Request recorded: " +
+          data.reference +
+          ". AIA will review it; this does not confirm an appointment.",
+      );
+    } catch (err) {
+      setResult((err as Error).message);
+    } finally {
+      setSending(false);
+    }
   }
+
   function validate() {
-    if(draft.lines.some(line=>products.find(product=>product.slug===line.id)?.availabilityStatus==='out-of-stock')){
-      setResult('Remove out-of-stock products before submitting or downloading this request.');return false;
+    if (
+      draft.lines.some(
+        (line) =>
+          products.find((product) => product.slug === line.id)
+            ?.availabilityStatus === "out-of-stock",
+      )
+    ) {
+      setResult(
+        "Remove out-of-stock products before submitting or downloading this request.",
+      );
+      return false;
     }
     if (!form.current?.reportValidity() || !finalValid()) {
       setError(true);
-      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      requestAnimationFrame(() =>
+        form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
       return false;
     }
     setError(false);
     return true;
   }
+
   function finalValid() {
     return (
       validDetails() &&
@@ -235,6 +339,7 @@ function RequestForm({
       (!needsCustom || draft.customDescription.trim().length >= 10)
     );
   }
+
   function rows() {
     return [
       { label: c.purpose, value: requestPurposes[draft.purpose][locale] },
@@ -273,7 +378,10 @@ function RequestForm({
       { label: c.notes, value: draft.notes.trim() || c.notProvided },
     ];
   }
-  function documentSnapshot(publicProducts:PublicCatalogProduct[]=products): RequestDocumentData {
+
+  function documentSnapshot(
+    publicProducts: PublicCatalogProduct[] = products,
+  ): RequestDocumentData {
     return {
       locale,
       generatedAt: new Date().toISOString(),
@@ -284,7 +392,10 @@ function RequestForm({
             ? " (" + d.illustration + ")"
             : ""),
         quantity: line.quantity,
-        price: publicLinePrice(publicProducts.find(p=>p.slug===line.id)?.publicPrice,line.quantity),
+        price: publicLinePrice(
+          publicProducts.find((p) => p.slug === line.id)?.publicPrice,
+          line.quantity,
+        ),
       })),
       services: [
         ...draft.services.map(
@@ -292,34 +403,69 @@ function RequestForm({
         ),
         ...(draft.custom ? [c.others] : []),
       ],
-      rows: rows().filter(row => row.value && row.value !== c.notProvided),
+      rows: rows().filter((row) => row.value && row.value !== c.notProvided),
       reference: recordedReference || undefined,
       purpose: draft.purpose,
-      company: { name: company.name, address: office.address, phone: office.phone, email: office.email, logo: company.logos.header.light },
+      company: {
+        name: company.name,
+        address: office.address,
+        phone: office.phone,
+        email: office.email,
+        logo: company.logos.header.light,
+      },
     };
   }
+
   async function printPdf() {
     if (printing || !validate()) return;
     setPrinting(true);
     setDocumentData(null);
     try {
-      const response=await fetch('/api/catalog',{cache:'no-store'});
-      if(!response.ok)throw new Error('Catalog unavailable');
-      const latest=await response.json() as PublicCatalogPrices;
-      if(!Array.isArray(latest.products))throw new Error('Catalog unavailable');
-      if(draft.lines.some(line=>!latest.products.some(product=>product.slug===line.id&&product.availabilityStatus!=='out-of-stock')))throw new Error('Product unavailable');
-      setDocumentData(documentSnapshot(latest.products));
+      const response = await fetch("/api/catalog", { cache: "no-store" });
+      if (!response.ok) throw new Error("Catalog unavailable");
+      const latestCatalog = (await response.json()) as PublicCatalogPrices;
+      if (!Array.isArray(latestCatalog.products))
+        throw new Error("Catalog unavailable");
+      if (
+        draft.lines.some(
+          (line) =>
+            !latestCatalog.products.some(
+              (product) =>
+                product.slug === line.id &&
+                product.availabilityStatus !== "out-of-stock",
+            ),
+        )
+      )
+        throw new Error("Product unavailable");
+      setDocumentData(documentSnapshot(latestCatalog.products));
     } catch {
       setPrinting(false);
-      setResult('Could not verify the latest public prices. Please retry the PDF download.');
+      setResult(
+        "Could not verify the latest public prices. Please retry the PDF download.",
+      );
       return;
     }
     // Wait for the portal and letterhead image before opening the print dialog.
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
     await document.fonts.ready;
-    await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("#aia-print-root img")).map(image => image.decode().catch(() => {})));
-    requestAnimationFrame(() => requestAnimationFrame(() => {try { window.print(); } finally {setPrinting(false);} }));
+    await Promise.all(
+      Array.from(
+        document.querySelectorAll<HTMLImageElement>("#aia-print-root img"),
+      ).map((image) => image.decode().catch(() => {})),
+    );
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        try {
+          window.print();
+        } finally {
+          setPrinting(false);
+        }
+      }),
+    );
   }
+
   function downloadText() {
     if (!validate()) return;
     const snapshot = documentSnapshot();
@@ -345,26 +491,7 @@ function RequestForm({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setDownloaded(true);
   }
-  const customField = (
-    <label>
-      {c.customDescription} *
-      <textarea
-        name="customDescription"
-        required
-        minLength={10}
-        maxLength={2000}
-        rows={4}
-        value={draft.customDescription}
-        aria-invalid={
-          (error && draft.customDescription.trim().length < 10) || undefined
-        }
-        onChange={(e) => patch({ customDescription: e.target.value })}
-      />
-      <small>
-        {("Describe the requirement in at least 10 characters.")}
-      </small>
-    </label>
-  );
+
   const areas = new Set([
     ...draft.lines.map(
       (line) => products.find((p) => p.slug === line.id)!.category,
@@ -381,236 +508,212 @@ function RequestForm({
       Number(b.areas.some((area) => areas.has(area))) -
       Number(a.areas.some((area) => areas.has(area))),
   );
+
+  const selectedProductRows = draft.lines.map((line) => ({
+    line,
+    product: products.find((p) => p.slug === line.id)!,
+  }));
+  const selectedServiceNames = [
+    ...draft.services.map(
+      (id) => services.find((s) => s.slug === id)!.name[locale],
+    ),
+    ...(draft.custom ? [c.others] : []),
+  ];
+  const totalUnits = draft.lines.reduce((sum, line) => sum + line.quantity, 0);
+
   return (
     <div className="request-flow">
-      {successReference && <RequestSuccessToast reference={successReference} quotation={draft.purpose==='quotation'} onDismiss={dismissSuccess} />}
-      {(draft.lines.length!==draftState.lines.length||draft.services.length!==draftState.services.length)&&<p role="status">Unavailable products or services have been removed from this request.</p>}
+      {successReference && (
+        <RequestSuccessToast
+          reference={successReference}
+          quotation={draft.purpose === "quotation"}
+          onDismiss={dismissSuccess}
+        />
+      )}
+      {(draft.lines.length !== draftState.lines.length ||
+        draft.services.length !== draftState.services.length) && (
+        <p role="status" className="request-result-notice" data-tone="info">
+          Unavailable products or services have been removed from this request.
+        </p>
+      )}
       <p className="notice" id="request-boundary" hidden={connected}>
         {c.localOnly}
       </p>
-      <form ref={form} onSubmit={submitRequest} onInvalid={() => setError(true)} aria-busy={sending}
-        aria-describedby={error ? "request-validation" : undefined} className="request-form single-page-request">
-        <fieldset className="request-group"><legend>{c.details}</legend><div className="request-field-grid">
 
-            <label>
-              {c.name} *
-              <input
-                name="name"
-                autoComplete="name"
-                required
-                maxLength={120}
-                value={draft.name}
-                aria-invalid={(error && !draft.name.trim()) || undefined}
-                onChange={(e) => patch({ name: e.target.value })}
-              />
-              {error && !draft.name.trim() && (
-                <small className="storefront-career-field-error" role="alert">Please enter your full name.</small>
-              )}
-            </label>
-            <label>
-              {c.phone} *
-              <input
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                required
-                maxLength={30}
-                value={draft.phone}
-                aria-invalid={(error && !validPhone(draft.phone)) || undefined}
-                onChange={(e) => patch({ phone: e.target.value })}
-              />
-              {error && !validPhone(draft.phone) && (
-                <small className="storefront-career-field-error" role="alert">Enter a valid phone number (at least 7 digits).</small>
-              )}
-            </label>
-            <label>
-              {c.email}
-              <input
-                name="email"
-                type="email"
-                spellCheck={false}
-                required={connected&&preferredCommunication==='email'}
-                autoComplete="email"
-                maxLength={254}
-                value={draft.email}
-                aria-invalid={(error && !!draft.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) || undefined}
-                onChange={(e) => patch({ email: e.target.value })}
-              />
-              {error && !!draft.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email) && (
-                <small className="storefront-career-field-error" role="alert">Enter a valid email address.</small>
-              )}
-            </label>
-            <label>
-              {c.notes}
-              <textarea
-                name="notes"
-                rows={4}
-                maxLength={3000}
-                value={draft.notes}
-                onChange={(e) => patch({ notes: e.target.value })}
-              />
-            </label>
+      <div className="request-layout">
+        <form
+          ref={form}
+          onSubmit={submitRequest}
+          onInvalid={() => setError(true)}
+          aria-busy={sending}
+          aria-describedby={error ? "request-validation" : undefined}
+          className="request-form single-page-request"
+        >
+          <fieldset className="request-group">
+            <legend>
+              <span className="request-step-badge" aria-hidden="true">1</span>
+              <span>{c.selections}</span>
+            </legend>
 
-        </div></fieldset>
-        <fieldset className="request-group"><legend>{c.preferences}</legend><div className="request-field-grid">
-
-            <label>
-              {c.purpose}
-              <select
-                className="branded-select"
-                name="purpose"
-                value={draft.purpose}
-                onChange={(e) =>
-                  patch({ purpose: e.target.value as RequestDraft["purpose"] })
-                }
-              >
-                {Object.entries(requestPurposes).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label[locale]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {needsCustom && customField}
-            <label>
-              {c.mode}
-              <select
-                className="branded-select"
-                name="mode"
-                value={draft.mode}
-                onChange={(e) =>
-                  patch({ mode: e.target.value as RequestDraft["mode"] })
-                }
-              >
-                {Object.entries(contactModes).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label[locale]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {connected && (
-              <label>
-                {("Preferred follow-up method")}
-                <select
-                  className="branded-select"
-                  name="preferredCommunication"
-                  value={preferredCommunication}
-                  onChange={(e) => {
-                    setPreferredCommunication(e.target.value);
-                    submissionKey.current = null;
-                  }}
-                >
-                  <option value="phone">{("Phone")}</option>
-                  <option value="email">{("Email")}</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
-              </label>
-            )}
-            {draft.mode === "office" && (
-              <p>{office.address}</p>
-            )}
-            {draft.mode === "onsite" && (
-              <label>
-                {c.address} *
-                <textarea
-                  name="address"
-                  autoComplete="street-address"
-                  required
-                  aria-invalid={(error && !draft.address.trim()) || undefined}
-                  maxLength={600}
-                  value={draft.address}
-                  onChange={(e) => patch({ address: e.target.value })}
-                />
-                {error && !draft.address.trim() && (
-                  <small className="storefront-career-field-error" role="alert">Site address is required for on-site visits.</small>
-                )}
-              </label>
-            )}
-
-        </div></fieldset>
-        <fieldset className="request-group"><legend>{c.selections}</legend>
-
-            {!draft.lines.length && !draft.services.length && !draft.custom && (
+            {!selectedProductRows.length && !draft.services.length && !draft.custom && (
               <p className="selection-empty">{c.noItems}</p>
             )}
-            {!!draft.lines.length && (
+
+            {!!selectedProductRows.length && (
               <ul className="request-selected">
-                {draft.lines.map((line) => {
+                {selectedProductRows.map(({ line, product }) => {
+                  const availability = product.availabilityStatus || "in-stock";
+                  const categoryLabel = categoryNames.get(product.category);
+                  const productUrl = `${href(locale, "products")}?product=${encodeURIComponent(line.id)}`;
+                  const linePrice = publicLinePrice(product.publicPrice, line.quantity);
                   const updateLineQty = (nextQty: number) =>
                     patch({
                       lines: validateCart(
                         draft.lines.map((item) =>
                           item.id === line.id
-                            ? { ...item, quantity: Math.max(1, Math.min(99, Math.trunc(nextQty) || 1)) }
+                            ? {
+                                ...item,
+                                quantity: Math.max(
+                                  1,
+                                  Math.min(99, Math.trunc(nextQty) || 1),
+                                ),
+                              }
                             : item,
                         ),
                       ),
                     });
                   return (
-                  <li key={line.id}>
-                    <span className="request-selected-title">
-                      {products.find((p) => p.slug === line.id)!.name[locale]}
-                    </span>
-                    <div className="request-selected-controls">
-                      <div className="qty-stepper" role="group" aria-label={c.quantity}>
-                        <button
-                          type="button"
-                          className="qty-step-btn"
-                          aria-label={("Decrease quantity")}
-                          disabled={line.quantity <= 1}
-                          onClick={() => updateLineQty(line.quantity - 1)}
+                    <li key={line.id} className="request-selected-item">
+                      <Link
+                        href={productUrl}
+                        className="request-selected-thumb"
+                        aria-label={product.name[locale]}
+                      >
+                        {product.images[0] ? (
+                          <Image
+                            src={product.images[0].src}
+                            alt={product.images[0].alt[locale] || product.name[locale]}
+                            fill
+                            sizes="64px"
+                          />
+                        ) : (
+                          <SolutionArt shape={product.illustration} />
+                        )}
+                      </Link>
+
+                      <div className="request-selected-body">
+                        <div className="request-selected-meta">
+                          {product.brand && (
+                            <span className="card-brand">{product.brand}</span>
+                          )}
+                          {categoryLabel && (
+                            <span className="request-selected-category">
+                              {categoryLabel}
+                            </span>
+                          )}
+                          <span
+                            className="availability-badge"
+                            data-status={availability}
+                          >
+                            {availability === "out-of-stock"
+                              ? "Out of stock"
+                              : availability === "pre-order"
+                                ? "Pre Order"
+                                : "In Stock"}
+                          </span>
+                        </div>
+                        <Link
+                          href={productUrl}
+                          className="request-selected-title"
                         >
-                          <Icon name="minus" />
-                        </button>
-                        <input
-                          name={"quantity-" + line.id}
+                          {product.name[locale]}
+                        </Link>
+                        {product.publicPrice && (
+                          <p className="request-selected-price">
+                            {formatPublicPrice(
+                              product.publicPrice.amount,
+                              product.publicPrice.currency,
+                            )}{" "}
+                            each
+                            {linePrice && line.quantity > 1
+                              ? ` · Line total: ${formatPublicPrice(linePrice.lineTotal, product.publicPrice.currency)}`
+                              : ""}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="request-selected-controls">
+                        <div
+                          className="qty-stepper"
+                          role="group"
                           aria-label={c.quantity}
-                          type="number"
-                          inputMode="numeric"
-                          min="1"
-                          max="99"
-                          required
-                          value={line.quantity}
-                          onChange={(e) => updateLineQty(Number(e.target.value))}
-                        />
+                        >
+                          <button
+                            type="button"
+                            className="qty-step-btn"
+                            aria-label="Decrease quantity"
+                            disabled={line.quantity <= 1}
+                            onClick={() => updateLineQty(line.quantity - 1)}
+                          >
+                            <Icon name="minus" />
+                          </button>
+                          <input
+                            name={"quantity-" + line.id}
+                            aria-label={c.quantity}
+                            type="number"
+                            inputMode="numeric"
+                            min="1"
+                            max="99"
+                            required
+                            value={line.quantity}
+                            onChange={(e) =>
+                              updateLineQty(Number(e.target.value))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="qty-step-btn"
+                            aria-label="Increase quantity"
+                            disabled={line.quantity >= 99}
+                            onClick={() => updateLineQty(line.quantity + 1)}
+                          >
+                            <Icon name="plus" />
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          className="qty-step-btn"
-                          aria-label={("Increase quantity")}
-                          disabled={line.quantity >= 99}
-                          onClick={() => updateLineQty(line.quantity + 1)}
+                          className="request-remove-btn"
+                          onClick={() =>
+                            patch({
+                              lines: draft.lines.filter(
+                                (item) => item.id !== line.id,
+                              ),
+                            })
+                          }
                         >
-                          <Icon name="plus" />
+                          <Icon name="close" aria-hidden="true" />
+                          <span>{c.remove}</span>
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        className="text-link request-remove-btn"
-                        onClick={() =>
-                          patch({
-                            lines: draft.lines.filter(
-                              (item) => item.id !== line.id,
-                            ),
-                          })
-                        }
-                      >
-                        {c.remove}
-                      </button>
-                    </div>
-                  </li>
+                    </li>
                   );
                 })}
               </ul>
             )}
+
             <details className="selection-disclosure">
-              <summary>{c.optionalProducts}</summary>
-              <div className="selection-options">
+              <summary>
+                <span>{c.optionalProducts}</span>
+                <span className="selection-disclosure-count">
+                  {optionalProducts.length} available
+                </span>
+              </summary>
+              <div className="selection-options selection-options-scroll">
                 {optionalProducts.map((product) => (
-                  <label key={product.slug}>
+                  <label key={product.slug} className="selection-option-tile">
                     <input
                       name="optionalProducts"
-                      disabled={product.availabilityStatus==='out-of-stock'}
+                      disabled={product.availabilityStatus === "out-of-stock"}
                       type="checkbox"
                       checked={draft.lines.some(
                         (line) => line.id === product.slug,
@@ -629,122 +732,624 @@ function RequestForm({
                       }
                     />
                     <span>
-                      {product.name[locale]}{product.availabilityStatus==='out-of-stock'?' · '+'Out of stock':''}
-                      <small>
-                        {product.contentKind === "concept"
-                          ? d.illustration
-                          : ""}
-                      </small>
+                      {product.name[locale]}
+                      {product.availabilityStatus === "out-of-stock"
+                        ? " · Out of stock"
+                        : ""}
+                      {product.contentKind === "concept" && (
+                        <small>{d.illustration}</small>
+                      )}
                     </span>
                   </label>
                 ))}
               </div>
             </details>
-            <fieldset className="selection-options">
+
+            <fieldset className="selection-options request-services-fieldset">
               <legend>{c.optionalServices}</legend>
-              {optionalServices.map((service) => (
-                <label key={service.slug}>
+              <div className="selection-options-grid">
+                {optionalServices.map((service) => (
+                  <label key={service.slug} className="selection-option-tile">
+                    <input
+                      name="optionalServices"
+                      type="checkbox"
+                      checked={draft.services.includes(service.slug)}
+                      onChange={(e) =>
+                        patch({
+                          services: e.target.checked
+                            ? [...draft.services, service.slug]
+                            : draft.services.filter((id) => id !== service.slug),
+                        })
+                      }
+                    />
+                    <span>{service.name[locale]}</span>
+                  </label>
+                ))}
+                <label className="selection-option-tile">
                   <input
-                    name="optionalServices"
+                    name="customService"
                     type="checkbox"
-                    checked={draft.services.includes(service.slug)}
+                    checked={draft.custom}
+                    onChange={(e) => patch({ custom: e.target.checked })}
+                  />
+                  <span>{c.others}</span>
+                </label>
+              </div>
+            </fieldset>
+          </fieldset>
+
+          <fieldset className="request-group">
+            <legend>
+              <span className="request-step-badge" aria-hidden="true">2</span>
+              <span>{c.details}</span>
+            </legend>
+            <div className="request-field-grid">
+              <label>
+                <span>
+                  {c.name} <span className="field-req" aria-hidden="true">*</span>
+                </span>
+                <input
+                  name="name"
+                  autoComplete="name"
+                  enterKeyHint="next"
+                  placeholder="Your full name"
+                  required
+                  maxLength={120}
+                  value={draft.name}
+                  aria-invalid={(error && !draft.name.trim()) || undefined}
+                  aria-describedby={
+                    error && !draft.name.trim() ? `${uid}-name-err` : undefined
+                  }
+                  onChange={(e) => patch({ name: e.target.value })}
+                />
+                {error && !draft.name.trim() && (
+                  <small
+                    id={`${uid}-name-err`}
+                    className="storefront-career-field-error"
+                    role="alert"
+                  >
+                    Please enter your full name.
+                  </small>
+                )}
+              </label>
+
+              <label>
+                <span>
+                  {c.phone} <span className="field-req" aria-hidden="true">*</span>
+                </span>
+                <input
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  enterKeyHint="next"
+                  placeholder="+880 1XXX-XXXXXX"
+                  required
+                  maxLength={30}
+                  value={draft.phone}
+                  aria-invalid={(error && !validPhone(draft.phone)) || undefined}
+                  aria-describedby={
+                    error && !validPhone(draft.phone)
+                      ? `${uid}-phone-err`
+                      : undefined
+                  }
+                  onChange={(e) => patch({ phone: e.target.value })}
+                />
+                {error && !validPhone(draft.phone) && (
+                  <small
+                    id={`${uid}-phone-err`}
+                    className="storefront-career-field-error"
+                    role="alert"
+                  >
+                    Enter a valid phone number (at least 7 digits).
+                  </small>
+                )}
+              </label>
+
+              <label className={!connected ? "request-field-full" : undefined}>
+                <span>
+                  {emailRequired ? (
+                    <>
+                      Email <span className="field-req" aria-hidden="true">*</span>
+                    </>
+                  ) : (
+                    c.email
+                  )}
+                </span>
+                <input
+                  name="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  placeholder="name@example.com"
+                  required={emailRequired}
+                  maxLength={254}
+                  value={draft.email}
+                  aria-invalid={(error && emailInvalid) || undefined}
+                  aria-describedby={
+                    error && emailInvalid ? `${uid}-email-err` : undefined
+                  }
+                  onChange={(e) => patch({ email: e.target.value })}
+                />
+                {error && emailInvalid && (
+                  <small
+                    id={`${uid}-email-err`}
+                    className="storefront-career-field-error"
+                    role="alert"
+                  >
+                    {emailRequired && !draft.email.trim()
+                      ? "Email is required when Email is your follow-up method."
+                      : "Enter a valid email address."}
+                  </small>
+                )}
+              </label>
+
+              {connected && (
+                <label>
+                  <span>Preferred follow-up method</span>
+                  <select
+                    className="branded-select"
+                    name="preferredCommunication"
+                    value={preferredCommunication}
+                    onChange={(e) => {
+                      setPreferredCommunication(e.target.value);
+                      setError(false);
+                      setResult("");
+                      submissionKey.current = null;
+                    }}
+                  >
+                    <option value="phone">Phone</option>
+                    <option value="email">Email</option>
+                    <option value="whatsapp">WhatsApp</option>
+                  </select>
+                </label>
+              )}
+
+              <label className="request-field-full">
+                <span>{c.notes}</span>
+                <textarea
+                  name="notes"
+                  rows={3}
+                  maxLength={3000}
+                  placeholder="Share space details, installation needs, or questions for our team..."
+                  value={draft.notes}
+                  onChange={(e) => patch({ notes: e.target.value })}
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="request-group">
+            <legend>
+              <span className="request-step-badge" aria-hidden="true">3</span>
+              <span>Contact, visit &amp; schedule</span>
+            </legend>
+
+            <div className="request-field-grid">
+              <label>
+                <span>{c.purpose}</span>
+                <select
+                  className="branded-select"
+                  name="purpose"
+                  value={draft.purpose}
+                  onChange={(e) =>
+                    patch({ purpose: e.target.value as RequestDraft["purpose"] })
+                  }
+                >
+                  {Object.entries(requestPurposes).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label[locale]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span>{c.mode}</span>
+                <select
+                  className="branded-select"
+                  name="mode"
+                  value={draft.mode}
+                  onChange={(e) =>
+                    patch({ mode: e.target.value as RequestDraft["mode"] })
+                  }
+                >
+                  {Object.entries(contactModes).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label[locale]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {needsCustom && (
+                <label className="request-field-full">
+                  <span>
+                    {c.customDescription}{" "}
+                    <span className="field-req" aria-hidden="true">*</span>
+                  </span>
+                  <textarea
+                    name="customDescription"
+                    required
+                    minLength={10}
+                    maxLength={2000}
+                    rows={3}
+                    placeholder="Briefly describe your custom product, lighting, or security requirement..."
+                    value={draft.customDescription}
+                    aria-invalid={
+                      (error && draft.customDescription.trim().length < 10) ||
+                      undefined
+                    }
+                    aria-describedby={`${uid}-custom-hint`}
                     onChange={(e) =>
-                      patch({
-                        services: e.target.checked
-                          ? [...draft.services, service.slug]
-                          : draft.services.filter((id) => id !== service.slug),
-                      })
+                      patch({ customDescription: e.target.value })
                     }
                   />
-                  <span>{service.name[locale]}</span>
+                  <small
+                    id={`${uid}-custom-hint`}
+                    className={
+                      error && draft.customDescription.trim().length < 10
+                        ? "storefront-career-field-error"
+                        : "request-field-hint"
+                    }
+                    role={
+                      error && draft.customDescription.trim().length < 10
+                        ? "alert"
+                        : undefined
+                    }
+                  >
+                    Describe the requirement in at least 10 characters.
+                  </small>
                 </label>
-              ))}
-              <label>
-                <input
-                  name="customService"
-                  type="checkbox"
-                  checked={draft.custom}
-                  onChange={(e) => patch({ custom: e.target.checked })}
-                />
-                <span>{c.others}</span>
-              </label>
-            </fieldset>
+              )}
 
-        </fieldset>
-        <fieldset className="request-group"><legend>{c.schedule}</legend>
-          {draft.mode === "contact" ? <p>{c.noSchedule}</p> : <>
-            <p>{c.scheduleNote}</p>
-            <div className="request-field-grid">
-              <label>{c.date} *<input name="date" type="date" required min={dhakaToday()} value={draft.date}
-                aria-invalid={(error && !validPreferredDate(draft.date)) || undefined} onChange={(e) => patch({date: e.target.value})} /></label>
-              <label>{c.time}<select className="branded-select" name="time" value={draft.time} onChange={(e) => patch({time: e.target.value as RequestDraft["time"]})}>
-                {Object.entries(timeWindows).map(([id,label]) => <option key={id} value={id}>{label[locale]}</option>)}
-              </select></label>
-              <label>{c.alternative}<input name="alternative" maxLength={300} value={draft.alternative} onChange={(e) => patch({alternative: e.target.value})} /></label>
+              {draft.mode === "office" && office.address && (
+                <div className="request-office-callout request-field-full">
+                  <Icon name="pin" aria-hidden="true" />
+                  <div>
+                    <strong>{c.office}</strong>
+                    <p>{office.address}</p>
+                  </div>
+                </div>
+              )}
+
+              {draft.mode === "onsite" && (
+                <label className="request-field-full">
+                  <span>
+                    {c.address}{" "}
+                    <span className="field-req" aria-hidden="true">*</span>
+                  </span>
+                  <textarea
+                    name="address"
+                    autoComplete="street-address"
+                    rows={3}
+                    placeholder="House / road, area, and city for the site visit"
+                    required
+                    aria-invalid={(error && !draft.address.trim()) || undefined}
+                    aria-describedby={
+                      error && !draft.address.trim()
+                        ? `${uid}-addr-err`
+                        : undefined
+                    }
+                    maxLength={600}
+                    value={draft.address}
+                    onChange={(e) => patch({ address: e.target.value })}
+                  />
+                  {error && !draft.address.trim() && (
+                    <small
+                      id={`${uid}-addr-err`}
+                      className="storefront-career-field-error"
+                      role="alert"
+                    >
+                      Site address is required for on-site visits.
+                    </small>
+                  )}
+                </label>
+              )}
+
+              <div className="request-schedule-block request-field-full">
+                {draft.mode === "contact" ? (
+                  <p className="request-schedule-note">
+                    <Icon name="clock" aria-hidden="true" />
+                    <span>{c.noSchedule}</span>
+                  </p>
+                ) : (
+                  <>
+                    <p className="request-schedule-note">
+                      <Icon name="clock" aria-hidden="true" />
+                      <span>{c.scheduleNote}</span>
+                    </p>
+                    <div className="request-field-grid">
+                      <label>
+                        <span>
+                          {c.date}{" "}
+                          <span className="field-req" aria-hidden="true">*</span>
+                        </span>
+                        <input
+                          name="date"
+                          type="date"
+                          required
+                          min={dhakaToday()}
+                          value={draft.date}
+                          aria-invalid={(error && dateInvalid) || undefined}
+                          aria-describedby={
+                            error && dateInvalid ? `${uid}-date-err` : undefined
+                          }
+                          onChange={(e) => patch({ date: e.target.value })}
+                        />
+                        {error && dateInvalid && (
+                          <small
+                            id={`${uid}-date-err`}
+                            className="storefront-career-field-error"
+                            role="alert"
+                          >
+                            Please choose today or a future date.
+                          </small>
+                        )}
+                      </label>
+
+                      <label>
+                        <span>{c.time}</span>
+                        <select
+                          className="branded-select"
+                          name="time"
+                          value={draft.time}
+                          onChange={(e) =>
+                            patch({
+                              time: e.target.value as RequestDraft["time"],
+                            })
+                          }
+                        >
+                          {Object.entries(timeWindows).map(([id, label]) => (
+                            <option key={id} value={id}>
+                              {label[locale]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="request-field-full">
+                        <span>{c.alternative}</span>
+                        <input
+                          name="alternative"
+                          maxLength={300}
+                          placeholder="e.g. Weekdays after 4 PM or Saturday morning"
+                          value={draft.alternative}
+                          onChange={(e) =>
+                            patch({ alternative: e.target.value })
+                          }
+                        />
+                      </label>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-          </>}
-        </fieldset>
-        {connected && (
-          <label className="request-consent-box">
-            <input name="consent" type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-            <span>{("I consent to AIA storing my contact details and request for follow-up.")}</span>
-          </label>
-        )}
-        {hasUnavailable&&<p role="alert" className="request-result-notice">Remove out-of-stock products to continue.</p>}
-        {result && <p role="status" className="request-result-notice">{result}</p>}
-        <div className="request-download-actions">
-          <p id="pdf-instructions" className="request-actions-note">{c.pdfNote}</p>
-          <div className="request-actions-row">
-            <button
-              type="submit"
-              disabled={sending||hasUnavailable}
-              className="button button-gold"
-              aria-describedby="request-boundary"
-            >
-              {sending ? "Sending request…" : "Submit request"}
-            </button>
-            <button
-              type="button"
-              className="button button-outline"
-              onClick={printPdf}
-              disabled={printing||hasUnavailable}
-              aria-describedby="pdf-instructions"
-            >
-              {printing ? 'Preparing PDF…' : c.printPdf}
-            </button>
-            <button
-              type="button"
-              className="text-link"
-              onClick={downloadText}
-            >
-              {c.download}
-            </button>
+          </fieldset>
+
+          <div className="request-submit-card">
+            {connected && (
+              <label className="request-consent-box">
+                <input
+                  name="consent"
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    if (e.target.checked && result.includes("consent")) {
+                      setResult("");
+                    }
+                  }}
+                />
+                <span>
+                  I consent to AIA storing my contact details and request for
+                  follow-up.
+                </span>
+              </label>
+            )}
+
+            {hasUnavailable && (
+              <p
+                role="alert"
+                className="request-result-notice"
+                data-tone="error"
+              >
+                Remove out-of-stock products to continue.
+              </p>
+            )}
+            {result && (
+              <p
+                role={recordedReference ? "status" : "alert"}
+                className="request-result-notice"
+                data-tone={recordedReference ? "success" : "error"}
+              >
+                {result}
+              </p>
+            )}
+            {submissionNotice && (
+              <p role="alert" className="notice" data-submission-unavailable>
+                Online submission is not connected yet. Your request has not
+                been sent. Save the PDF and contact AIA directly.
+              </p>
+            )}
+            {error && (
+              <p id="request-validation" role="alert" className="form-error">
+                {c.validation}
+              </p>
+            )}
+
+            <div className="request-download-actions">
+              <div className="request-actions-row">
+                <button
+                  type="submit"
+                  disabled={sending || hasUnavailable}
+                  className="button button-gold"
+                  aria-describedby={connected ? undefined : "request-boundary"}
+                >
+                  {sending ? "Sending request…" : "Submit request"}
+                </button>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={printPdf}
+                  disabled={printing || hasUnavailable}
+                  aria-describedby="pdf-instructions"
+                >
+                  {printing ? "Preparing PDF…" : c.printPdf}
+                </button>
+                <button
+                  type="button"
+                  className="text-link request-brief-link"
+                  onClick={downloadText}
+                >
+                  {c.download}
+                </button>
+              </div>
+              <p id="pdf-instructions" className="request-actions-note">
+                {c.pdfNote}
+              </p>
+              {downloaded && (
+                <p role="status" className="request-actions-note">
+                  {c.downloaded}
+                </p>
+              )}
+            </div>
           </div>
-          <div className="request-actions-meta">
-            {downloaded && <p role="status">{c.downloaded}</p>}
-            <p>
-              {officeTel ? (
-                <a className="text-link" href={officeTel}>
-                  {office.phone}
-                </a>
-              ) : null}
-              {officeTel && office.email ? " · " : null}
-              {office.email ? (
-                <a className="text-link" href={"mailto:" + office.email}>
-                  {office.email}
-                </a>
-              ) : null}
-            </p>
-            <Link className="text-link" href={href(locale, "info/privacy")}>
+        </form>
+
+        <aside
+          className="request-summary-card"
+          aria-label="Request summary and direct support"
+        >
+          <div className="request-summary-head">
+            <h2>Request summary</h2>
+            <span className="request-summary-pill">
+              {requestPurposes[draft.purpose][locale]}
+            </span>
+          </div>
+
+          <div className="request-summary-section">
+            <h3>Selected items</h3>
+            {selectedProductRows.length > 0 ? (
+              <ul className="request-summary-items">
+                {selectedProductRows.map(({ line, product }) => {
+                  const linePrice = publicLinePrice(
+                    product.publicPrice,
+                    line.quantity,
+                  );
+                  return (
+                    <li key={line.id}>
+                      <div>
+                        <strong>{product.name[locale]}</strong>
+                        {linePrice && product.publicPrice ? (
+                          <small>
+                            {formatPublicPrice(
+                              linePrice.lineTotal,
+                              product.publicPrice.currency,
+                            )}
+                          </small>
+                        ) : (
+                          <small>Price confirmed on quotation</small>
+                        )}
+                      </div>
+                      <span className="request-summary-qty">
+                        × {line.quantity}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="request-summary-empty">
+                No products selected yet. Add products on the left or submit a
+                general consultation.
+              </p>
+            )}
+
+            {selectedServiceNames.length > 0 && (
+              <div className="request-summary-services">
+                <span className="request-summary-sublabel">Services</span>
+                <ul>
+                  {selectedServiceNames.map((name) => (
+                    <li key={name}>{name}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <dl className="request-summary-rows">
+            {selectedProductRows.length > 0 && (
+              <div>
+                <dt>Total units</dt>
+                <dd>{totalUnits}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Meeting</dt>
+              <dd>{contactModes[draft.mode][locale]}</dd>
+            </div>
+            {connected && (
+              <div>
+                <dt>Follow-up</dt>
+                <dd>
+                  {communicationLabels[preferredCommunication] ||
+                    preferredCommunication}
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>Schedule</dt>
+              <dd>
+                {draft.mode === "contact"
+                  ? "No appointment"
+                  : draft.date
+                    ? `${draft.date} · ${timeWindows[draft.time][locale].split(" · ")[0]}`
+                    : "Choose a date"}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="request-help-box">
+            <h3>Direct support</h3>
+            <ul className="request-help-links">
+              {officeTel && (
+                <li>
+                  <Icon name="phone" aria-hidden="true" />
+                  <a className="text-link" href={officeTel}>
+                    {office.phone}
+                  </a>
+                </li>
+              )}
+              {office.email && (
+                <li>
+                  <Icon name="mail" aria-hidden="true" />
+                  <a className="text-link" href={"mailto:" + office.email}>
+                    {office.email}
+                  </a>
+                </li>
+              )}
+              {office.address && (
+                <li>
+                  <Icon name="pin" aria-hidden="true" />
+                  <span>{office.address}</span>
+                </li>
+              )}
+            </ul>
+            <Link
+              className="text-link request-privacy-link"
+              href={href(locale, "info/privacy")}
+            >
               {c.privacy}
             </Link>
           </div>
-        </div>
-        {submissionNotice && <p role="alert" className="notice" data-submission-unavailable>
-          {("Online submission is not connected yet. Your request has not been sent. Save the PDF and contact AIA directly.")}
-        </p>}
-        {error && <p id="request-validation" role="alert" className="form-error">{c.validation}</p>}
-      </form>
+        </aside>
+      </div>
+
       {documentData && <RequestDocument data={documentData} />}
     </div>
   );
