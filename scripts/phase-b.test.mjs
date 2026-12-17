@@ -81,8 +81,8 @@ test('four tiers cap legacy scope grants and require MFA for both administrator 
  const actualStaff={...staff,kind:'STAFF'};
  for(const scope of ['sales.view','requests.view','email.view'])assert.equal(hasAccess(actualStaff,scope),true);
  for(const scope of ['sales.update','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
- for(const moduleId of ['orders','requests','email'])assert.equal(canOpenModule(actualStaff,moduleId),true);
- for(const moduleId of ['dashboard','users','products','templates','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
+ for(const moduleId of ['orders','requests'])assert.equal(canOpenModule(actualStaff,moduleId),true);
+ for(const moduleId of ['dashboard','users','products','email','templates','dispatch','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
 });
 test('only Super Admin can assign Admin and no operator can modify a protected root',()=>{
  assert.equal(canManageUser('ADMIN','CUSTOMER','STAFF'),true);
@@ -399,7 +399,7 @@ test('out-of-stock products cannot accept requests, including excessive or dupli
  assert.equal(hasRequestStock('8',0),false);
 });
 
-test('Retired Tasks cannot appear in navigation or open as a module',()=>{
+test('Retired modules cannot appear in navigation or open as a module',()=>{
  const root={id:'unit-root',active:true,root:true,customerOnly:false,roles:[],allowed:[],denied:[]};
- assert(!canOpenModule(root,'tasks'));assert(!workspaceModules.some(module=>module.id==='tasks'));
+ for(const id of ['tasks','email','templates','dispatch']){assert(!canOpenModule(root,id));assert(!workspaceModules.some(module=>module.id===id));}
 });

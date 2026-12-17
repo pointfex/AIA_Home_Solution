@@ -1,6 +1,6 @@
 # Issue 6 — Shared popup layout regression
 
-Status: verified and reviewed; publishing pending. Baseline `cd5c6df` was pushed and its exact remote SHA verified before starting.
+Status: complete; pushed `a64519676e82ce648db0768aa7dffce55915191c`, exact remote SHA verified. Baseline `cd5c6df` was pushed and its exact remote SHA verified before starting.
 
 Page 6 explicitly identifies the same sidebar/footer fault as issue 5b, asks for one shared fix, and names Services, Projects and Partners. The source review confirms these and the remaining main editor families use the shared `useDialogFocus` hook and workspace frame fixed under issue 5. Repeating a local fix in each editor would add inconsistent code. This issue therefore adds durable regression coverage rather than another copy of the fix.
 

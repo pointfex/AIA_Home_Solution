@@ -52,7 +52,6 @@ function infoPageFromRoute(slug?: string): InfoPageKey | undefined {
 const PanelLoading = () => <section className="a-panel a-panel-pad" role="status">Loading workspace module…</section>;
 const QuotationEditor = dynamic(() => import("./quotation-editor").then((m) => m.QuotationEditor), { loading: PanelLoading });
 const DocumentStudio = dynamic(() => import("./document-studio").then((m) => m.DocumentStudio), { loading: PanelLoading });
-const EmailCenter = dynamic(() => import("./email-center").then((m) => m.EmailCenter), { loading: PanelLoading });
 const Settings = dynamic(() => import("./settings").then((m) => m.Settings), { loading: PanelLoading });
 const ProductManager = dynamic(() => import("./product-manager").then((m) => m.ProductManager), { loading: PanelLoading });
 const RolesManager = dynamic(() => import("./roles-manager").then((m) => m.RolesManager), { loading: PanelLoading });
@@ -71,9 +70,9 @@ const sidebarGroupDefinitions = [
     { label: "Company Pages", modules: ["info", "contact", "translations"] },
   ] },
   { id: "careers-group", label: "Careers", icon: "user", modules: ["careers", "applications"], subgroups: [] },
-  { id: "administration", label: "Administration", icon: "shield", modules: ["exports", "email", "users", "audit-logs", "settings", "sales-analytics", "quotation-analytics", "customer-analytics", "product-performance", "service-performance", "staff-activity", "financial-reports", "operations", "templates", "dispatch"], subgroups: [
-    { label: "Insights & Comms", modules: ["exports", "email", "sales-analytics", "quotation-analytics", "customer-analytics", "product-performance", "service-performance", "financial-reports", "dispatch"] },
-    { label: "Access & Settings", modules: ["users", "audit-logs", "settings", "staff-activity", "operations", "templates"] },
+  { id: "administration", label: "Administration", icon: "shield", modules: ["exports", "users", "audit-logs", "settings", "sales-analytics", "quotation-analytics", "customer-analytics", "product-performance", "service-performance", "staff-activity", "financial-reports", "operations"], subgroups: [
+    { label: "Insights & Comms", modules: ["exports", "sales-analytics", "quotation-analytics", "customer-analytics", "product-performance", "service-performance", "financial-reports"] },
+    { label: "Access & Settings", modules: ["users", "audit-logs", "settings", "staff-activity", "operations"] },
   ] },
 ] as const;
 const sidebarModuleIds = sidebarGroupDefinitions.flatMap((group) => group.modules);
@@ -197,7 +196,6 @@ export function Workspace({
   const staffView = actor?.kind === "STAFF";
   function moduleLabel(module: typeof active) {
     if (module.id === "info") return infoRoutePages.find((item) => item.page === infoPage)?.label ?? "Info Landing";
-    if (staffView && module.id === "email") return "Messages";
     if (staffView && module.id === "requests") return "Requests";
     if (staffView && module.id === "orders") return "Orders";
     return module.label;
@@ -232,7 +230,6 @@ export function Workspace({
       careers: "calendar",
       applications: "user",
       exports: "chart",
-      email: "mail",
       users: "lock",
       "audit-logs": "activity",
       settings: "settings",
@@ -910,9 +907,6 @@ export function Workspace({
                     fontCss={fontCss}
                     notify={setNotice}
                   />
-                )}
-                {section === "email" && (
-                  <EmailCenter company={settings} notify={setNotice} />
                 )}
                 {section === "settings" && (
                   <Settings
