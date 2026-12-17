@@ -1,6 +1,6 @@
 # Issue 5 — Customer contact editor and modal layout
 
-Status: verified and reviewed; publishing pending. Baseline `a8767d7` was pushed and remote-verified first.
+Status: complete; pushed `cd5c6df866cbce6c9f917188c9ed0db50d75c45d`, exact remote SHA verified. Baseline `a8767d7` was pushed and remote-verified first.
 
 Report pages 4–5 requests contact fields only and a stable sidebar/footer behind the modal. This interpretation fits the user's request to fix the report; no extra confirmation or destructive cleanup is required.
 
