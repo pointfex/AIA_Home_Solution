@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {allocateReturnCredits} from '@/lib/business/return-credit';
 import {audit,HttpError,serializable} from './security';
+import {syncProductAvailability} from './catalog';
 const quantity=z.string().regex(/^(?:0|[1-9]\d{0,11})(?:\.\d{1,4})?$/).refine(v=>new Prisma.Decimal(v).gt(0));
 const money=z.string().regex(/^(?:0|[1-9]\d{0,13})(?:\.\d{1,2})?$/).refine(v=>new Prisma.Decimal(v).gt(0));
 const sum=(values:Prisma.Decimal[])=>values.reduce((a,b)=>a.add(b),new Prisma.Decimal(0));
@@ -41,7 +42,7 @@ export async function returnAction(actor:AccessProfile,id:string,action:string,r
   if(action==='post'&&old.state==='POSTED')return old;
   if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');
   const state=action==='approve'&&old.state==='DRAFT'?'APPROVED':action==='post'&&old.state==='APPROVED'?'POSTED':action==='cancel'&&['DRAFT','APPROVED'].includes(old.state)?'CANCELLED':null;if(!state)throw new HttpError(422,'INVALID_RETURN_TRANSITION');
-  if(state==='POSTED')for(const item of old.items){if(!item.restock)continue;const product=await tx.product.findUnique({where:{id:item.saleItem.productId!}});if(!product||product.archivedAt||product.unit!==(item.saleItem.snapshot as {unit?:string}).unit)throw new HttpError(422,'RESTOCK_PRODUCT_UNAVAILABLE');await tx.inventory.upsert({where:{productId:product.id},create:{productId:product.id,quantity:item.quantity},update:{quantity:{increment:item.quantity}}});await tx.stockMovement.create({data:{idempotencyKey:'return:'+item.id,productId:product.id,quantityDelta:item.quantity,reason:old.reference+' '+old.reason}});}
+  if(state==='POSTED')for(const item of old.items){if(!item.restock)continue;const product=await tx.product.findUnique({where:{id:item.saleItem.productId!}});if(!product||product.archivedAt||product.unit!==(item.saleItem.snapshot as {unit?:string}).unit)throw new HttpError(422,'RESTOCK_PRODUCT_UNAVAILABLE');const updated=await tx.inventory.upsert({where:{productId:product.id},create:{productId:product.id,quantity:item.quantity},update:{quantity:{increment:item.quantity}}});await tx.stockMovement.create({data:{idempotencyKey:'return:'+item.id,productId:product.id,quantityDelta:item.quantity,reason:old.reference+' '+old.reason}});await syncProductAvailability(tx,product.id,updated.quantity);}
   const row=await tx.saleReturn.update({where:{id},data:{state,revision:{increment:1},...(state==='POSTED'?{postedAt:new Date()}:{})}});await audit(tx,actor.id,'return.'+action,'SaleReturn',id,{from:old.state,to:state,credit:row.credit.toFixed(2)});return row;
  });
 }

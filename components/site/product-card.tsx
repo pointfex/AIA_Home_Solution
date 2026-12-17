@@ -131,7 +131,14 @@ export function ProductQuickView({ product, locale, onClose }: {
           {product.specifications.length ? <dl className="specifications">
             {product.specifications.map((spec, index) => <div key={`${spec.label.en}-${index}`}><dt>{spec.label[locale]}</dt><dd>{spec.value[locale]}</dd></div>)}
           </dl> : <p>{d.specificationPending}</p>}
-          <p>{d.availability}: {availabilityLabel(product.availabilityStatus)}</p>
+          <p>
+            {d.availability}: {availabilityLabel(product.availabilityStatus)}
+            {product.availabilityStatus !== "pre-order" &&
+            typeof product.availableStock === "number" &&
+            product.availableStock > 0
+              ? ` (${product.availableStock} in stock)`
+              : ""}
+          </p>
           <ProductActions key={product.slug} locale={locale} id={product.slug} detail />
         </div>
       </div>}

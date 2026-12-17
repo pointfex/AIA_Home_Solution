@@ -153,7 +153,9 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   CATEGORY_REQUIRED:
     "Please select an active category.",
   INSUFFICIENT_STOCK:
-    "Adjustment rejected: resulting stock cannot go below zero.",
+    "Insufficient stock available for one or more products. Reduce the quantity or restock in Inventory.",
+  PRODUCT_RESERVED_IN_DOCUMENT:
+    "This product has stock reserved in an active Sales Memo or Invoice. Update or delete that document before changing its SKU, unit, or archiving it.",
   INVENTORY_NOT_FOUND:
     "Inventory record not found or the product has been archived.",
   IDEMPOTENCY_CONFLICT:

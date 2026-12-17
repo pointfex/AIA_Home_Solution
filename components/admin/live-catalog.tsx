@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import type { z } from "zod";
 import { productInput, type categoryInput, type productPublicSchema } from "@/lib/business/validation";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
-import { resolvePublicPriceVisibility } from "@/lib/business/policy";
+import { resolvePublicPriceVisibility, syncAvailabilityWithStock } from "@/lib/business/policy";
 import { formatAdminError, validateSlugField } from "@/lib/admin/format-error";
 import { Icon } from "../ui/icon";
 import { Button, Field, useDialogFocus } from "./ui";
@@ -327,7 +327,10 @@ export function LiveCatalog({
             </thead>
             <tbody>
               {visibleRows.map((row) => {
-                const availability = row.draft?.availabilityStatus === "out-of-stock" ? "Out of stock" : row.draft?.availabilityStatus === "pre-order" ? "Pre Order" : "In Stock";
+                const resolvedAvailability = row.inventory
+                  ? syncAvailabilityWithStock(row.draft?.availabilityStatus, row.inventory.quantity)
+                  : row.draft?.availabilityStatus || "in-stock";
+                const availability = resolvedAvailability === "out-of-stock" ? "Out of stock" : resolvedAvailability === "pre-order" ? "Pre Order" : "In Stock";
                 const publicShown = resolvePublicPriceVisibility(false, row.draft?.priceVisibility);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
                 const categoryHidden =
