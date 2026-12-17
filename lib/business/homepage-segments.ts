@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { contentBodySchema, homepageSectionIds, homepageSectionsSchema } from "./validation.ts";
+import { contentBodySchema, homepageBannerContentSchema, homepageBannerId, homepageSectionIds, homepageSectionsSchema, type HomepageSectionId } from "./validation.ts";
 
 type HomeBody = z.infer<typeof contentBodySchema>;
 type HomeFields = NonNullable<HomeBody["homepage"]>;
@@ -23,19 +23,39 @@ const schemas = {
   reviews: section,
 };
 
-export const homepageSegmentId = z.enum(["hero", "footer", "order", ...homepageSectionIds]);
+export const homepageSegmentId = z.union([z.enum(["hero", "footer", "order", ...homepageSectionIds]), homepageBannerId]);
 export type HomepageSegmentId = z.infer<typeof homepageSegmentId>;
+export const isHomepageBannerId = (id: string): id is `banner-${string}` => homepageBannerId.safeParse(id).success;
 export type HomepageSegmentData = Omit<HomeFields, "sections"> & {
   heroImage?: string;
+  banner?: z.infer<typeof homepageBannerContentSchema>;
   setting?: NonNullable<HomeFields["sections"]>[typeof homepageSectionIds[number]];
 };
+type BannerContent = NonNullable<HomeFields["futureTheme"]>;
+export function readBannerSlides(content: Pick<BannerContent, "slides" | "image" | "imageAlt">) {
+  return content.slides ?? (content.image ? [{ id: "legacy-banner", image: content.image, alt: content.imageAlt ?? "" }] : []);
+}
+function publicBanner(content: BannerContent) {
+  return content.slides === undefined ? content : { ...content, heading: "", body: "", cta: undefined, image: null, imageAlt: "", slides: content.slides.filter(slide => slide.image) };
+}
 export const homepageSegmentWrite = z.strictObject({
   id: homepageSegmentId,
   revision: z.number().int().min(0).max(2147483646),
   publish: z.boolean(),
   data: z.unknown(),
 });
-export const homepageSegmentSchema = (id: HomepageSegmentId) => schemas[id];
+const bannerSegment = z.strictObject({ banner: homepageBannerContentSchema });
+export const homepageSegmentSchema = (id: HomepageSegmentId) => isHomepageBannerId(id) ? bannerSegment : schemas[id];
+
+export function resolvedHomepageSectionOrder(fields: HomeFields | undefined): HomepageSectionId[] {
+  const banners = fields?.banners?.map(banner => banner.id) ?? [];
+  const available: HomepageSectionId[] = [...homepageSectionIds, ...banners];
+  const order = (fields?.sectionOrder ?? homepageSectionIds).filter(id => available.includes(id));
+  for (const id of homepageSectionIds) if (!order.includes(id)) order.push(id);
+  let position = order.indexOf("future") + 1;
+  for (const id of banners) if (!order.includes(id)) order.splice(position++, 0, id);
+  return order;
+}
 const legacyVisibility: Partial<Record<HomepageSegmentId, HomeBody["hiddenSections"][number]>> = {
   spaces: "categories",
   services: "services",
@@ -45,6 +65,8 @@ const legacyVisibility: Partial<Record<HomepageSegmentId, HomeBody["hiddenSectio
 };
 
 export function publicHomepageSegment(id: HomepageSegmentId, data: HomepageSegmentData): HomepageSegmentData {
+  if (id === "future" && data.futureTheme) return { ...data, futureTheme: publicBanner(data.futureTheme) };
+  if (isHomepageBannerId(id) && data.banner) return { ...data, banner: { ...data.banner, ...publicBanner(data.banner) } };
   return id === "spaces" && data.spaces
     ? { ...data, spaces: data.spaces.filter(card => card.published) }
     : data;
@@ -61,6 +83,7 @@ export function readHomepageSegment(body: HomeBody, id: HomepageSegmentId): Home
   if (id === "hero") return { eyebrow: fields.eyebrow, headline: fields.headline, subtitle: fields.subtitle, primaryCta: fields.primaryCta, secondaryCta: fields.secondaryCta, heroYoutubeUrl: fields.heroYoutubeUrl, heroImage: body.heroImage };
   if (id === "footer") return { footerTagline: fields.footerTagline, footerCopyright: fields.footerCopyright, footerAddressSummary: fields.footerAddressSummary };
   if (id === "order") return { sectionOrder: fields.sectionOrder };
+  if (isHomepageBannerId(id)) return { banner: fields.banners?.find(banner => banner.id === id)?.content };
   const legacyKey = legacyVisibility[id];
   const settings = fields.sections?.[id];
   const setting = legacyKey && body.hiddenSections.includes(legacyKey) ? { ...settings, visible: false } : settings;
@@ -79,6 +102,15 @@ export function applyHomepageSegment(body: HomeBody, id: HomepageSegmentId, data
   }
   if (id === "footer") return { ...body, homepage: { ...fields, footerTagline: data.footerTagline, footerCopyright: data.footerCopyright, footerAddressSummary: data.footerAddressSummary } };
   if (id === "order") return { ...body, homepage: { ...fields, sectionOrder: data.sectionOrder } };
+  if (isHomepageBannerId(id)) {
+    const banners = [...fields.banners ?? []];
+    const index = banners.findIndex(banner => banner.id === id);
+    if (data.banner) {
+      if (index < 0) banners.push({ id, content: data.banner });
+      else banners[index] = { id, content: data.banner };
+    } else if (index >= 0) banners.splice(index, 1);
+    return { ...body, homepage: { ...fields, banners } };
+  }
   const sections = { ...fields.sections };
   if (data.setting) sections[id] = data.setting;
   else delete sections[id];

@@ -12,17 +12,18 @@ import { usePublished } from "@/components/site/published-provider";
 import { AdminApiError, formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { englishContent } from "@/lib/business/english-content";
-import { contentInput, homepageSectionIds, imagePath, officeLocationSchema } from "@/lib/business/validation";
-import { applyHomepageSegment, publicHomepageSegment, readHomepageSegment, type HomepageEditorData, type HomepageSegmentData, type HomepageSegmentId, type HomepageSegmentVersion } from "@/lib/business/homepage-segments";
+import { contentInput, homepageSectionIds, imagePath, officeLocationSchema, type HomepageSectionId } from "@/lib/business/validation";
+import { applyHomepageSegment, publicHomepageSegment, readHomepageSegment, readBannerSlides, resolvedHomepageSectionOrder, type HomepageEditorData, type HomepageSegmentData, type HomepageSegmentId, type HomepageSegmentVersion } from "@/lib/business/homepage-segments";
 import { href, type Locale } from "@/lib/i18n";
 import { flattenCategories } from "@/lib/category-tree";
-import { homepageCollections, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
+import { homepageCollections, homepageFutureTheme, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import { useConfirm } from "./confirm-dialog";
 import { api, useRemote } from "./live-api";
 import { Button, Field } from "./ui";
 import { MediaAttachmentControl } from "./media-attachment";
 import Image from "@/components/ui/image";
 import { useDialogFocus } from "./ui";
+import { HomepageBannerFields } from "./homepage-banner-fields";
 
 type ContentDraft = z.infer<typeof contentInput>;
 type Page = "home" | "contact";
@@ -265,13 +266,14 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
     ? `https://www.youtube.com/watch?v=${visual.videoId}`
     : fields?.heroYoutubeUrl ?? "";
   const destination = (module: string) => href(locale, `admin/${module}`);
-  const storedOrder = fields?.sectionOrder ?? homepageSectionIds;
-  const sectionOrder = [...storedOrder, ...homepageSectionIds.filter(id => !storedOrder.includes(id))];
+  const sectionOrder = resolvedHomepageSectionOrder(fields);
+  const banners = fields?.banners ?? [];
+  const futureContent = homepageFutureTheme(site, body);
   const sectionRows = [
     {id:"spaces",label:"Shop by space",manage:"categories",count:saved.published.homepage?.spaces?.filter(item=>item.published&&item.visible).length??site.categories.length,heading:"Shop by space"},
     {id:"catalogs",label:"Top catalogs",manage:"categories",count:domains.length,heading:"Top catalogs"},
     {id:"services",label:"Services",manage:"services",count:services.length,heading:"Services"},
-    {id:"future",label:"Our future theme",manage:"info",count:1,heading:"Our future theme"},
+    {id:"future",label:"Banner carousel",manage:"info",count:readBannerSlides(homepageFutureTheme(site, saved.published)).filter(slide=>slide.image).length,heading:"Banner carousel"},
     {id:"warranty",label:"Warranty & support",manage:"info",count:3,heading:"Warranty & support"},
     {id:"certificates",label:"Certificates & accreditations",manage:"certificates",count:Object.keys(site.pages).filter(s=>s.startsWith("certificate-")).length,heading:"Certificates & accreditations"},
     {id:"projects",label:"Our Works",manage:"projects",count:projects.length,heading:"Our Works"},
@@ -288,11 +290,28 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
     edit({ warrantyCards: warrantyCards.map((card, i) => i === index ? { ...card, ...change } : card) });
   }
 
-  function moveSection(id: typeof homepageSectionIds[number], offset: -1|1) {
+  function moveSection(id: HomepageSectionId, offset: -1|1) {
     const order=[...sectionOrder]; const index=order.indexOf(id); const target=index+offset;
     if(index<0||target<0||target>=order.length)return;
     [order[index],order[target]]=[order[target],order[index]];
     edit({sectionOrder:order});
+  }
+  function bannerPosition(id: HomepageSectionId, label: string) {
+    const index = sectionOrder.indexOf(id);
+    return <div className="a-register-actions mt-4" role="group" aria-label={`Move ${label}`}>
+      <span className="a-support">Position {index + 1}</span>
+      <button type="button" className="a-button a-button-secondary" aria-label={`Move ${label} up`} disabled={index <= 0 || busy || imageUploading} onClick={() => moveSection(id, -1)}><Icon name="down" style={{ transform: "rotate(180deg)" }} /></button>
+      <button type="button" className="a-button a-button-secondary" aria-label={`Move ${label} down`} disabled={index === sectionOrder.length - 1 || busy || imageUploading} onClick={() => moveSection(id, 1)}><Icon name="down" /></button>
+      <span className="a-support">Publish Section order below to update positions.</span>
+    </div>;
+  }
+  function addBanner() {
+    const id = `banner-${crypto.randomUUID()}` as const;
+    const content = { heading: "", body: "", slides: [], visible: true };
+    const order = [...sectionOrder];
+    const position = Math.max(order.indexOf("future"), ...banners.map(banner => order.indexOf(banner.id)));
+    order.splice(position + 1, 0, id);
+    edit({ banners: [...banners, { id, content }], sectionOrder: order });
   }
   function updateSpace(change: Partial<HomepageSpace>) {
     if(!spaceDraft)return;
@@ -315,7 +334,7 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
         <h2>Hero</h2>
         <p className="a-support">Configure the homepage headline, call-to-action buttons, and hero media.</p>
       </div>
-      <fieldset className="a-form-grid" disabled={!canEdit || busy}>
+      <fieldset className="a-form-grid" disabled={!canEdit || busy || imageUploading}>
         <Field wide label="Hero eyebrow">
           <input name="heroEyebrow" maxLength={80} value={fields?.eyebrow??visual.eyebrow} onChange={event=>edit({eyebrow:event.target.value})}/>
         </Field>
@@ -342,7 +361,7 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
             onChange={event => edit({ heroYoutubeUrl: event.target.value || null })} />
           <small>Leave blank to use the fallback image. Site paths or HTTPS URLs can be used for the buttons above.</small>
         </Field>
-        <MediaAttachmentControl label="Fallback hero image" src={body.heroImage} actor={actor}
+        <MediaAttachmentControl label="Fallback hero image" src={body.heroImage} actor={actor} disabled={!canEdit || busy || imageUploading}
           onChange={image => setBody(current => ({ ...current, heroImage: image?.src }))} instantPreview
           onUploadingChange={setImageUploading} />
       </fieldset>
@@ -351,7 +370,7 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
 
     <section className="a-panel a-panel-pad">
       <div className="a-cms-panel-head"><h2>Homepage Manager</h2><p className="a-support">Control published homepage sections, their order, copy, display limits, and source records.</p></div>
-      <fieldset className="a-administration-stack border-0 p-0" disabled={!canEdit||busy}>
+      <fieldset className="a-administration-stack border-0 p-0" disabled={!canEdit||busy||imageUploading}>
         {sectionRows.map(row=>{
           const id=row.id as typeof homepageSectionIds[number];
           const segment = readHomepageSegment(body, id);
@@ -361,11 +380,11 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
             <summary><strong>{row.label}</strong><span className="a-support ml-2">{row.count} live</span></summary>
             <div className="a-form-grid mt-4">
               <div className="a-field"><span>Visibility</span><button type="button" className="a-home-visibility" aria-label={`${row.label} visibility`} aria-pressed={visible} onClick={() => setBody(current => applyHomepageSegment(current, id, { ...segment, setting: { ...setting, visible: !visible } }))}><Icon name={visible?"eye":"eyeOff"}/><span>{visible?"Shown":"Hidden"}</span><small>Click to {visible?"hide":"show"}</small></button></div>
-              <Field label="Heading"><input name={`homepage-${id}-heading`} maxLength={120} value={setting.heading??row.heading} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,heading:event.target.value}}})}/></Field>
+              {id!=="future"&&<><Field label="Heading"><input name={`homepage-${id}-heading`} maxLength={120} value={setting.heading??row.heading} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,heading:event.target.value}}})}/></Field>
               <Field label="Display limit"><input name={`homepage-${id}-limit`} type="number" min={1} max={20} value={setting.limit??(id==="projects"?6:8)} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,limit:Math.max(1,Math.min(20,Number(event.target.value)||1))}}})}/></Field>
-              <Field wide label="Subtitle"><textarea name={`homepage-${id}-subtitle`} maxLength={500} rows={2} value={setting.subtitle??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,subtitle:event.target.value}}})}/></Field>
+              <Field wide label="Subtitle"><textarea name={`homepage-${id}-subtitle`} maxLength={500} rows={2} value={setting.subtitle??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,subtitle:event.target.value}}})}/></Field></>}
               {id!=="future"&&id!=="warranty"&&<><Field label="CTA label"><input name={`homepage-${id}-cta-label`} maxLength={80} value={setting.ctaLabel??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaLabel:event.target.value}}})}/></Field><Field label="CTA link"><input name={`homepage-${id}-cta-href`} maxLength={2048} placeholder="/products" value={setting.ctaHref??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaHref:event.target.value||undefined}}})}/></Field></>}
-              <div className="a-wide"><Link className="a-button a-button-secondary" href={destination(row.manage)}>Manage {row.label} <Icon name="arrow"/></Link></div>
+              {id!=="future"&&<div className="a-wide"><Link className="a-button a-button-secondary" href={destination(row.manage)}>Manage {row.label} <Icon name="arrow"/></Link></div>}
             </div>
             {id==="spaces"&&<div className="mt-5 a-administration-stack">
               <div className="a-info-sections-header"><div><h3>Shop by space cards</h3><p className="a-support">Reorder destinations and edit each card in a focused dialog.</p></div><Button disabled={!canEdit||busy} onClick={()=>{setSpaceError("");setSpaceDraft({id:"space-"+Date.now().toString(36),title:"",description:"",visible:true,published:false,sortOrder:fields?.spaces?.length??0});}}><Icon name="plus"/>Add Space</Button></div>
@@ -375,7 +394,11 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
                 <div className="a-info-section-actions"><Button secondary disabled={index===0||!canEdit} aria-label={`Move ${space.title||"space"} up`} onClick={()=>{const list=[...(fields?.spaces??[])].sort((a,b)=>a.sortOrder-b.sortOrder);[list[index-1],list[index]]=[list[index],list[index-1]];edit({spaces:list.map((item,sortOrder)=>({...item,sortOrder}))})}}>↑</Button><Button secondary disabled={index===(fields?.spaces?.length??0)-1||!canEdit} aria-label={`Move ${space.title||"space"} down`} onClick={()=>{const list=[...(fields?.spaces??[])].sort((a,b)=>a.sortOrder-b.sortOrder);[list[index+1],list[index]]=[list[index],list[index+1]];edit({spaces:list.map((item,sortOrder)=>({...item,sortOrder}))})}}>↓</Button><Button secondary disabled={!canEdit} onClick={()=>{setSpaceError("");setSpaceDraft(space);}}>Edit</Button><Button secondary danger disabled={!canEdit} onClick={()=>edit({spaces:(fields?.spaces??[]).filter(item=>item.id!==space.id).sort((a,b)=>a.sortOrder-b.sortOrder).map((item,sortOrder)=>({...item,sortOrder}))})}>Delete</Button></div>
               </article>)}
             </div>}
-            {id==="future"&&<div className="a-form-grid mt-4"><Field label="Future theme heading"><input name="futureThemeHeading" maxLength={120} value={fields?.futureTheme?.heading??""} onChange={event=>edit({futureTheme:{heading:event.target.value,body:fields?.futureTheme?.body??""}})}/></Field><Field label="CTA label"><input name="futureThemeCtaLabel" maxLength={80} value={fields?.futureTheme?.cta?.label??""} onChange={event=>edit({futureTheme:{heading:fields?.futureTheme?.heading??"Our future theme",body:fields?.futureTheme?.body??"",cta:{label:event.target.value,href:fields?.futureTheme?.cta?.href??"/contact"}}})}/></Field><Field wide label="Body"><textarea name="futureThemeBody" maxLength={1000} rows={4} value={fields?.futureTheme?.body??""} onChange={event=>edit({futureTheme:{heading:fields?.futureTheme?.heading??"Our future theme",body:event.target.value,cta:fields?.futureTheme?.cta}})}/></Field><Field wide label="CTA link"><input name="futureThemeCtaHref" maxLength={2048} value={fields?.futureTheme?.cta?.href??""} onChange={event=>edit({futureTheme:{heading:fields?.futureTheme?.heading??"Our future theme",body:fields?.futureTheme?.body??"",cta:{label:fields?.futureTheme?.cta?.label??"Learn more",href:event.target.value}}})}/></Field></div>}
+            {id === "future" && <>
+              {bannerPosition("future", "Banner carousel")}
+              <HomepageBannerFields id="future" value={futureContent} actor={actor} disabled={!canEdit || busy || imageUploading}
+                onChange={futureTheme => edit({ futureTheme })} onUploadingChange={setImageUploading} />
+            </>}
             {id === "warranty" && <div className="a-form-grid mt-4">{warrantyCards.map((card, index) => (
               <article className="a-panel a-panel-pad" key={index}>
                 <Field label={`Card ${index + 1} title`}><input name={`warranty-${index}-title`} maxLength={120} value={card.title} onChange={event => editWarrantyCard(index, { title: event.target.value })} /></Field>
@@ -386,11 +409,28 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
             {segmentActions(id, row.label)}
           </details>;
         })}
+        <div className="a-info-sections-header">
+          <div><h3>Additional carousels</h3><p className="a-support">Use Add banner inside a carousel for more images. Create another carousel only when it needs a separate position on the homepage.</p></div>
+          <Button disabled={!canEdit || busy || imageUploading || banners.length >= 20} onClick={addBanner}><Icon name="plus" />Add carousel</Button>
+        </div>
+        {banners.map(({ id, content }, index) => {
+          const label = `Banner carousel ${index + 2}`;
+          return <details key={id} open className="a-panel a-panel-pad" data-home-banner={id}>
+            <summary><strong>{label}</strong></summary>
+            <label className="a-review-consent-label min-h-11 content-center mt-4"><input type="checkbox" name={`${id}-visible`} checked={content.visible}
+              onChange={event => setBody(current => applyHomepageSegment(current, id, { banner: { ...content, visible: event.target.checked } }))} /><span>Show this carousel on the website</span></label>
+            {bannerPosition(id, label)}
+            <HomepageBannerFields id={id} value={content} actor={actor} disabled={!canEdit || busy || imageUploading}
+              onUploadingChange={setImageUploading}
+              onChange={value => setBody(current => applyHomepageSegment(current, id, { banner: { ...content, ...value } }))} />
+            {segmentActions(id, label)}
+          </details>;
+        })}
         <details className="a-panel a-panel-pad">
           <summary><strong>Section order</strong></summary>
           <ol className="a-home-section-order">
             {sectionOrder.map((id, index) => {
-              const label = sectionRows.find(row => row.id === id)?.label;
+              const label = sectionRows.find(row => row.id === id)?.label || `Banner carousel ${banners.findIndex(banner => banner.id === id) + 2}`;
               return <li key={id}>
                 <span>{index + 1}. {label}</span>
                 <div className="a-register-actions" role="group" aria-label={`Move ${label}`}>

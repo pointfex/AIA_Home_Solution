@@ -23,7 +23,81 @@ import {workspaceModules} from '../lib/business/modules.ts';
 import {authenticatorCode,authenticatorStep,base32,verifyAuthenticator} from '../lib/business/totp.ts';
 import {googleAvatarUrl} from '../lib/business/administration-avatar.ts';
 import {matchesDirectoryView,resolveDirectoryView} from '../lib/business/administration.ts';
-import {applyHomepageSegment, homepageSegmentSchema, preserveHomepageLayout, publicHomepageSegment, readHomepageSegment} from '../lib/business/homepage-segments.ts';
+import {applyHomepageSegment, homepageSegmentId, homepageSegmentSchema, preserveHomepageLayout, publicHomepageSegment, readHomepageSegment, readBannerSlides, resolvedHomepageSectionOrder} from '../lib/business/homepage-segments.ts';
+
+test('image carousels preserve legacy images and explicitly clear or reorder their slides', () => {
+  const legacy = { image: '/api/media/old-image', imageAlt: 'Old image' };
+  assert.deepEqual(readBannerSlides(legacy), [{ id: 'legacy-banner', image: legacy.image, alt: legacy.imageAlt }]);
+  assert.deepEqual(readBannerSlides({ ...legacy, slides: [] }), []);
+  const slides = [{ id: 'second', image: '/api/media/two', alt: 'Second' }, { id: 'first', image: '/api/media/one', alt: 'First' }];
+  const parsed = homepageSegmentSchema('future').parse({ futureTheme: { slides } });
+  assert.deepEqual(readBannerSlides(parsed.futureTheme), slides);
+  assert.equal(parsed.futureTheme.heading, '');
+  assert.equal(parsed.futureTheme.body, '');
+  assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [slides[0], slides[0]] } }).success);
+  const maximum = Array.from({ length: 20 }, (_, i) => ({ ...slides[0], id: `slide-${i}` }));
+  assert(homepageSegmentSchema('future').safeParse({ futureTheme: { slides: maximum } }).success);
+  assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [...maximum, { ...slides[0], id: 'slide-21' }] } }).success);
+  assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [{ id: 'unsafe', image: 'https://other.invalid/image.jpg', alt: '' }] } }).success);
+});
+
+test('publishing an image carousel omits empty upload slots, old copy and obsolete images', () => {
+  const image = { id: 'image-one', image: '/api/media/one', alt: 'Banner image' };
+  const content = { heading: 'Old heading', body: 'Old text', cta: { label: 'Old button', href: '/contact' }, image: '/api/media/old-image', slides: [image, { id: 'empty-slot', image: null, alt: '' }] };
+  const projected = publicHomepageSegment('future', { futureTheme: content });
+  assert.deepEqual(projected.futureTheme.slides, [image]);
+  assert.equal(projected.futureTheme.heading, '');
+  assert.equal(projected.futureTheme.body, '');
+  assert.equal(projected.futureTheme.cta, undefined);
+  assert.equal(projected.futureTheme.image, null);
+  assert.equal(content.slides.length, 2);
+  const additional = publicHomepageSegment('banner-extra', { banner: { ...content, visible: true } });
+  assert.deepEqual(additional.banner.slides, [image]);
+  assert.equal(additional.banner.visible, true);
+});
+
+test('homepage banners publish independently and keep their image when copy changes', () => {
+  const banner = { heading: 'First banner', body: 'Description', image: '/api/media/banner-image', imageAlt: 'Banner image', visible: true };
+  const first = 'banner-first', second = 'banner-second';
+  const live = contentBodySchema.parse({ homepage: { headline: 'Live hero', futureTheme: { heading: 'Legacy heading', body: 'Legacy body' } } });
+  const withFirst = applyHomepageSegment(live, first, homepageSegmentSchema(first).parse({ banner }));
+  const withSecond = applyHomepageSegment(withFirst, second, { banner: { ...banner, heading: 'Second banner', visible: false } });
+  const changed = applyHomepageSegment(withSecond, first, { banner: { ...readHomepageSegment(withSecond, first).banner, heading: 'Updated heading' } });
+  assert.equal(readHomepageSegment(changed, first).banner.image, banner.image);
+  assert.deepEqual(readHomepageSegment(changed, second), readHomepageSegment(withSecond, second));
+  assert.deepEqual(readHomepageSegment(changed, 'future'), readHomepageSegment(live, 'future'));
+  assert.equal(changed.homepage.headline, 'Live hero');
+  assert.equal(changed.homepage.banners.length, 2);
+  assert.deepEqual(changed.homepage.banners.map(banner => banner.id), [first, second]);
+  const removedImage = applyHomepageSegment(changed, 'future', { futureTheme: { heading: '', body: '', image: null } });
+  assert.deepEqual(readHomepageSegment(removedImage, 'future').futureTheme, { heading: '', body: '', image: null });
+});
+
+test('banners can move between built-in sections while missing drafts leave no placeholder', () => {
+  const id = 'banner-promotion';
+  const fields = { sectionOrder: ['catalogs', id, 'services', 'future'], banners: [{ id, content: { heading: 'Promotion', body: '', visible: true } }] };
+  const order = resolvedHomepageSectionOrder(fields);
+  assert.equal(order.indexOf(id), order.indexOf('catalogs') + 1);
+  assert.equal(order.indexOf('services'), order.indexOf(id) + 1);
+  assert.equal(new Set(order).size, order.length);
+  assert(!resolvedHomepageSectionOrder({ sectionOrder: fields.sectionOrder }).includes(id));
+  const fallback = resolvedHomepageSectionOrder({ banners: fields.banners });
+  assert.equal(fallback.indexOf(id), fallback.indexOf('future') + 1);
+  assert.equal(contentBodySchema.safeParse({ homepage: { sectionOrder: [id, id] } }).success, false);
+});
+
+test('banner segments reject unsafe images, links, duplicate identities and unrelated fields', () => {
+  const id = 'banner-promotion', banner = { heading: 'Promotion', body: '', visible: true };
+  const schema = homepageSegmentSchema(id);
+  assert(schema.safeParse({ banner }).success);
+  assert(schema.safeParse({ banner: { ...banner, heading: '', image: '/api/media/published-image' } }).success);
+  for (const image of ['https://external.invalid/banner.jpg', '/images/../secret.jpg']) assert(!schema.safeParse({ banner: { ...banner, image } }).success);
+  assert(!schema.safeParse({ banner: { ...banner, cta: { label: 'Open', href: 'javascript:alert(1)' } } }).success);
+  assert(!schema.safeParse({ banner, headline: 'Unexpected hero edit' }).success);
+  assert(!schema.safeParse({ banner: { heading: '', body: '', visible: true } }).success);
+  assert(!homepageSegmentId.safeParse('banner-../other').success);
+  assert(!contentBodySchema.safeParse({ homepage: { banners: [{ id, content: banner }, { id, content: banner }] } }).success);
+});
 
 test('homepage segment publishing overlays only that segment on legacy live content', () => {
   const live = contentBodySchema.parse({

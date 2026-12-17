@@ -17,6 +17,7 @@ async function readPublishedHomepageSegments() {
   if (!prisma.homepageSegment) return [];
   try {
     return await prisma.homepageSegment.findMany({
+      orderBy: { id: "asc" },
       where: { published: { not: Prisma.DbNull } },
       select: { id: true, published: true },
     });

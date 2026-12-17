@@ -30,6 +30,18 @@ export function homepagePresentation(site: PublicSnapshot, body: HomeBody | unde
   };
 }
 
+export function homepageFutureTheme(site: PublicSnapshot, body: HomeBody | undefined = site.pages.home?.en?.body) {
+  const saved = body?.homepage?.futureTheme;
+  const legacy = site.pages["future-theme"]?.en;
+  return {
+    heading: "",
+    body: "",
+    image: saved?.image === undefined ? legacy?.body.heroImage : saved.image,
+    imageAlt: saved?.imageAlt ?? "",
+    slides: saved?.slides,
+  };
+}
+
 export function storefrontOffice(site: PublicSnapshot, locale: Locale) {
   const location = (site.pages.contact?.[locale]?.body.officeLocation ?? site.pages.contact?.en?.body.officeLocation);
   return location ?? {

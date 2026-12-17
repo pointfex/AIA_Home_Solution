@@ -43,6 +43,7 @@ export function validateSlugField(
 }
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  HOMEPAGE_BANNER_LIMIT_REACHED: "You can create up to 20 additional homepage carousels.",
   HOMEPAGE_SEGMENTS_MANAGED: "Use Homepage Manager to change what appears on the homepage.",
   HOMEPAGE_MIGRATION_REQUIRED: "Apply the homepage segments database migration to use Homepage Manager.",
   HOMEPAGE_CLIENT_RESTART_REQUIRED: "Restart the app with the current Prisma client to use Homepage Manager.",

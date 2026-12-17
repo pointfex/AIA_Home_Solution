@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { prisma } from "@/lib/prisma";
 import { englishContent } from "@/lib/business/english-content";
-import { applyHomepageSegment, homepageSegmentId, homepageSegmentSchema, homepageSegmentWrite, publicHomepageSegment, type HomepageEditorData, type HomepageSegmentVersion } from "@/lib/business/homepage-segments";
+import { applyHomepageSegment, homepageSegmentId, homepageSegmentSchema, homepageSegmentWrite, isHomepageBannerId, publicHomepageSegment, type HomepageEditorData, type HomepageSegmentVersion } from "@/lib/business/homepage-segments";
 import { contentBodySchema, publishedContentBodySchema } from "@/lib/business/validation";
 import { redactIdentities } from "@/lib/business/identity-redaction";
 import { assertPublicIdentitySafe, privateIdentityEmails } from "@/lib/server/identity-privacy";
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
         where: { kind: "PAGE", slug: "home", status: { not: "ARCHIVED" } },
         select: { draft: true, status: true, translations: { where: { locale: "en" }, select: { body: true } } },
       }),
-      prisma.homepageSegment.findMany(),
+      prisma.homepageSegment.findMany({ orderBy: { id: "asc" } }),
     ]);
     const publishedLegacy = publishedContentBodySchema.safeParse(legacy?.status === "PUBLISHED" ? legacy.translations[0]?.body : undefined);
     const published = publishedLegacy.success ? publishedLegacy.data : contentBodySchema.parse({});
@@ -78,6 +78,10 @@ export async function POST(request: Request) {
     const draft = homepageSegmentSchema(id).parse(data);
     const published = publish ? publicHomepageSegment(id, draft) : undefined;
     await serializable(async tx => {
+      if (isHomepageBannerId(id) && revision === 0 && await tx.homepageSegment.count({ where: { id: { startsWith: "banner-" } } }) >= 20) {
+        if (await tx.homepageSegment.findUnique({ where: { id }, select: { id: true } })) throw new HttpError(409, "STALE_REVISION");
+        throw new HttpError(422, "HOMEPAGE_BANNER_LIMIT_REACHED");
+      }
       await assertPublicIdentitySafe(tx, draft);
       if (published) await publicMediaReferences(tx, published);
       const segment = { draft, published };
