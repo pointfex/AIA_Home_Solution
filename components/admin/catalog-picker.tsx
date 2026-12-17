@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { amount, calculateQuote, decimal, money, type QuoteInput, type QuoteLine } from "@/lib/business/finance";
+import { formatStockUnits, parseStockUnits } from "@/lib/business/policy";
 import { Button } from "./ui";
 
 export type CatalogPickerItem = {
@@ -17,7 +18,12 @@ export type CatalogPickerItem = {
   category?: string;
   brand?: string;
   availabilityStatus?: string;
+  availableStock?: string;
 };
+
+export function catalogStockKey(code: string, unit: string): string {
+  return `${code.trim()}::${unit}`;
+}
 
 /** Normalize intermediate typing values so clearing or entering trailing decimals never breaks preview math. */
 export function cleanTypingDecimal(raw: string, fallback: string, allowZero = true): string {
@@ -89,6 +95,8 @@ export function CatalogPicker({
   items,
   searchInputName,
   targetLabel,
+  enforceStock = false,
+  persistedQuantities,
   onAdd,
   notify,
 }: {
@@ -96,6 +104,8 @@ export function CatalogPicker({
   items: QuoteLine[];
   searchInputName: string;
   targetLabel: string;
+  enforceStock?: boolean;
+  persistedQuantities?: Record<string, string>;
   onAdd: (entry: CatalogPickerItem) => void;
   notify: (s: string) => void;
 }) {
@@ -143,9 +153,20 @@ export function CatalogPicker({
           <p className="a-support">No matching catalog items found. Use Add custom line below.</p>
         ) : (
           filteredCatalog.map((entry) => {
-            const addedCount = items.filter(
-              (item) => (entry.code && item.code === entry.code) || item.description === entry.name,
-            ).length;
+            const key = catalogStockKey(entry.code, entry.unit);
+            const matchingLines = items.filter(
+              (item) => (entry.code && item.code.trim() === entry.code.trim() && item.unit === entry.unit) || item.description === entry.name,
+            );
+            const addedCount = matchingLines.length;
+            const draftUnits = items
+              .filter((item) => entry.code && item.code.trim() === entry.code.trim() && item.unit === entry.unit)
+              .reduce((sum, item) => sum + (parseStockUnits(item.quantity) ?? BigInt(0)), BigInt(0));
+            const baseUnits = entry.kind === "product" ? parseStockUnits(entry.availableStock) : null;
+            const persistedUnits = parseStockUnits(persistedQuantities?.[key]) ?? BigInt(0);
+            const trackedUnits = baseUnits !== null ? baseUnits + persistedUnits : null;
+            const remainingUnits = trackedUnits !== null ? trackedUnits - draftUnits : null;
+            const stockBlocked = Boolean(enforceStock && trackedUnits !== null && (remainingUnits ?? BigInt(0)) <= BigInt(0));
+            const isPreOrder = entry.availabilityStatus === "pre-order";
             return (
               <div className="a-catalog-card" key={`${entry.kind}-${entry.id}`}>
                 <div className="a-catalog-thumb">
@@ -162,15 +183,25 @@ export function CatalogPicker({
                     <span className={`a-status-label ${entry.kind === "product" ? "status-brass" : "status-muted"}`}>
                       {entry.kind === "product" ? "Product" : "Service"}
                     </span>
-                    {entry.availabilityStatus === "in-stock" && (
-                      <span className="a-status-label status-good">In Stock</span>
-                    )}
-                    {entry.availabilityStatus === "pre-order" && (
+                    {isPreOrder && (
                       <span className="a-status-label status-warn">Pre Order</span>
                     )}
+                    {trackedUnits !== null ? (
+                      <span className={`a-status-label ${trackedUnits <= BigInt(0) ? "status-muted" : "status-good"}`}>
+                        {trackedUnits <= BigInt(0)
+                          ? isPreOrder
+                            ? `0 ${entry.unit} on hand`
+                            : "Out of stock"
+                          : `${formatStockUnits(trackedUnits)} ${entry.unit} in stock`}
+                      </span>
+                    ) : !isPreOrder && entry.availabilityStatus === "in-stock" ? (
+                      <span className="a-status-label status-good">In Stock</span>
+                    ) : !isPreOrder && entry.availabilityStatus === "out-of-stock" ? (
+                      <span className="a-status-label status-muted">Out of stock</span>
+                    ) : null}
                   </div>
                   <span className="a-catalog-meta">
-                    {[entry.category, entry.brand, `Code: ${entry.code}`, `Unit: ${entry.unit}`]
+                    {[entry.category, entry.brand, entry.code ? `Code: ${entry.code}` : "", `Unit: ${entry.unit}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
@@ -181,13 +212,25 @@ export function CatalogPicker({
                     {entry.unitPrice ? `BDT ${money(entry.unitPrice)} / ${entry.unit}` : "Custom price"}
                   </span>
                   <Button
+                    disabled={stockBlocked}
                     onClick={() => {
+                      if (stockBlocked) return;
                       onAdd(entry);
                       notify(`Added "${entry.name}" to ${targetLabel}.`);
                     }}
                   >
-                    <Icon name="plus" />
-                    {addedCount > 0 ? `Add again (×${addedCount})` : "Add to quote"}
+                    {!stockBlocked && <Icon name="plus" />}
+                    {stockBlocked
+                      ? trackedUnits === BigInt(0)
+                        ? isPreOrder
+                          ? "No stock on hand"
+                          : "Out of stock"
+                        : "Max stock added"
+                      : addedCount > 0
+                        ? `Add again (×${addedCount})`
+                        : targetLabel === "quotation"
+                          ? "Add to quote"
+                          : `Add to ${targetLabel}`}
                   </Button>
                 </div>
               </div>

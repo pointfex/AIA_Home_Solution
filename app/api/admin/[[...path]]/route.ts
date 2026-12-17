@@ -84,7 +84,7 @@ async function handle(request:Request,{params}:Context) {
         case 'reports':{if(id)throw new HttpError(404,'UNKNOWN_REPORT');const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;const kind=url.searchParams.get('kind');if(kind){if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');const report=await businessReport(actor,kind,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}result=report;break;}const data=await dashboardData(actor,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}result=data;break;}
         case 'document-settings':result=await documentSettings();break;
         case 'system-status':{await prisma.databaseHealthCheck.count();const pdfEndpoint=process.env.AIA_PDF_BROWSER_WS;result={database:true,storageDriver:process.env.AIA_STORAGE_DRIVER||'unconfigured',storageVerification:process.env.AIA_STORAGE_PRIVATE_VERIFIED==='true',remotePdfConfigured:!!pdfEndpoint&&(!pdfEndpoint.startsWith('wss://api.cloudflare.com/')||!!process.env.AIA_PDF_BROWSER_TOKEN),localPdfOnly:process.env.AIA_STORAGE_DRIVER==='local',mfaEnabled:process.env.AIA_MFA_ENABLED==='true',productionAuthVerified:process.env.AIA_PRODUCTION_AUTH_VERIFIED==='true',automaticMigrations:false,backups:'Operator-managed private backups; no database reset or automatic restore.'};break;}
-        case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined});break;
+        case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined,limit:Number(url.searchParams.get('limit'))||undefined});break;
         case "categories":result=await prisma.category.findMany({where:operationalCategory,include:{translations:true,_count:{select:{products:{where:{archivedAt:null}},services:{where:{status:{not:"ARCHIVED"}}},children:{where:{status:{not:"ARCHIVED"}}}}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200});break;
         case "services":result=await prisma.service.findMany({where:{status:{not:"ARCHIVED"},...(q?{OR:[{slug:{contains:q,mode:'insensitive'}},{translations:{some:{name:{contains:q,mode:'insensitive'}}}}]}:{})},include:{translations:true,products:true},orderBy:{id:"asc"},skip,take:100});break;
         case "projects":case "content":result=id?await prisma.contentEntry.findUnique({where:{id},include:{translations:true,revisions:{orderBy:{revision:"desc"},take:10}}}):await prisma.contentEntry.findMany({where:{status:{not:"ARCHIVED"},...(resource==="projects"?{kind:"PROJECT" as const}:{kind:url.searchParams.get("kind")==="CAREER"?"CAREER" as const:"PAGE" as const}),...(url.searchParams.get("slug")?{slug:url.searchParams.get("slug")!}:{})},include:{translations:true},orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}],skip:(page-1)*500,take:500});break;
@@ -142,7 +142,30 @@ async function handle(request:Request,{params}:Context) {
         }
         case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:true},orderBy:{receivedAt:"desc"},skip,take:20});break;
         case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
-        case "documents":result=await prisma.businessDocument.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});break;
+        case "documents":{
+          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
+          const openDocIds=docs.filter(d=>(d.kind==='MEMO'||d.kind==='INVOICE')&&!d.versions[0]?.commercial).map(d=>d.id);
+          const deductedByDoc=new Map<string,Record<string,string>>();
+          if(openDocIds.length){
+            const movements=await prisma.stockMovement.findMany({where:{OR:openDocIds.map(docId=>({idempotencyKey:{startsWith:`doc:${docId}:`}}))},select:{idempotencyKey:true,quantityDelta:true,product:{select:{sku:true,unit:true}}}});
+            const acc=new Map<string,Map<string,Prisma.Decimal>>();
+            for(const m of movements){
+              const docId=m.idempotencyKey.split(":")[1];
+              if(!docId||!m.product?.sku)continue;
+              const key=`${m.product.sku.trim()}::${m.product.unit}`;
+              const byKey=acc.get(docId)||new Map<string,Prisma.Decimal>();
+              byKey.set(key,(byKey.get(key)||new Prisma.Decimal(0)).sub(m.quantityDelta));
+              acc.set(docId,byKey);
+            }
+            for(const [docId,byKey] of acc){
+              const rec:Record<string,string>={};
+              for(const [k,qty] of byKey)if(qty.gt(0))rec[k]=qty.toString();
+              deductedByDoc.set(docId,rec);
+            }
+          }
+          result=docs.map(d=>({...d,deductedStock:deductedByDoc.get(d.id)||{}}));
+          break;
+        }
         case "inventory":result=await prisma.inventory.findMany({where:{product:{archivedAt:null,...(q?{OR:[{sku:{contains:q,mode:"insensitive"}},{slug:{contains:q,mode:"insensitive"}},{translations:{some:{name:{contains:q,mode:"insensitive"}}}}]}:{})}},include:{product:{select:{id:true,sku:true,slug:true,unit:true,status:true,draft:true,translations:{where:{locale:"en"},select:{name:true}},category:{select:{id:true,slug:true,translations:{where:{locale:"en"},select:{name:true}},parent:{select:{id:true,slug:true,translations:{where:{locale:"en"},select:{name:true}}}}}},stockMovements:{where:{demoScope:null},orderBy:{recordedAt:'desc'},take:20}}}},orderBy:[{product:{sortOrder:"asc"}},{productId:"asc"}],skip,take:20});break;
         case "media": {
           const images=url.searchParams.get("images");
@@ -190,7 +213,7 @@ async function handle(request:Request,{params}:Context) {
         case "requests":result=await requestAction(actor,id,action,body);break;
         default:throw new HttpError(501,"WRITE_WORKFLOW_NOT_CONNECTED");
       }
-      if(["products","categories","services","company","content","projects","inventory"].includes(resource))revalidateTag("public-cms",{expire:0});
+      if(["products","categories","services","company","content","projects","inventory","documents","sales"].includes(resource))revalidateTag("public-cms",{expire:0});
     }
     if(resource==='sales'&&request.method==='GET'&&hasAccess(actor,'payments.view')&&Array.isArray(result)&&result.length){
       const saleIds=result.map(sale=>String((sale as {id:string}).id));

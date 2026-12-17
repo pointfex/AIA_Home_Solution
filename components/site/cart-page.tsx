@@ -1,7 +1,7 @@
 "use client";
 import Image from "@/components/ui/image";
 import Link from "next/link";
-import { formatPublicPrice } from "@/lib/business/policy";
+import { formatPublicPrice, maxOrderQuantity } from "@/lib/business/policy";
 import { publicLinePrice } from "@/lib/business/public-pricing";
 import { Icon } from "@/components/ui/icon";
 import { clearCart, setCartQuantity, useCart } from "@/lib/cart";
@@ -35,7 +35,15 @@ export function CartPage({ locale }: { locale: Locale }) {
   const totalUnits = visibleItems.reduce((sum, entry) => sum + entry.line.quantity, 0);
   const inStockCount = visibleItems.filter((e) => (e.product.availabilityStatus || "in-stock") === "in-stock").length;
   const preOrderCount = visibleItems.filter(entry=>entry.product.availabilityStatus==='pre-order').length;
-  const unavailable=visibleItems.some(entry=>entry.product.availabilityStatus==='out-of-stock');
+  const unavailable = visibleItems.some(
+    (entry) =>
+      entry.product.availabilityStatus === "out-of-stock" ||
+      maxOrderQuantity(entry.product.availabilityStatus, entry.product.availableStock) <= 0,
+  );
+  const exceedsStock = visibleItems.some((entry) => {
+    const maxQty = maxOrderQuantity(entry.product.availabilityStatus, entry.product.availableStock);
+    return maxQty > 0 && entry.line.quantity > maxQty;
+  });
   const fmt = (n: number) => new Intl.NumberFormat(locale).format(n);
 
   return (
@@ -80,6 +88,8 @@ export function CartPage({ locale }: { locale: Locale }) {
               <ul className="cart-list">
                 {visibleItems.map(({ line, product }) => {
                   const availability = product.availabilityStatus || "in-stock";
+                  const maxQty = maxOrderQuantity(product.availabilityStatus, product.availableStock);
+                  const overStock = maxQty > 0 && line.quantity > maxQty;
                   const categoryLabel = categoryNames.get(product.category);
                   const productUrl = `${href(locale, "products")}?product=${encodeURIComponent(line.id)}`;
                   const topSpecs = product.specifications.slice(0, 4);
@@ -104,7 +114,13 @@ export function CartPage({ locale }: { locale: Locale }) {
                             {categoryLabel && <span className="cart-item-category">{categoryLabel}</span>}
                           </div>
                           <span className="availability-badge" data-status={availability}>
-                            {availability === "out-of-stock" ? "Out of stock" : availability === "pre-order" ? "Pre Order" : "In Stock"}
+                            {availability === "out-of-stock"
+                              ? "Out of stock"
+                              : availability === "pre-order"
+                                ? "Pre Order"
+                                : typeof product.availableStock === "number"
+                                  ? `In Stock (${product.availableStock})`
+                                  : "In Stock"}
                           </span>
                         </div>
                         <h2 className="cart-item-title">
@@ -133,7 +149,9 @@ export function CartPage({ locale }: { locale: Locale }) {
                         <div className="cart-item-footer">
                           <div className="cart-item-price-slot">
                             <span className="cart-price-quote-note">
-                              {("Pricing provided via official quotation")}
+                              {overStock
+                                ? `Only ${maxQty} available in stock. Reduce quantity to continue.`
+                                : "Pricing provided via official quotation"}
                             </span>
                             {product.manufacturerUrl && (
                               <a
@@ -163,21 +181,22 @@ export function CartPage({ locale }: { locale: Locale }) {
                                 type="number"
                                 inputMode="numeric"
                                 min="1"
-                                max="99"
+                                max={maxQty || 1}
+                                disabled={maxQty <= 0}
                                 value={line.quantity}
                                 onChange={(e) =>
                                   setCartQuantity(
                                     line.id,
-                                    Math.max(1, Math.min(99, Math.trunc(Number(e.target.value) || 1))),
+                                    Math.max(1, Math.min(Math.max(1, maxQty), Math.trunc(Number(e.target.value) || 1))),
                                   )
                                 }
                               />
                               <button
                                 type="button"
                                 className="qty-step-btn"
-                                disabled={line.quantity >= 99}
+                                disabled={maxQty <= 0 || line.quantity >= maxQty}
                                 aria-label={`${("Increase quantity")}: ${product.name[locale]}`}
-                                onClick={() => setCartQuantity(line.id, line.quantity + 1)}
+                                onClick={() => setCartQuantity(line.id, Math.min(maxQty, line.quantity + 1))}
                               >
                                 <Icon name="plus" />
                               </button>
@@ -226,7 +245,19 @@ export function CartPage({ locale }: { locale: Locale }) {
                 {("Submit your selection for an official quotation with verified pricing, availability, and installation scope.")}
               </p>
               <div className="cart-summary-actions">
-                {unavailable?<><p role="status">Remove out-of-stock products to continue with a request.</p><Link className="button button-outline" href={href(locale,'products')}>{c.browse}</Link></>:<>
+                {unavailable || exceedsStock ? (
+                  <>
+                    <p role="status">
+                      {unavailable
+                        ? "Remove out-of-stock products to continue with a request."
+                        : "Reduce quantities that exceed available stock to continue with a request."}
+                    </p>
+                    <Link className="button button-outline" href={href(locale, "products")}>
+                      {c.browse}
+                    </Link>
+                  </>
+                ) : (
+                  <>
                 <Link
                   className="button button-gold"
                   href={`${href(locale, "request")}?entry=cart&type=quotation`}
@@ -250,7 +281,8 @@ export function CartPage({ locale }: { locale: Locale }) {
                     {c.book}
                   </Link>
                 </div>
-                </>}
+                </>
+                )}
               </div>
             </aside>
           </div>

@@ -42,6 +42,7 @@ export type ProductConcept = {
   manufacturerUrl?: string;
   collections?: ("featured" | "new-arrivals" | "new-designs" | "hikvision")[];
   availabilityStatus?: "in-stock" | "pre-order" | "out-of-stock";
+  availableStock?: number;
   priceVisibility?: "inherit" | "show" | "hide";
   publicPrice?: { amount: string; currency: string };
 };

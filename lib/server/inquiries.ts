@@ -1,7 +1,7 @@
 import "server-only";
 import {createHash,createHmac,randomUUID} from "node:crypto";
 import {effectiveScopes,hasAccess} from '@/lib/business/access';
-import {hasRequestStock} from "@/lib/business/policy";
+import {hasRequestStock,syncAvailabilityWithStock,type AvailabilityStatus} from "@/lib/business/policy";
 import {inquiryInput} from "@/lib/business/validation";
 import {validPreferredDate} from "@/lib/request-validation";
 import {serializable,HttpError,audit,trustedClientIp,enforceRateLimit} from "./security";
@@ -27,10 +27,13 @@ export async function submitInquiry(request:Request,raw:unknown) {
     if(products.length!==new Set(input.items.map(i=>i.slug)).size)throw new HttpError(422,"SHORTLIST_PRODUCT_UNAVAILABLE");
     for(const product of products){
       const requested=input.items.filter(item=>item.slug===product.slug).reduce((total,item)=>total+item.quantity,0);
-      const status=(product.publicData as {availabilityStatus?:string}|null)?.availabilityStatus||"in-stock";
+      if(requested>99)throw new HttpError(422,'INSUFFICIENT_STOCK');
+      const rawStatus=((product.publicData as {availabilityStatus?:string}|null)?.availabilityStatus||"in-stock") as AvailabilityStatus;
+      const qty=Number(product.inventory?.quantity??0);
+      const wholeStock=Math.max(0,Math.floor(Number.isFinite(qty)?qty:0));
+      const status=syncAvailabilityWithStock(rawStatus,wholeStock);
       if(status==='out-of-stock')throw new HttpError(422,'PRODUCT_OUT_OF_STOCK');
-      const trackedQty=Number(product.inventory?.quantity??0);
-      if(status==='in-stock'&&trackedQty>0&&!hasRequestStock(product.inventory?.quantity.toString(),requested))throw new HttpError(422,'INSUFFICIENT_STOCK');
+      if(status==='in-stock'&&!hasRequestStock(wholeStock,requested))throw new HttpError(422,'INSUFFICIENT_STOCK');
     }
     const serviceSlugs=[...new Set([...(input.serviceSlugs||[]),...(input.serviceSlug?[input.serviceSlug]:[])])];
     const services=await tx.service.findMany({where:{slug:{in:serviceSlugs},status:"PUBLISHED",category:{status:"PUBLISHED"}},select:{id:true,publicData:true}});

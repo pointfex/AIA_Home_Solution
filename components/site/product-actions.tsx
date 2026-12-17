@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
+import { maxOrderQuantity } from "@/lib/business/policy";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
 import { usePublished } from "./published-provider";
@@ -41,8 +42,10 @@ export function ProductActions({
   const site = usePublished();
   const { products: productConcepts } = site;
   const product = productConcepts.find((p) => p.slug === id);
-  const unavailable=!product||product.availabilityStatus==='out-of-stock';
+  const maxQty = product ? maxOrderQuantity(product.availabilityStatus, product.availableStock) : 0;
+  const unavailable = !product || product.availabilityStatus === "out-of-stock" || maxQty <= 0;
   const [quantity, setQuantity] = useState(1);
+  const effectiveQty = Math.max(1, Math.min(Math.max(1, maxQty), quantity));
   const [feedback, setFeedback] = useState("");
   const [cartLimit, setCartLimit] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -57,26 +60,38 @@ export function ProductActions({
   }, []);
 
   const updateQuantity = (next: number) => {
-    setQuantity(Math.max(1, Math.min(99, Math.trunc(next) || 1)));
+    setQuantity(Math.max(1, Math.min(Math.max(1, maxQty), Math.trunc(next) || 1)));
     setFeedback("");
     setCartLimit(false);
     setJustAdded(false);
   };
 
   const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if(unavailable)return;
+    if (unavailable) return;
     const existing = items.find((line) => line.id === id);
-    const remaining = existing ? 99 - existing.quantity : items.length < 100 ? 99 : 0;
-    const added = Math.min(quantity, remaining);
-    setCartLimit(added < quantity);
+    const remaining = existing ? Math.max(0, maxQty - existing.quantity) : items.length < 100 ? maxQty : 0;
+    const added = Math.min(effectiveQty, remaining);
+    setCartLimit(added < effectiveQty);
     if (added === 0) {
       setJustAdded(false);
-      setFeedback(existing ? "This product is already at the cart limit of 99." : "Your cart is full. Remove an item to add another.");
+      setFeedback(
+        existing
+          ? maxQty < 99
+            ? `Only ${maxQty} in stock — your cart already has the maximum available quantity.`
+            : "This product is already at the cart limit of 99."
+          : "Your cart is full. Remove an item to add another.",
+      );
       return;
     }
     const inDialog = Boolean(event.currentTarget.closest("dialog[open]"));
     addToCart(id, added);
-    setFeedback(added < quantity ? `Added ${added}. This product has reached the cart limit of 99.` : c.added);
+    setFeedback(
+      added < effectiveQty
+        ? maxQty < 99
+          ? `Added ${added}. Only ${maxQty} available in stock.`
+          : `Added ${added}. This product has reached the cart limit of 99.`
+        : c.added,
+    );
     if (!inDialog) {
       flyToCart(event.currentTarget);
       announceCartAdded({
@@ -102,8 +117,8 @@ export function ProductActions({
               type="button"
               className="qty-step-btn"
               aria-label="Decrease quantity"
-              disabled={unavailable || quantity <= 1}
-              onClick={() => updateQuantity(quantity - 1)}
+              disabled={unavailable || effectiveQty <= 1}
+              onClick={() => updateQuantity(effectiveQty - 1)}
             >
               <Icon name="minus" />
             </button>
@@ -115,16 +130,16 @@ export function ProductActions({
               type="number"
               inputMode="numeric"
               min="1"
-              max="99"
-              value={quantity}
+              max={maxQty || 1}
+              value={effectiveQty}
               onChange={(e) => updateQuantity(Number(e.target.value))}
             />
             <button
               type="button"
               className="qty-step-btn"
               aria-label="Increase quantity"
-              disabled={unavailable || quantity >= 99}
-              onClick={() => updateQuantity(quantity + 1)}
+              disabled={unavailable || effectiveQty >= maxQty}
+              onClick={() => updateQuantity(effectiveQty + 1)}
             >
               <Icon name="plus" />
             </button>
@@ -152,7 +167,7 @@ export function ProductActions({
         </button>
         {unavailable ? <button type="button" className="product-action-secondary" disabled>Request Quotation</button> : <Link
           className="product-action-secondary"
-          href={`${href(locale, "request")}?entry=product&type=quotation&product=${encodeURIComponent(id)}&quantity=${quantity}`}
+          href={`${href(locale, "request")}?entry=product&type=quotation&product=${encodeURIComponent(id)}&quantity=${effectiveQty}`}
         >
           Request Quotation
         </Link>}
