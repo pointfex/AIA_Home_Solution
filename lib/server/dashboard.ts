@@ -5,7 +5,7 @@ export async function dashboardData(actor:AccessProfile,days:number){
  const financial=hasAccess(actor,'reports.view'),since=new Date();since.setUTCHours(0,0,0,0);since.setUTCDate(since.getUTCDate()-days+1);
  const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
  const [requests,products,categories,projects,customers,quotations,services,sales,paid,revenue,collections,collection,activity,credits,refunds]=await Promise.all([
-  hasAccess(actor,'requests.view')?prisma.customerRequest.count({where:operationalRequests}):null,
+  hasAccess(actor,'requests.view')?prisma.customerRequest.count({where:{...operationalRequests,status:{notIn:['COMPLETED','CANCELLED']}}}):null,
   hasAccess(actor,'products.view')?prisma.product.count({where:{archivedAt:null,NOT:{sku:{startsWith:'local-qa-'}}}}):null,
   hasAccess(actor,'categories.view')?prisma.category.count({where:{status:{not:'ARCHIVED'},NOT:{slug:{startsWith:'local-qa-'}}}}):null,
   hasAccess(actor,'projects.view')?prisma.contentEntry.count({where:{kind:'PROJECT',status:{not:'ARCHIVED'},NOT:{slug:{startsWith:'local-qa-'}}}}):null,

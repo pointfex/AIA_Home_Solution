@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  cloneElement,
+  isValidElement,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -11,6 +14,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 
 let dialogLockCount = 0;
 let dialogPreviousOverflow = "";
+let dialogPreviousGutter = "";
 
 export function Button({
   children,
@@ -41,15 +45,22 @@ export function Field({
   label,
   children,
   wide = false,
+  error,
 }: {
   label: string;
   children: ReactNode;
   wide?: boolean;
+  error?: string;
 }) {
+  const errorId = useId();
+  const control = error && isValidElement<{ "aria-describedby"?: string }>(children) && typeof children.type === "string"
+    ? cloneElement(children, { "aria-describedby": [children.props["aria-describedby"], errorId].filter(Boolean).join(" ") })
+    : children;
   return (
     <label className={`a-field ${wide ? "a-wide" : ""}`}>
       <span>{label}</span>
-      {children}
+      {control}
+      {error && <small id={errorId} className="a-field-error">{error}</small>}
     </label>
   );
 }
@@ -70,15 +81,20 @@ export function useDialogFocus(open: boolean) {
     const dialog = ref.current;
     if (!open || !dialog) return;
     if (dialogLockCount === 0) {
-      dialogPreviousOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
+      dialogPreviousOverflow = document.documentElement.style.overflow;
+      dialogPreviousGutter = document.documentElement.style.scrollbarGutter;
+      if (window.innerWidth > document.documentElement.clientWidth) document.documentElement.style.scrollbarGutter = "stable";
+      document.documentElement.style.overflow = "hidden";
     }
     dialogLockCount += 1;
     const previous = document.activeElement;
-    (controls(dialog)[0] ?? dialog).focus();
+    (controls(dialog)[0] ?? dialog).focus({ preventScroll: true });
     return () => {
       dialogLockCount = Math.max(0, dialogLockCount - 1);
-      if (dialogLockCount === 0) document.body.style.overflow = dialogPreviousOverflow;
+      if (dialogLockCount === 0) {
+        document.documentElement.style.overflow = dialogPreviousOverflow;
+        document.documentElement.style.scrollbarGutter = dialogPreviousGutter;
+      }
       if (previous instanceof HTMLElement && previous.isConnected) {
         previous.focus({ preventScroll: true });
       }

@@ -22,8 +22,9 @@ import {customerProfile,customerAction,requestAction} from '@/lib/server/relatio
 import {dashboardData} from '@/lib/server/dashboard';
 import {grantQuotation} from '@/lib/server/portal';
 import {documentSettings,saveDocumentSettings,saveDefaultCommercialTerms} from '@/lib/server/document-settings';
+import {orderStatus} from '@/lib/business/order-status';
 import {businessReport} from '@/lib/server/reports';
-import {isReportKind,reportCsv,type BusinessReport} from '@/lib/business/reporting';
+import {isReportKind,reportCsv,reportRange,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
 import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
 const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
@@ -42,6 +43,7 @@ async function handle(request:Request,{params}:Context) {
     if(identity.customerOnly)throw new HttpError(403,"PERMISSION_DENIED");
     if(identity.kind==="STAFF"&&(request.method!=="GET"||!["me","requests","sales"].includes(resource)))throw new HttpError(403,"PERMISSION_DENIED");
     if(resource==="me"&&request.method==="GET")return Response.json(identity,{headers:privateHeaders});
+    if(resource==='tasks')throw new HttpError(404,'MODULE_REMOVED');
     if(resource==='dashboard'){
       if(request.method!=='GET'||id)throw new HttpError(405,'READ_ONLY_DASHBOARD');
       const actor=identity;
@@ -50,7 +52,7 @@ async function handle(request:Request,{params}:Context) {
     }
     if(resource==='notifications'){
       if(action||!['GET','PATCH'].includes(request.method))throw new HttpError(405,'METHOD_REJECTED');
-      const actor=identity;const notificationKinds=[...(hasAccess(actor,'tasks.view')?[{kind:{startsWith:'Task assigned or updated:'}}]:[]),...(hasAccess(actor,'requests.view')?[{NOT:{kind:{startsWith:'Task assigned or updated:'}}}]:[])];if(!notificationKinds.length)throw new HttpError(403,'PERMISSION_DENIED');
+      const actor=identity;const notificationKinds=hasAccess(actor,'requests.view')?[{NOT:{kind:{startsWith:'Task assigned or updated:'}}}]:[];if(!notificationKinds.length)throw new HttpError(403,'PERMISSION_DENIED');
       if(request.method==='GET'){if(id)throw new HttpError(404,'UNKNOWN_NOTIFICATION_ROUTE');const notifications=await prisma.notification.findMany({where:{userId:actor.id,OR:notificationKinds},select:{id:true,kind:true,readAt:true,createdAt:true},orderBy:{createdAt:'desc'},take:100});return Response.json(actor.root?notifications:redactIdentities(notifications,await privateIdentityEmails(prisma)),{headers:privateHeaders});}
       requireOrigin(request);z.object({read:z.literal(true)}).strict().parse(await jsonBody(request));if(!id)throw new HttpError(422,'NOTIFICATION_ID_REQUIRED');const changed=await prisma.notification.updateMany({where:{id,userId:actor.id,OR:notificationKinds},data:{readAt:new Date()}});if(!changed.count)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');return Response.json({saved:true},{headers:privateHeaders});
     }
@@ -59,7 +61,7 @@ async function handle(request:Request,{params}:Context) {
     if(action&&!permittedActions[resource]?.includes(action))throw new HttpError(404,'UNKNOWN_ACTION');
     if(action==="price-visibility"&&request.method!=="POST")throw new HttpError(405,'ACTION_METHOD_REJECTED');
     if(action&&(request.method==='GET')!==(action==='preview'))throw new HttpError(405,'ACTION_METHOD_REJECTED');
-    let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="approve"||action==="commit"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"||action==="price-visibility"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
+    let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="commit"?"create":action==="approve"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"||action==="price-visibility"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
     if((resource==="company"||resource==="document-settings")&&request.method!=="GET"&&!action)permission="update";
     if(resource==="requests"&&request.method!=="GET")permission="update";
     if(resource==="payments"&&request.method!=="GET"&&!action)permission="create";
@@ -81,7 +83,7 @@ async function handle(request:Request,{params}:Context) {
     let result:unknown;
     if(request.method==="GET") {
       switch(resource) {
-        case 'reports':{if(id)throw new HttpError(404,'UNKNOWN_REPORT');const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;const kind=url.searchParams.get('kind');if(kind){if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');const report=await businessReport(actor,kind,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}result=report;break;}const data=await dashboardData(actor,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}result=data;break;}
+        case 'reports':{if(id)throw new HttpError(404,'UNKNOWN_REPORT');const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;const kind=url.searchParams.get('kind');if(kind){if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');let range:ReturnType<typeof reportRange>;try{range=reportRange({from:url.searchParams.get('from'),to:url.searchParams.get('to'),days:url.searchParams.get('days')});}catch{throw new HttpError(422,'INVALID_REPORT_RANGE');}const report=await businessReport(actor,kind,range,{page,exporting:url.searchParams.get('format')==='csv'});if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}result=report;break;}const data=await dashboardData(actor,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}result=data;break;}
         case 'document-settings':result=await documentSettings();break;
         case 'system-status':{await prisma.databaseHealthCheck.count();const pdfEndpoint=process.env.AIA_PDF_BROWSER_WS;result={database:true,storageDriver:process.env.AIA_STORAGE_DRIVER||'unconfigured',storageVerification:process.env.AIA_STORAGE_PRIVATE_VERIFIED==='true',remotePdfConfigured:!!pdfEndpoint&&(!pdfEndpoint.startsWith('wss://api.cloudflare.com/')||!!process.env.AIA_PDF_BROWSER_TOKEN),localPdfOnly:process.env.AIA_STORAGE_DRIVER==='local',mfaEnabled:process.env.AIA_MFA_ENABLED==='true',productionAuthVerified:process.env.AIA_PRODUCTION_AUTH_VERIFIED==='true',automaticMigrations:false,backups:'Operator-managed private backups; no database reset or automatic restore.'};break;}
         case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined,limit:Number(url.searchParams.get('limit'))||undefined});break;
@@ -107,7 +109,7 @@ async function handle(request:Request,{params}:Context) {
         case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};let createdAt:ReturnType<typeof requestDateRange>;
           try {createdAt=requestDateRange(url.searchParams.get('from')||'',url.searchParams.get('to')||'');} catch {throw new HttpError(422,'INVALID_DATE_RANGE');}
           const base:Prisma.CustomerRequestWhereInput={AND:[operationalRequests,...(url.searchParams.get('id')?[{id:url.searchParams.get('id')!.slice(0,200)}]:[]),kindFilters[kindParam]||{},q?await requestSearchWhere(q):{}]};
-          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}]};
+          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}],status:url.searchParams.get('active')==='true'?{notIn:['COMPLETED','CANCELLED']}:undefined};
           if(url.searchParams.get('summary')==='true'){
             const today=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00+06:00');
             const tomorrow=new Date(today.getTime()+86400000),week=new Date(today.getTime()-6*86400000);
@@ -124,26 +126,30 @@ async function handle(request:Request,{params}:Context) {
         case "sales": {
           const orderId=url.searchParams.get("id");
           const where:Prisma.SaleWhereInput={
-            demoScope:null,
+            demoScope:null,state:{in:["COMMITTED","VOIDED"]},
             ...(q?{reference:{contains:q,mode:"insensitive"}}:{}),
             ...(orderId?{id:orderId}:{}),
           };
-          const paging={orderBy:{saleDate:"desc" as const},skip,take:20};
+          const paging={orderBy:[{saleDate:"desc" as const},{createdAt:"desc" as const},{id:"desc" as const}],skip,take:20};
           if(actor.kind==="STAFF"){
-            result=await prisma.sale.findMany({
+            const rows=await prisma.sale.findMany({
               ...paging,
-              where:{...where,state:{in:["COMMITTED","VOIDED"]}},
-              select:{id:true,reference:true,state:true,saleDate:true,total:true},
+              where,
+              select:{id:true,reference:true,state:true,saleDate:true,total:true,items:{select:{quantity:true,deliveries:{select:{quantity:true}}}}},
             });
+            result=rows.map(({items,...row})=>({...row,fulfilmentStatus:orderStatus(row.state,items)}));
           }else{
-            result=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+            const rows=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+            result=rows.map(row=>({...row,fulfilmentStatus:orderStatus(row.state,row.items)}));
           }
           break;
         }
         case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:true},orderBy:{receivedAt:"desc"},skip,take:20});break;
         case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
         case "documents":{
-          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
+          const kind=url.searchParams.get('kind');
+          if(kind&&!['MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
+          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind?{kind}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
           const openDocIds=docs.filter(d=>(d.kind==='MEMO'||d.kind==='INVOICE')&&!d.versions[0]?.commercial).map(d=>d.id);
           const deductedByDoc=new Map<string,Record<string,string>>();
           if(openDocIds.length){

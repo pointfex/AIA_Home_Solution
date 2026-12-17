@@ -3,6 +3,7 @@ import {isInfoSlug} from "../info-routes.ts";
 import {z} from "zod";
 import {youtubeVideoId} from "./youtube.ts";
 import {organizationProfileTypes} from "./organization-profiles.ts";
+import {bangladeshMobileNumber} from "./phone.ts";
 export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000).optional()}).strict().transform(({en})=>({en,bn:""}));
 export const slug=z.string().regex(/^[a-z0-9][a-z0-9-]{0,100}$/);
 export const imagePath=z.string().max(1000).regex(/^\/(?:api\/media\/[a-zA-Z0-9_-]+|(?:images|branding)\/[a-zA-Z0-9/_.-]+)$/).refine(v=>!v.includes(".."));
@@ -139,3 +140,24 @@ export const companyInput=z.object({revision:z.number().int().nonnegative(),name
 export const inquiryInput=z.object({idempotencyKey:z.uuid(),kind:z.enum(["CONSULTATION","PRODUCT_QUOTATION","MULTI_PRODUCT_QUOTATION","SERVICE_BOOKING","SITE_VISIT","OFFICE_VISIT","INSTALLATION","ENQUIRY"]),name:z.string().trim().min(2).max(120),email:z.union([z.email(),z.literal("")]),phone:z.string().trim().regex(/^\+?[\d\s()-]{8,24}$/).refine(v=>v.replace(/\D/g,"").length>=8),address:z.string().max(1000),requirements:z.string().max(10000),preferredCommunication:z.enum(["phone","email","whatsapp"]),preferredDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),items:z.array(z.object({slug,quantity:z.number().int().min(1).max(99)}).strict()).max(100).refine(items=>new Set(items.map(i=>i.slug)).size===items.length,{message:"Duplicate product entries are not allowed."}),serviceSlug:slug.optional(),serviceSlugs:z.array(slug).max(20).optional(),website:z.string().max(0).optional(),consent:z.literal(true)}).strict().refine(input=>input.preferredCommunication!=="email"||!!input.email,{path:["email"],message:"Email is required for email follow-up."});
 export const lineSchema=z.object({id:z.string().max(100),code:z.string().max(100),description:z.string().trim().min(1).max(4000),unit:z.string().min(1).max(20),quantity:z.string().regex(/^\d+(?:\.\d{1,4})?$/),unitPrice:moneyInput}).strict();
 export const quotationSchema=z.object({client:z.string().trim().min(1).max(200),attention:z.string().max(160),phone:z.string().max(40).optional().default(""),email:z.union([z.email(),z.literal("")]),address:z.string().max(1000),project:z.string().max(500),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),validUntil:z.string().max(10),items:z.array(lineSchema).min(1).max(200),discount:moneyInput,taxPercent:moneyInput,charges:moneyInput,terms:z.string().max(4000),paymentTerms:z.string().max(2000),deliveryTerms:z.string().max(2000),notes:z.string().max(4000)}).strict();
+
+// Validate new saves without rewriting the contracts used by historical snapshots.
+export const customerContactSchema=z.object({
+  name:z.string().trim().min(1,"Enter the customer name.").max(200),
+  email:z.union([z.email("Enter a valid email address."),z.literal('')]),
+  phone:z.string().trim().min(1,"Enter a Bangladesh mobile number.").max(40).refine(value=>!value||bangladeshMobileNumber(value)!==null,"Enter a valid Bangladesh mobile number (013–019, 11 digits, or +880 format).").transform(value=>bangladeshMobileNumber(value)!),
+}).strict();
+
+export const commercialDraftSchema = quotationSchema.extend({
+  client: z.string().trim().min(1, "Enter a client / company name.").max(200),
+  phone: customerContactSchema.shape.phone,
+  date: z.iso.date("Choose a valid document date."),
+  validUntil: z.union([z.iso.date("Choose a valid expiry date."), z.literal("")]),
+  items: z.array(lineSchema.extend({
+    description: z.string().trim().min(1, "Enter an item description.").max(4000),
+    unit: z.string().trim().min(1, "Enter an item unit.").max(20),
+    quantity: z.string().regex(/^\d{1,12}(?:\.\d{1,4})?$/, "Use up to four decimal places for quantity.").refine(value => Number(value) > 0 && Number(value) <= 99999999, "Quantity must be between 0.0001 and 99,999,999."),
+  })).min(1, "Add at least one line item.").max(200),
+}).refine(draft => !draft.validUntil || draft.validUntil >= draft.date, {
+  path: ["validUntil"], message: "Valid until must be on or after the document date.",
+});

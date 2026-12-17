@@ -358,7 +358,8 @@
 
 .a-administration-dialog .a-button:not(.a-button-secondary) {
   background: var(--sf-brass) !important;
-  color: var(--sf-ink) !important;
+  color: var(--ui-on-primary) !important;
+  opacity: 1;
 }
 
 .a-administration-dialog .a-button-secondary {

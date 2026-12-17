@@ -8,7 +8,7 @@ import {formatAdminError} from '@/lib/admin/format-error';
 import {requestToQuotation} from '@/lib/business/request-inbox';
 import {calculateQuote,money} from '@/lib/business/finance';
 import {emptyQuotation,renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
-import {emptyMemo,type SalesDraft} from '@/lib/business/sales';
+import {commercialFieldErrors,emptyMemo,memoFieldErrors,type SalesDraft} from '@/lib/business/sales';
 import type {CompanySnapshot} from '@/lib/business/company-settings';
 import {catalogStockKey} from './catalog-picker';
 import {QuotationEditor,type QuotationCatalogItem} from './quotation-editor';
@@ -61,6 +61,7 @@ export function LiveCommercial(props:CommercialProps){
 }
 function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:CommercialProps&{initialRequestId:string}){
  const confirmAction=useConfirm();
+ const orderAttempt=useRef<{versionId:string;key:string}|null>(null);
  const quotation=['quotations','quotation-register'].includes(section),resource=quotation?'quotations':'documents';
  const singularTitle=quotation?'Quotation':section==='invoices'?'Invoice':'Sales Memo';
  const pluralTitle=quotation?'Quotations':section==='invoices'?'Invoices':'Sales Memos';
@@ -73,6 +74,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const [requestPage,setRequestPage]=useState(1),[chosenRequest,setChosenRequest]=useState<RequestRow|null>(null);
  const requestMatches=useRemote<RequestRow[]>(hasAccess(actor,'requests.view')?`requests?page=${requestPage}&q=${encodeURIComponent(requestLookupTerm)}`:null);
  const [savedModal,setSavedModal]=useState<{id:string;number:string;revision?:number;client:string;total:string}|null>(null);
+ const [editorKey,setEditorKey]=useState(0);
  const [unsaved,setUnsaved]=useState(false);
  useEffect(()=>{
   if(!unsaved)return;
@@ -81,7 +83,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   return ()=>window.removeEventListener('beforeunload',warn);
  },[unsaved]);
  const savedDialog=useDialogFocus(!!savedModal);
- const listQuery=searchTerm?`${resource}?page=${page}&q=${encodeURIComponent(searchTerm)}`:`${resource}?page=${page}`;
+ const documentKind=section==='invoices'?'INVOICE':section==='sales-memos'?'MEMO':'';
+ const listQuery=`${resource}?page=${page}${documentKind?`&kind=${documentKind}`:''}${searchTerm?`&q=${encodeURIComponent(searchTerm)}`:''}`;
  const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot & {stamp:string}>(`${resource}/context`);
  const sourcesQuery=!quotation&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
  const sources=useRemote<RecordRow[]>(sourcesQuery);
@@ -163,8 +166,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   }
   setHtml(renderDraftPdf(row));
  }
- function reset(q?:QuotationDraft|SalesDraft){setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
- function open(row:RecordRow){const v=row.versions[0];setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function reset(q?:QuotationDraft|SalesDraft){setEditorKey(key=>key+1);setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function open(row:RecordRow){const v=row.versions[0];setEditorKey(key=>key+1);setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
  function replaceDraft(action:()=>void|Promise<void>){
   if(busy)return;
   if(!unsaved){void action();return;}
@@ -217,10 +220,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const persistedQuantities:Record<string,string>=!quotation&&activeSelected&&(activeSelected.kind==='MEMO'||activeSelected.kind==='INVOICE')?(activeSelected.deductedStock||{}):{};
  async function save(){
   const activeDoc=quotation?draft:memo;
-  if(!activeDoc.client.trim()){notify('Please enter a Client / organization name before saving.');return;}
-  if(!activeDoc.items.length){notify('Add at least one line item (from Catalog or Add custom line) before saving.');return;}
-  if(activeDoc.items.some(i=>!i.description.trim())){notify('Every line item needs a description before saving.');return;}
-  if(quotation&&activeDoc.validUntil&&activeDoc.date&&activeDoc.validUntil<activeDoc.date){notify('Valid until date cannot be earlier than the document date.');return;}
+  const errors=quotation?commercialFieldErrors(draft,true):memoFieldErrors(memo);
+  if(Object.keys(errors).length){notify(Object.values(errors)[0]);return;}
   if(!quotation&&(memo.kind==='MEMO'||memo.kind==='INVOICE')){
    const requestedByKey=new Map<string,bigint>();
    for(const item of memo.items){if(!item.code.trim())continue;const key=catalogStockKey(item.code,item.unit);requestedByKey.set(key,(requestedByKey.get(key)||BigInt(0))+(parseStockUnits(item.quantity)??BigInt(0)));}
@@ -239,7 +240,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    const savedClientName=activeDoc.client.trim();
    let result:{id:string};
    try{
-    result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:quoteFields(memo),issuer:memo.issuer});
+    result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:{...quoteFields(memo),validUntil:''},issuer:memo.issuer});
    }catch(err){
     if(!quotation)productsRemote.reload();
     throw err;
@@ -254,6 +255,16 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
     await refresh(result.id,true);
    }
   },`${singularTitle} saved.`);
+ }
+ function issueQuotation(row:RecordRow){const saved=row.versions[0];if(!saved)return;confirmAction({title:'Issue quotation?',message:'Issue the saved quotation as a fixed offer. Customer access is granted separately.',confirmLabel:'Issue quotation',onConfirm:()=>work(async()=>{await api('quotations/'+saved.id+'/issue','POST',{confirm:true});if(activeSelected?.id===row.id)await refresh(row.id,true);},'Quotation issued. Share it with the customer when ready.')});}
+ function shareQuotation(row:RecordRow){const saved=row.versions[0];if(!saved)return;confirmAction({title:'Share quotation with customer?',message:'Grant access only to the linked customer account or verified recipient email.',confirmLabel:'Share quotation',onConfirm:()=>work(()=>api('quotations/'+saved.id+'/portal-grant','POST',{confirm:true}),'Quotation shared with the customer.')});}
+ function recordOrder(row:RecordRow){
+  const savedVersion=row.versions[0];if(!savedVersion)return;
+  confirmAction({title:'Record this order?',message:'This records the saved document as an order visible to staff and adds its total to recorded sales. It does not record payment or delivery.',confirmLabel:'Record order',onConfirm:()=>work(async()=>{
+   if(orderAttempt.current?.versionId!==savedVersion.id)orderAttempt.current={versionId:savedVersion.id,key:crypto.randomUUID()};
+   await api('sales/sale/commit','POST',{versionId:savedVersion.id,idempotencyKey:orderAttempt.current.key,confirm:true});
+   if(activeSelected?.id===row.id)await refresh(row.id,true);
+  },'Order recorded and available to staff.')});
  }
  function removeRecord(row:RecordRow){
   const label=contactOf(row)?.name||row.number||row.reference||singularTitle;
@@ -285,6 +296,9 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    </header>
    <div className="a-panel-body" style={{paddingTop:'18px'}}>
     <div className="a-register-actions">
+     {quotation&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'quotations.issue')&&<Button disabled={busy||unsaved} onClick={()=>issueQuotation(activeSelected!)}>Issue quotation</Button>}
+     {!quotation&&!version.commercial&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(activeSelected!)}>Record order</Button>}
+     {version.commercial&&<span className="a-status-label status-good">Order recorded</span>}
      {editorVisible&&<Button secondary onClick={()=>setView('prepare')}><Icon name="edit"/> Edit in Prepare {singularTitle}</Button>}
      {isIssuedStatus&&hasAccess(actor,resource+'.export')&&<Button secondary disabled={busy} onClick={()=>void work(async()=>{const response=await fetch('/api/admin/archive/'+resource+'/'+version.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,locale})});const result=await response.json().catch(()=>({})) as {error?:string;url?:string};if(!response.ok)throw Error(formatAdminError({status:response.status,error:result.error}));setArchiveUrl(result.url||'');},'PDF archived successfully.')}>Archive PDF</Button>}
      <Button secondary onClick={closeDocumentation}>Close PDF</Button>
@@ -513,6 +527,10 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
        <td data-label="Action">
         <div className="a-doc-row-actions">
          <Button secondary onClick={()=>isOpened?closeDocumentation():void openDocumentation(row)}>{isOpened?'Close PDF':'Open'}</Button>
+         {quotation&&v&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'quotations.issue')&&<Button disabled={busy||unsaved} onClick={()=>issueQuotation(row)}>Issue quotation</Button>}
+         {quotation&&v&&['ISSUED','SENT','VIEWED','ACCEPTED'].includes(v.status)&&hasAccess(actor,'quotations.manage')&&<Button secondary disabled={busy} onClick={()=>shareQuotation(row)}>Share quotation</Button>}
+         {!quotation&&v&&!v.commercial&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(row)}>Record order</Button>}
+         {v?.commercial&&<span className="a-status-label status-good">Order recorded</span>}
          {canDelete&&!v?.commercial&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(row)} aria-label={`Delete ${contact?.name||row.number||row.reference||singularTitle}`}>Delete</button>}
         </div>
        </td>
@@ -553,8 +571,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    onReset:resetToDefaultTerms,
   };
   return quotation
-   ?<QuotationEditor quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
-   :<MemoStudio draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,persistedQuantities,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
+   ?<QuotationEditor key={editorKey} quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
+   :<MemoStudio key={editorKey} draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,persistedQuantities,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
  })()}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>

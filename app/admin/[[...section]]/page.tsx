@@ -15,11 +15,11 @@ import "@/app/admin.css";
 import "@/app/administration.css";
 
 export const metadata:Metadata={robots:{index:false,follow:false}};
-type Props={params:Promise<{section?:string[]}>};
+type Props={params:Promise<{section?:string[]}>;searchParams:Promise<{[key:string]:string|string[]|undefined}>};
 const infoAdminPages={overview:"info",about:"about","our-team":"our-team",certificate:"certificate",terms:"terms",privacy:"privacy",returns:"return-policy"} as const;
 type AdminInfoPage=(typeof infoAdminPages)[keyof typeof infoAdminPages];
 
-async function Workspace({params}:Props){
+async function Workspace({params,searchParams}:Props){
   await connection();
   const {section=[]}=await params;
   const lang="en";
@@ -33,6 +33,15 @@ async function Workspace({params}:Props){
     if(section.length!==2||!Object.hasOwn(infoAdminPages,section[1]))notFound();
     infoPage=infoAdminPages[section[1] as keyof typeof infoAdminPages];
   }else if(section.length>1)notFound();
+  const legacyKind=['quotation-register','quotations'].includes(section[0]||'')?'quotation':['sales-memos','memo-studio'].includes(section[0]||'')?'memo':section[0]==='invoices'?'invoice':null;
+  if(legacyKind){
+    if(!canOpenModule(actor,section[0]))redirect(`/admin/${landing}`);
+    const oldQuery=await searchParams;
+    const query=new URLSearchParams({kind:legacyKind});
+    if(typeof oldQuery.request==='string')query.set('request',oldQuery.request);
+    if(oldQuery.tab==='documentation')query.set('tab','documentation');
+    redirect(`/admin/sales-documents?${query}`);
+  }
   const id=section[0]==="info"?"info":canonicalModule(section[0]||landing);
   if(!workspaceModules.some(module=>module.id===id))notFound();
   if(!canOpenModule(actor,id))redirect(`/admin/${landing}`);

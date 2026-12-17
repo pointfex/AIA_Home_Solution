@@ -1,11 +1,12 @@
 import {saleAdjustments} from './returns';
+import {completeRequestAfterWork} from './request-completion';
 import {syncProductAvailability} from './catalog';
 import "server-only";
 import {createHash} from "node:crypto";
 import {Prisma} from "@prisma/client";
 import {z} from "zod";
 
-import {quotationSchema,moneyInput} from "@/lib/business/validation";
+import {commercialDraftSchema,quotationSchema,moneyInput} from "@/lib/business/validation";
 import {calculateQuote,lineTotal,amount,decimal} from "@/lib/business/finance";
 import {currentCompanySnapshot,type CompanySnapshot} from "@/lib/business/company-settings";
 import {prisma} from '@/lib/prisma';
@@ -32,7 +33,7 @@ export async function recordDelivery(actor:AccessProfile,raw:unknown){
  if(new Set(input.items.map(i=>i.saleItemId)).size!==input.items.length)throw new HttpError(422,'DUPLICATE_DELIVERY_ITEM');
  return serializable(async tx=>{
   const duplicate=await tx.deliveryRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{documents:true}});if(duplicate){if((duplicate.evidence as {requestHash?:string}).requestHash!==requestHash)throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-  const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{items:{include:{deliveries:true}},documents:{include:{documentVersion:true}}}});
+  const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{items:{include:{deliveries:true}},documents:{include:{documentVersion:true}},sourceQuotationVersion:{select:{quotation:{select:{requestId:true}}}}}});
   if(!sale||sale.state!=='COMMITTED'||sale.demoScope)throw new HttpError(422,'COMMITTED_SALE_REQUIRED');
   const source=sale.documents.find(d=>['MEMO','INVOICE'].includes(d.kind));if(!source)throw new HttpError(422,'SOURCE_DOCUMENT_REQUIRED');
   const sourceDocIds=[...new Set(sale.documents.filter(d=>['MEMO','INVOICE'].includes(d.kind)).map(d=>d.documentVersion.documentId))];
@@ -57,6 +58,16 @@ export async function recordDelivery(actor:AccessProfile,raw:unknown){
    }
    lines.push({...item.snapshot as object,quantity:quantity.toString()});
   }
+  const delivered=new Map(input.items.map(item=>[item.saleItemId,new Prisma.Decimal(item.quantity)]));
+  if(sale.items.every(item=>item.deliveries.reduce((sum,row)=>sum.add(row.quantity),new Prisma.Decimal(0)).add(delivered.get(item.id)||0).gte(item.quantity))){
+   const linked=sale.documents.filter(doc=>['MEMO','INVOICE'].includes(doc.kind)).map(doc=>JSON.parse(doc.documentVersion.body)).find(body=>typeof body.requestId==='string');
+   let requestId:string|null=linked?.requestId||sale.sourceQuotationVersion?.quotation.requestId||null;
+   if(!requestId){
+    const saved=await tx.auditLog.findFirst({where:{action:'document.draft.save',entityType:'DocumentVersion',OR:sale.documents.map(doc=>({metadata:{path:['documentId'],equals:doc.documentVersion.documentId}}))},orderBy:{createdAt:'asc'},select:{metadata:true}});
+    const meta=saved?.metadata;if(meta&&typeof meta==='object'&&!Array.isArray(meta)&&typeof meta.sourceRequestId==='string')requestId=meta.sourceRequestId;
+   }
+   await completeRequestAfterWork(tx,actor,requestId,{kind:'DELIVERY',id:delivery.id,saleId:sale.id});
+  }
   const draft={...JSON.parse(source.documentVersion.body).draft,kind:'CHALLAN',date:new Date(input.deliveredAt).toISOString().slice(0,10),items:lines,payments:[],demo:false,notes:input.evidenceRef},body=JSON.stringify({draft}),company=sale.companySnapshot;
   const document=await tx.businessDocument.create({data:{kind:'CHALLAN',customerId:sale.customerId,versions:{create:{revision:1,status:'DRAFT',authorId:actor.id,subject:'Delivery challan',body,locale:'en',recipientSnapshot:sale.customerSnapshot as Prisma.InputJsonValue,companySnapshot:company as Prisma.InputJsonValue,senderSnapshot:{},contentHash:hash({body,company})}}},include:{versions:true}});
   await tx.commercialDocument.create({data:{saleId:sale.id,deliveryId:delivery.id,documentVersionId:document.versions[0].id,kind:'CHALLAN',financialSnapshot:{deliveryReference:delivery.reference}}});await audit(tx,actor.id,'sale.delivery.record','DeliveryRecord',delivery.id,{saleId:sale.id,reference:delivery.reference});return {...delivery,documentId:document.id};
@@ -75,7 +86,7 @@ export async function issuedPreview(resource:string,id:string){
  return {html:renderSalesDocument(draft,row.companySnapshot as unknown as CompanySnapshot,'',{mode:'issued',number:row.document.reference,stamp:documentStamp(new Date())}),hash:row.contentHash};
 }
 export async function saveQuotation(actor:AccessProfile,raw:unknown) {
-  const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:quotationSchema}).strict().parse(raw),totals=quoteTotals(input.draft);
+  const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:commercialDraftSchema}).strict().parse(raw),totals=quoteTotals(input.draft);
   const documentDate=date(input.draft.date),validUntil=input.draft.validUntil?date(input.draft.validUntil):null;if(validUntil&&validUntil<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
     const old=input.id?await tx.quotation.findUnique({where:{id:input.id},include:{versions:{orderBy:{revision:'desc'},take:1}}}):null;
@@ -93,9 +104,10 @@ export async function saveQuotation(actor:AccessProfile,raw:unknown) {
 export async function quoteAction(actor:AccessProfile,id:string,action:'submit'|'approve'|'issue',raw:unknown) {
   z.object({confirm:z.literal(true)}).strict().parse(raw);
   return serializable(async tx=>{
-    const version=await tx.quotationVersion.findUnique({where:{id},include:{quotation:true}});if(!version)throw new HttpError(404,'QUOTATION_NOT_FOUND');
+    const version=await tx.quotationVersion.findUnique({where:{id},include:{quotation:true}});if(!version||version.quotation.archivedAt)throw new HttpError(404,'QUOTATION_NOT_FOUND');
     const next=action==='submit'?'PENDING_APPROVAL':action==='approve'?'APPROVED':'ISSUED';
-    if(version.status!==(action==='submit'?'DRAFT':action==='approve'?'PENDING_APPROVAL':'APPROVED'))throw new HttpError(409,'INVALID_QUOTATION_TRANSITION');
+    if(action==='issue'?!['DRAFT','APPROVED'].includes(version.status):version.status!==(action==='submit'?'DRAFT':'PENDING_APPROVAL'))throw new HttpError(409,'INVALID_QUOTATION_TRANSITION');
+    if(action==='issue')commercialDraftSchema.parse((version.termsSnapshot as {draft:unknown}).draft);
     const latest=await tx.quotationVersion.findFirst({where:{quotationId:version.quotationId},orderBy:{revision:'desc'},select:{id:true}});if(latest?.id!==id)throw new HttpError(409,'STALE_REVISION');
     if(action==='approve')await tx.approvalRecord.create({data:{quotationVersionId:id,approverId:actor.id,contentHash:version.contentHash,decision:'APPROVED'}});
     let number=version.quotation.number;
@@ -148,7 +160,7 @@ async function reconcileDocumentStock(tx:Prisma.TransactionClient,actor:AccessPr
     }
   }
 }
-const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:quotationSchema,issuer:z.string().max(160)}).strict();
+const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:commercialDraftSchema,issuer:z.string().max(160)}).strict();
 export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
   const input=memoInput.parse(raw);quoteTotals(input.draft);const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
@@ -165,14 +177,22 @@ export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
     if(input.id&&(!old||old.versions[0]?.revision!==input.expectedRevision))throw new HttpError(409,'STALE_REVISION');
     if(old&&await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:old.id}}}))throw new HttpError(409,'RECORDED_DOCUMENT_IMMUTABLE');
     const doc=old||await tx.businessDocument.create({data:{kind:input.kind,customerId:sourceCustomerId}});if(doc.kind!==input.kind)throw new HttpError(422,'DOCUMENT_KIND_IMMUTABLE');
+    const previous=old?.versions[0]?JSON.parse(old.versions[0].body):null;
+    let previousRequestId=typeof previous?.requestId==='string'?previous.requestId:null;
+    if(old&&!previousRequestId){
+      const saved=await tx.auditLog.findFirst({where:{action:'document.draft.save',entityType:'DocumentVersion',metadata:{path:['documentId'],equals:old.id}},orderBy:{createdAt:'asc'},select:{metadata:true}});
+      const meta=saved?.metadata;if(meta&&typeof meta==='object'&&!Array.isArray(meta)&&typeof meta.sourceRequestId==='string')previousRequestId=meta.sourceRequestId;
+    }
+    if(previousRequestId&&input.requestId&&previousRequestId!==input.requestId)throw new HttpError(422,'DOCUMENT_REQUEST_IMMUTABLE');
+    const linkedRequestId=input.requestId||previousRequestId||null;
     const nextRev=(old?.versions[0]?.revision||0)+1;
     if(input.kind==='MEMO'||input.kind==='INVOICE'){
       const nextTotals=await aggregateCatalogQuantities(tx,input.draft.items);
       await reconcileDocumentStock(tx,actor,doc.id,`rev:${nextRev}`,`${input.kind} rev ${nextRev} · ${input.draft.client}`.slice(0,500),nextTotals);
     }
-    const company=await companySnapshot(tx),body=JSON.stringify({draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
+    const company=await companySnapshot(tx),body=JSON.stringify({requestId:linkedRequestId,draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
     const version=await tx.documentVersion.create({data:{documentId:doc.id,revision:nextRev,status:'DRAFT',authorId:actor.id,subject:`${input.kind} · ${input.draft.client}`,body,locale:'en',recipientSnapshot:{client:input.draft.client,phone:input.draft.phone||'',address:input.draft.address,email:input.draft.email},companySnapshot:company,senderSnapshot:{name:input.issuer},contentHash:hash({body,company})}});
-    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:input.requestId||null});return {id:doc.id,versionId:version.id,revision:version.revision};
+    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:linkedRequestId});return {id:doc.id,versionId:version.id,revision:version.revision};
   });
 }
 export async function documentAction(actor:AccessProfile,id:string,action:'submit'|'approve'|'issue',raw:unknown) {
@@ -197,13 +217,11 @@ export async function commitSale(actor:AccessProfile,raw:unknown) {
   const input=z.object({versionId:z.string(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
   return serializable(async tx=>{
     const duplicate=await tx.sale.findUnique({where:{idempotencyKey:input.idempotencyKey}});if(duplicate){if(!await tx.commercialDocument.findFirst({where:{saleId:duplicate.id,documentVersionId:input.versionId}}))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-    const version=await tx.documentVersion.findUnique({where:{id:input.versionId},include:{document:true,commercial:true}});if(!version||version.status!=='APPROVED'||!['MEMO','INVOICE'].includes(version.document.kind))throw new HttpError(422,'APPROVED_MEMO_REQUIRED');
-    if(version.document.archivedAt)throw new HttpError(409,'DOCUMENT_ARCHIVED');
+    const version=await tx.documentVersion.findUnique({where:{id:input.versionId},include:{document:true,commercial:true}});if(!version||version.document.archivedAt||!['DRAFT','APPROVED'].includes(version.status)||!['MEMO','INVOICE'].includes(version.document.kind))throw new HttpError(422,'SAVED_ORDER_DOCUMENT_REQUIRED');
     const latest=await tx.documentVersion.findFirst({where:{documentId:version.documentId},orderBy:{revision:'desc'},select:{id:true}});if(latest?.id!==version.id)throw new HttpError(409,'STALE_REVISION');
-    if(!await tx.approvalRecord.findFirst({where:{documentVersionId:version.id,contentHash:version.contentHash,decision:'APPROVED'}}))throw new HttpError(409,'APPROVAL_REQUIRED');
     if(version.commercial)throw new HttpError(409,'SALE_ALREADY_RECORDED');
     if(await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:version.documentId}}}))throw new HttpError(409,'SALE_ALREADY_RECORDED');
-    const {draft}=JSON.parse(version.body),parsed=quotationSchema.parse(Object.fromEntries(Object.keys(quotationSchema.shape).map(k=>[k,draft[k]]))),totals=calculateQuote(parsed);
+    const {draft}=JSON.parse(version.body),parsed=commercialDraftSchema.parse(Object.fromEntries(Object.keys(quotationSchema.shape).map(k=>[k,draft[k]]))),totals=calculateQuote(parsed);
     const productRows=await tx.product.findMany({where:{archivedAt:null,sku:{in:parsed.items.map(i=>i.code.trim()).filter(Boolean)}},select:{id:true,sku:true,unit:true}});
     const sale=await tx.sale.create({data:{reference:await reference(tx,'SALE'),idempotencyKey:input.idempotencyKey,saleDate:date(parsed.date),state:'DRAFT',customerId:version.document.customerId,sourceQuotationVersionId:draft.sourceQuotation||null,customerSnapshot:version.recipientSnapshot as Prisma.InputJsonValue,companySnapshot:version.companySnapshot as Prisma.InputJsonValue,...totals,taxPercent:parsed.taxPercent,items:{create:parsed.items.map((i,index)=>({position:index+1,productId:productRows.find(p=>p.sku===i.code.trim()&&p.unit===i.unit)?.id,snapshot:i,quantity:i.quantity,unitPrice:i.unitPrice,lineTotal:lineTotal(i)}))}}});
     await tx.commercialDocument.create({data:{saleId:sale.id,documentVersionId:version.id,kind:version.document.kind as 'MEMO'|'INVOICE',financialSnapshot:{...totals,paid:'0.00',balance:totals.total}}});
