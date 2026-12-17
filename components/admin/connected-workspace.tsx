@@ -23,6 +23,7 @@ import {api,useRemote} from './live-api';
 import {Button,download} from './ui';
 import {CommercialTabs} from './commercial-tabs';
 import {reportModules} from '@/lib/business/reporting';
+import type {AccountAvatar} from '@/lib/business/administration';
 
 const ModuleLoading=()=><section className="a-panel a-panel-pad" role="status">Loading module…</section>;
 const LiveEditorial=dynamic(()=>import('./live-editorial').then(m=>m.LiveEditorial),{loading:ModuleLoading});
@@ -45,15 +46,17 @@ const InfoEditor=dynamic(()=>import('./info-editor').then(m=>m.InfoEditor),{load
 const HomepageEditor=dynamic(()=>import('./homepage-editor').then(m=>m.HomepageEditor),{loading:ModuleLoading});
 const ContactInfoEditor=dynamic(()=>import('./homepage-editor').then(m=>m.ContactInfoEditor),{loading:ModuleLoading});
 const BusinessSettings=dynamic(()=>import('./administration-settings').then(m=>m.BusinessSettings),{loading:ModuleLoading});
+const StaffProfile=dynamic(()=>import('./staff-profile').then(m=>m.StaffProfile),{loading:ModuleLoading});
 const LiveReturns=dynamic(()=>import('./live-returns').then(m=>m.LiveReturns),{loading:ModuleLoading});
 const LiveApplications=dynamic(()=>import('./live-applications').then(m=>m.LiveApplications),{loading:ModuleLoading});
 const LiveReports=dynamic(()=>import('./live-reports').then(m=>m.LiveReports),{loading:ModuleLoading});
 type Row={id:string;revision:number;slug:string;status:string;draft:unknown};
-export function ConnectedContent({actor,section,notify,locale,initialDashboard,infoPage}:{actor:AccessProfile;section:string;notify:(s:string)=>void;initialDashboard?:LiveDashboardData;locale:'en';infoPage:InfoPageKey}){
+export function ConnectedContent({actor,section,notify,locale,initialDashboard,infoPage,onAvatarChange}:{actor:AccessProfile;section:string;notify:(s:string)=>void;initialDashboard?:LiveDashboardData;locale:'en';infoPage:InfoPageKey;onAvatarChange?:(avatar:AccountAvatar)=>void}){
  if(!canOpenModule(actor,section))return <section className="a-panel a-panel-pad"><h2>Access unavailable</h2><p>Your current permissions do not allow this module.</p></section>;
+ if(section==='profile')return <StaffProfile actor={actor} notify={notify} onAvatarChange={onAvatarChange}/>;
  if(section==='users')return <LiveAccess locale={locale} actor={actor} notify={notify}/>;
  if(section==='audit-logs')return <ActivityHistory/>;
- if(section==='settings')return <BusinessSettings locale={locale} actor={actor} notify={notify}/>;
+ if(section==='settings')return <BusinessSettings locale={locale} actor={actor} notify={notify} onAvatarChange={onAvatarChange}/>;
  if(section==='info')return <InfoEditor actor={actor} notify={notify} page={infoPage}/>;
  if(section==='homepage')return <HomepageEditor actor={actor} locale={locale} notify={notify}/>;
  if(section==='contact')return <ContactInfoEditor actor={actor} locale={locale} notify={notify}/>;

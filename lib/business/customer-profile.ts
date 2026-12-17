@@ -20,3 +20,7 @@ export const customerProfileSchema=z.object({
 }).strict();
 
 export type CustomerProfile={name:string;email:string;phone:string;address:string;revision:string;hasPassword:boolean};
+
+export function customerIdentityMatches(current:{email:string;phone:string|null},next:{email:string;phone:string}){
+ return next.email===current.email&&next.phone===current.phone;
+}

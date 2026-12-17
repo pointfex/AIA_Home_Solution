@@ -59,7 +59,7 @@ const RolesManager = dynamic(() => import("./roles-manager").then((m) => m.Roles
 const MemoStudio = dynamic(() => import("./memo-studio").then((m) => m.MemoStudio), { loading: PanelLoading });
 const ConnectedContent = dynamic(() => import("./connected-workspace").then((m) => m.ConnectedContent), { loading: PanelLoading });
 const sidebarGroupDefinitions = [
-  { id: "overview", label: "Overview", icon: "dashboard", modules: ["dashboard", "notifications", "activities"], subgroups: [] },
+  { id: "overview", label: "Overview", icon: "dashboard", modules: ["dashboard", "profile", "notifications", "activities"], subgroups: [] },
   { id: "sales-finance", label: "Sales & Finance", icon: "wallet", modules: ["customers", "requests", "sales-documents", "quotation-register", "sales-memos", "invoices", "returns", "consultations", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"], subgroups: [
     { label: "Customers & Leads", modules: ["customers", "requests", "consultations"] },
     { label: "Billing & Accounts", modules: ["sales-documents", "quotation-register", "sales-memos", "invoices", "returns", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"] },
@@ -147,6 +147,7 @@ export function Workspace({
     [collapsed, setCollapsed] = useState(false),
     [mobileOpen, setMobileOpen] = useState(false);
   const [infoPage, setInfoPage] = useState<InfoPageKey>(initialInfoPage ?? "info");
+  const [liveAvatar, setLiveAvatar] = useState<AccountAvatar | undefined>(avatar);
   const [dashboardSeed, setDashboardSeed] = useState(initialDashboard);
   if (prevInitial !== routeSection) {
     setPrevInitial(routeSection);
@@ -497,7 +498,7 @@ export function Workspace({
   };
   const description =
     actor&&administration ? administrationDescriptions[section]
-      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':section==='sales-documents'?'Prepare quotations, sales memos, and invoices in one place.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
+      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':section==='sales-documents'?'Prepare quotations, sales memos, and invoices in one place.':section==='orders'?'Track recorded customer orders, totals, and delivery progress.':section==='profile'?'Update your profile photo and display name.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
       ? `Implementation scheduled for Phase ${active.phase}.`
       : section === "dashboard"
         ? "Sales, customer demand, collections, and the work ahead."
@@ -653,9 +654,9 @@ export function Workspace({
               )}
           </div>
           <div className="a-sidebar-bottom">
-            {!(actor&&administration)&&<>
-              <span className="a-chip">{actor?'AUTHENTICATED':'DEVELOPMENT'}</span>
-              <p>{actor?'Permission-controlled workspace':'Local workspace tools'}</p>
+            {!actor&&<>
+              <span className="a-chip">DEVELOPMENT</span>
+              <p>Local workspace tools</p>
             </>}
             <Link href={`/`} title="Public website" aria-label="Public website">
               <Icon name="diagonal" />
@@ -719,21 +720,21 @@ export function Workspace({
                 aria-expanded={accountOpen}
                 onClick={() => setAccountOpen(!accountOpen)}
               >
-                {avatar?<AdministrationAvatar person={avatar}/>:"A"}
+                {liveAvatar?<AdministrationAvatar person={liveAvatar}/>:"A"}
               </button>
               {accountOpen && (
                 <div className="a-popover" role="group" aria-label="Account information">
                   {actor ? <>
                     <div className="a-popover-identity">
                       <div className="a-account-identity">
-                        {avatar && <AdministrationAvatar person={avatar} />}
-                        <div><strong>{avatar?.displayName || "Workspace account"}</strong><span>{company.name}</span></div>
+                        {liveAvatar && <AdministrationAvatar person={liveAvatar} />}
+                        <div><strong>{liveAvatar?.displayName || "Workspace account"}</strong><span>{company.name}</span></div>
                       </div>
                       <span className="a-popover-role">{actor.root ? administration ? "Super Admin" : "Root Admin" : actor.roles.join(" · ")}</span>
                     </div>
                     <p>Signed in securely. Your access is based on your assigned role.</p>
-                    {canAccessAdminProfile(actor) && <Link className="a-popover-link" href={`/admin/settings?tab=account`} onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();setSection('settings');setExpanded(current=>current.includes('administration')?current:[...current,'administration']);setAccountOpen(false);history.pushState({module:'settings'},'',`/admin/settings?tab=account`);notifyUrlTabChange();window.scrollTo(0,0);}}><Icon name="user"/><span>Profile &amp; Security</span></Link>}
-                    <Link className="a-popover-link" href={`/security`}><Icon name="shield"/><span>Account security</span></Link>
+                    {canAccessAdminProfile(actor) ? <Link className="a-popover-link" href={`/admin/settings?tab=account`} onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();setSection('settings');setExpanded(current=>current.includes('administration')?current:[...current,'administration']);setAccountOpen(false);history.pushState({module:'settings'},'',`/admin/settings?tab=account`);notifyUrlTabChange();window.scrollTo(0,0);}}><Icon name="user"/><span>Profile &amp; Security</span></Link> : <Link className="a-popover-link" href={`/admin/profile`} onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();navigate('profile');}}><Icon name="user"/><span>My Profile</span></Link>}
+                    {canAccessAdminProfile(actor) && <Link className="a-popover-link" href={`/security`}><Icon name="shield"/><span>Account security</span></Link>}
                     <div className="a-popover-signout"><Button secondary onClick={()=>setSignOutConfirm(true)}><Icon name="diagonal"/><span>Sign out</span></Button></div>
                   </> : <><strong>Development reviewer</strong>
                   <p>
@@ -786,7 +787,7 @@ export function Workspace({
               )}
             </div>
             <AdminToast toast={notice} onDismiss={() => setNotice("")} />
-            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed} infoPage={infoPage}/> : active.state === "Planned" ? (
+            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed} infoPage={infoPage} onAvatarChange={setLiveAvatar}/> : active.state === "Planned" ? (
               <PlannedModule module={active} />
             ) : (
               <>
