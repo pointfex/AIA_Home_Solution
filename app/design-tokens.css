@@ -112,6 +112,7 @@ html {
   background: var(--ui-canvas);
   overscroll-behavior-y: none;
   --ui-canvas: var(--sf-page);
+  --ui-bg: var(--ui-canvas);
   --ui-surface: var(--sf-white);
   --ui-ink: var(--sf-ink);
   --ui-secondary: var(--sf-secondary);
@@ -178,7 +179,7 @@ html[data-theme="dark"] {
   --ui-info-tint: var(--sf-info-tint-dark);
 }
 body { background: var(--ui-canvas); overscroll-behavior-y: none; }
-body:has(.storefront-footer) { background: var(--sf-dark); }
+body:has(.storefront-footer):not(:has(.customer-portal, .a-workspace, .account-auth)) { background: var(--sf-dark); }
 
 :focus-visible {
   outline: 2px solid var(--ui-ink);
@@ -191,7 +192,7 @@ body:has(.site-quick-tools):not(:has(.a-workspace, .account-auth, .customer-port
   padding-bottom: max(80px, calc(64px + env(safe-area-inset-bottom, 0px)));
 }
 body:has(.a-workspace, .account-auth, .customer-portal) .site-quick-tools,
-body:has(.storefront-header) .site-quick-theme { display: none; }
+body:has(.storefront-header):not(:has(.customer-portal, .a-workspace, .account-auth)) .site-quick-theme { display: none; }
 
 .site-quick-tools {
   --quick-right: max(20px, env(safe-area-inset-right, 0px));
@@ -815,7 +816,8 @@ html[data-theme] :is(.contact-field-error, .storefront-career-field-error, .a-va
 
 .customer-portal {
   min-height: 100dvh;
-  background: var(--ui-bg);
+  background: var(--ui-canvas);
+  color: var(--ui-ink);
 }
 .customer-topbar {
   border-bottom: 1px solid var(--ui-border);
