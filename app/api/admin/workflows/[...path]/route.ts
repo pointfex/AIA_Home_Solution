@@ -1,3 +1,4 @@
+import {revalidateTag} from 'next/cache';
 import {queueEmail,cancelQueuedEmail} from '@/lib/server/email-queue';
 import {ZodError} from 'zod';
 import {prisma} from '@/lib/prisma';
@@ -34,7 +35,7 @@ async function handle(request:Request,{params}:{params:Promise<{path:string[]}>}
    if(resource==='applications'&&id&&!action)result=await updateApplication(actor,id,body);
    else if(resource==='returns'){
     if(!id&&!action)result=await createReturn(actor,body);
-    else if(id&&['approve','post','cancel'].includes(action))result=await returnAction(actor,id,action,body);
+    else if(id&&['approve','post','cancel'].includes(action)){result=await returnAction(actor,id,action,body);if(action==='post')revalidateTag('public-cms',{expire:0});}
     else if(id&&action==='credit-note'){
      const {issueCreditNote}=await import('@/lib/server/credit-notes');
      result=await issueCreditNote(actor,id,body);

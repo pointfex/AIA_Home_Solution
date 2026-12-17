@@ -3,12 +3,14 @@ import {useSearchParams} from 'next/navigation';
 import {useDeferredValue,useEffect,useRef,useState} from 'react';
 import {Icon} from '@/components/ui/icon';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
+import {formatStockUnits,parseStockUnits,syncAvailabilityWithStock,type AvailabilityStatus} from '@/lib/business/policy';
 import {formatAdminError} from '@/lib/admin/format-error';
 import {requestToQuotation} from '@/lib/business/request-inbox';
 import {calculateQuote,money} from '@/lib/business/finance';
 import {emptyQuotation,renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
 import {commercialFieldErrors,emptyMemo,memoFieldErrors,type SalesDraft} from '@/lib/business/sales';
 import type {CompanySnapshot} from '@/lib/business/company-settings';
+import {catalogStockKey} from './catalog-picker';
 import {QuotationEditor,type QuotationCatalogItem} from './quotation-editor';
 import {MemoStudio} from './memo-studio';
 import {useConfirm} from './confirm-dialog';
@@ -17,8 +19,8 @@ import type {RequestRow} from './live-requests';
 import {Button,DocumentPreview,Field,useDialogFocus} from './ui';
 type Version={id:string;revision:number;status:string;total?:string|number;documentDate?:string;validUntil?:string|null;body?:string;termsSnapshot?:{draft:QuotationDraft};commercial?:{saleId:string}};
 type Contact={name:string;phone?:string|null};
-type RecordRow={id:string;requestId?:string;customerId?:string;number?:string;reference?:string;kind?:string;createdAt?:string;versions:Version[];customer?:Contact|null;request?:{reference:string;guest?:Contact|null}|null};
-type ProductCatalogRow={id:string;sku:string;slug:string;unit:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};brand?:string;availabilityStatus?:string;images?:{src:string;alt?:{en?:string;bn?:string}}[]};translations?:{locale:string;name:string;description?:string}[];category?:{slug:string;translations?:{locale:string;name:string}[]};privatePrice?:{unitPrice:string}|null};
+type RecordRow={id:string;requestId?:string;customerId?:string;number?:string;reference?:string;kind?:string;createdAt?:string;deductedStock?:Record<string,string>;versions:Version[];customer?:Contact|null;request?:{reference:string;guest?:Contact|null}|null};
+type ProductCatalogRow={id:string;sku:string;slug:string;unit:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};brand?:string;availabilityStatus?:string;images?:{src:string;alt?:{en?:string;bn?:string}}[]};translations?:{locale:string;name:string;description?:string}[];category?:{slug:string;translations?:{locale:string;name:string}[]};inventory?:{quantity:string;reorderPoint?:string}|null;privatePrice?:{unitPrice:string}|null};
 type ServiceCatalogRow={id:string;slug:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};image?:{src:string;alt?:{en?:string;bn?:string}}};translations?:{locale:string;name:string;description?:string}[]};
 type CustomerOption={id:string;name:string;email?:string|null;phone?:string|null;organization?:{name:string}|null};
 const shortDate=(value?:string|null)=>{
@@ -86,7 +88,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot & {stamp:string}>(`${resource}/context`);
  const sourcesQuery=!quotation&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
  const sources=useRemote<RecordRow[]>(sourcesQuery);
- const productsRemote=useRemote<{rows:ProductCatalogRow[]}>(hasAccess(actor,'products.view')?'products?page=1':null);
+ const productsRemote=useRemote<{rows:ProductCatalogRow[]}>(hasAccess(actor,'products.view')?'products?page=1&limit=200':null);
  const servicesRemote=useRemote<ServiceCatalogRow[]>(hasAccess(actor,'services.view')?'services?page=1':null);
  const [draftDate]=useState(today);
  const defaults=useRemote<{revision?:number;taxPercent:string;validDays:number;terms:{en:string;bn:string};paymentTerms:{en:string;bn:string};deliveryTerms:{en:string;bn:string}}>(resource+'/defaults');
@@ -111,20 +113,27 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const version=activeSelected?.versions[0],canSave=hasAccess(actor,`${resource}.${activeSelected?'update':'create'}`)&&!version?.commercial&&activeSelected?.kind!=='RECEIPT';
  const canDelete=hasAccess(actor,`${resource}.archive`);
  const editorVisible=Boolean(context.data&&activeSelected?.kind!=='RECEIPT'&&!version?.commercial);
+ const canViewInventory=hasAccess(actor,'inventory.view');
  const catalogItems:QuotationCatalogItem[]=[
-  ...(productsRemote.data?.rows||[]).filter(p=>p.status!=='ARCHIVED').map(p=>({
-   id:p.id,
-   code:p.sku||p.slug,
-   name:catalogLabel(p,locale),
-   unit:p.unit||'pcs',
-   unitPrice:p.privatePrice?.unitPrice,
-   kind:'product' as const,
-   image:p.draft?.images?.[0]?.src||'',
-   description:p.draft?.description?.[locale]?.trim()||p.draft?.description?.en?.trim()||p.translations?.find(t=>t.locale===locale)?.description?.trim()||p.translations?.find(t=>t.locale==='en')?.description?.trim()||'',
-   category:p.category?.translations?.find(t=>t.locale===locale)?.name?.trim()||p.category?.translations?.find(t=>t.locale==='en')?.name?.trim()||p.category?.slug||'',
-   brand:p.draft?.brand||'',
-   availabilityStatus:p.draft?.availabilityStatus||'',
-  })),
+  ...(productsRemote.data?.rows||[]).filter(p=>p.status!=='ARCHIVED').map(p=>{
+   const rawStock=canViewInventory?(p.inventory?String(p.inventory.quantity):'0'):undefined;
+   const parsedUnits=parseStockUnits(rawStock);
+   const availableStock=parsedUnits!==null?formatStockUnits(parsedUnits):undefined;
+   return {
+    id:p.id,
+    code:p.sku||'',
+    name:catalogLabel(p,locale),
+    unit:p.unit||'pcs',
+    unitPrice:p.privatePrice?.unitPrice,
+    kind:'product' as const,
+    image:p.draft?.images?.[0]?.src||'',
+    description:p.draft?.description?.[locale]?.trim()||p.draft?.description?.en?.trim()||p.translations?.find(t=>t.locale===locale)?.description?.trim()||p.translations?.find(t=>t.locale==='en')?.description?.trim()||'',
+    category:p.category?.translations?.find(t=>t.locale===locale)?.name?.trim()||p.category?.translations?.find(t=>t.locale==='en')?.name?.trim()||p.category?.slug||'',
+    brand:p.draft?.brand||'',
+    availabilityStatus:availableStock!==undefined?syncAvailabilityWithStock((p.draft?.availabilityStatus as AvailabilityStatus|undefined)||'in-stock',availableStock):(p.draft?.availabilityStatus||''),
+    ...(availableStock!==undefined?{availableStock}:{}),
+   };
+  }),
   ...(servicesRemote.data||[]).filter(s=>s.status!=='ARCHIVED').map(s=>({
    id:s.id,
    code:s.slug,
@@ -208,15 +217,35 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  },[view,activeSelected,version]);
  async function work(action:()=>Promise<unknown>,successMsg='Changes saved successfully.'){if(busy)return;setBusy(true);try{await action();records.reload();notify(successMsg);}catch(e){notify(formatAdminError(e));}finally{setBusy(false);}}
  async function refresh(id:string,withPdf=false){const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(id)}`);if(rows[0]){open(rows[0]);if(withPdf)await loadDocumentationPdf(rows[0]);}}
+ const persistedQuantities:Record<string,string>=!quotation&&activeSelected&&(activeSelected.kind==='MEMO'||activeSelected.kind==='INVOICE')?(activeSelected.deductedStock||{}):{};
  async function save(){
   const activeDoc=quotation?draft:memo;
   const errors=quotation?commercialFieldErrors(draft,true):memoFieldErrors(memo);
   if(Object.keys(errors).length){notify(Object.values(errors)[0]);return;}
+  if(!quotation&&(memo.kind==='MEMO'||memo.kind==='INVOICE')){
+   const requestedByKey=new Map<string,bigint>();
+   for(const item of memo.items){if(!item.code.trim())continue;const key=catalogStockKey(item.code,item.unit);requestedByKey.set(key,(requestedByKey.get(key)||BigInt(0))+(parseStockUnits(item.quantity)??BigInt(0)));}
+   for(const [key,qtyUnits] of requestedByKey){
+    const match=catalogItems.find(c=>c.kind==='product'&&catalogStockKey(c.code,c.unit)===key);
+    const baseUnits=match?parseStockUnits(match.availableStock):null;
+    if(match&&baseUnits!==null){
+     const maxUnits=baseUnits+(parseStockUnits(persistedQuantities[key])??BigInt(0));
+     if(qtyUnits>maxUnits){notify(maxUnits<=BigInt(0)?`"${match.name}" is out of stock.`:`"${match.name}" only has ${formatStockUnits(maxUnits)} ${match.unit} in stock.`);return;}
+    }
+   }
+  }
   let savedTotal='';
   try{savedTotal=money(calculateQuote(activeDoc).total);}catch(e){notify((e as Error).message||'Check line item quantities, prices, discount, tax, and charges.');return;}
   await work(async()=>{
    const savedClientName=activeDoc.client.trim();
-   const result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:{...quoteFields(memo),validUntil:''},issuer:memo.issuer});
+   let result:{id:string};
+   try{
+    result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:{...quoteFields(memo),validUntil:''},issuer:memo.issuer});
+   }catch(err){
+    if(!quotation)productsRemote.reload();
+    throw err;
+   }
+   if(!quotation)productsRemote.reload();
    if(view==='prepare'){
     const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(result.id)}`);
     const row=rows[0];
@@ -247,7 +276,10 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    onConfirm:()=>work(async()=>{
     await api(`${resource}/${row.id}/archive`,'POST',{confirm:true});
     if(activeSelected?.id===row.id)reset();
-    if(!quotation&&hasAccess(actor,'quotations.view'))sources.reload();
+    if(!quotation){
+     productsRemote.reload();
+     if(hasAccess(actor,'quotations.view'))sources.reload();
+    }
    },`${singularTitle} deleted.`),
   });
  }
@@ -540,7 +572,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   };
   return quotation
    ?<QuotationEditor key={editorKey} quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
-   :<MemoStudio key={editorKey} draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
+   :<MemoStudio key={editorKey} draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,persistedQuantities,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
  })()}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>

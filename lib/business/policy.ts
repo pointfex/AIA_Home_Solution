@@ -149,3 +149,46 @@ export function hasRequestStock(quantity:string|number|null|undefined,requested=
   const available=Number(quantity??0);
   return Number.isFinite(available)&&Number.isInteger(requested)&&requested>0&&available>=requested;
 }
+
+export function syncAvailabilityWithStock(
+  currentStatus: AvailabilityStatus | undefined,
+  quantity: string | number | null | undefined,
+): AvailabilityStatus {
+  const status: AvailabilityStatus = currentStatus || "in-stock";
+  if (status === "pre-order") return "pre-order";
+  const available = Number(quantity ?? 0);
+  if (!Number.isFinite(available) || available <= 0) return "out-of-stock";
+  return status === "out-of-stock" ? "in-stock" : status;
+}
+
+const STOCK_SCALE = BigInt(10000);
+
+export function parseStockUnits(
+  value: string | number | null | undefined,
+): bigint | null {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  const match = raw.match(/^(\d{1,12})(?:\.(\d{1,4}))?$/);
+  if (!match) return null;
+  return BigInt(match[1]) * STOCK_SCALE + BigInt((match[2] || "").padEnd(4, "0"));
+}
+
+export function formatStockUnits(units: bigint): string {
+  const safe = units < BigInt(0) ? BigInt(0) : units;
+  const whole = safe / STOCK_SCALE;
+  const frac = (safe % STOCK_SCALE).toString().padStart(4, "0").replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : whole.toString();
+}
+
+export function maxOrderQuantity(
+  availabilityStatus: AvailabilityStatus | undefined,
+  availableStock: number | null | undefined,
+  hardCap = 99,
+): number {
+  const cap = Math.max(0, Math.floor(hardCap));
+  if (availabilityStatus === "out-of-stock") return 0;
+  if (availabilityStatus === "pre-order") return cap;
+  if (availableStock === undefined || availableStock === null) return cap;
+  if (!Number.isFinite(availableStock) || availableStock <= 0) return 0;
+  return Math.min(cap, Math.floor(availableStock));
+}

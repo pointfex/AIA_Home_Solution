@@ -28,7 +28,7 @@ export default function Page(props:{searchParams:Promise<{section?:string}>}){re
 `;
 const logo=JSON.parse(await readFile(new URL('../public/branding/asset-manifest.json',import.meta.url),'utf8')).light.src;
 const saved=[],writes=[],queries=[],checks=[],pageErrors=[],consoleErrors=[],networkFailures=[];
-let browser,page,failNext=false,createdFixture=false;
+let browser,page,failNext=false,createdFixture=false,stockFixture=false;
 const defaults={revision:0,taxPercent:'0',validDays:0,terms:{en:''},paymentTerms:{en:''},deliveryTerms:{en:''}};
 async function check(label,fn){await fn();checks.push(label);console.log('PASS',label);}
 try{
@@ -56,7 +56,7 @@ try{
   }
   if(action==='context')return json({name:'SYNTHETIC QA COMPANY',address:'Fixture address',phone:'01712345678',email:'qa@example.invalid',logo,documentFooter:'',stamp:'Component QA'});
   if(action==='defaults')return json(defaults);
-  if(resource==='products')return json({rows:[]});
+  if(resource==='products')return json({rows:stockFixture?[{id:'stock-product',sku:'STOCK-QA',slug:'stock-qa',unit:'pcs',status:'PUBLISHED',draft:{name:{en:'Stock QA product'},availabilityStatus:'in-stock'},inventory:{quantity:'3'},privatePrice:{unitPrice:'100'}}]:[]});
   if(resource==='payment-methods')return json([{id:'cash-fixture',code:'CASH',label:'Cash',active:true}]);
   if(['quotations','documents'].includes(resource))return json(saved.filter(row=>row.resource===resource&&(!url.searchParams.has('id')||row.id===url.searchParams.get('id'))&&(!url.searchParams.has('kind')||row.kind===url.searchParams.get('kind'))));
   return json([]);
@@ -140,6 +140,19 @@ try{
  });
  await check('Memo and invoice lists request separate document kinds',async()=>{
   assert(queries.some(query=>/documents\?.*kind=MEMO/.test(query)));assert(queries.some(query=>/documents\?.*kind=INVOICE/.test(query)));
+ });
+ await check('Memo stock limits and numeric field errors both remain visible and block saving',async()=>{
+  stockFixture=true;await open('?kind=memo');await waitEditor();
+  await input('memoClient').fill('Stock QA client');await input('memoPhone').fill('01712345678');
+  const product=page.locator('.a-catalog-card').filter({hasText:'STOCK-QA'});
+  await product.getByRole('button',{name:'Add to sales memo',exact:true}).click();
+  const quantity=input('memo-item-0-quantity'),save=page.getByRole('button',{name:'Save Sales memo',exact:true}),before=writes.length;
+  await quantity.fill('-1');await save.click();assert.equal(writes.length,before);assert.equal(await quantity.getAttribute('aria-invalid'),'true');
+  await quantity.fill('4');assert.equal(await save.isDisabled(),true);assert.equal(writes.length,before);assert.equal(await quantity.getAttribute('aria-invalid'),'true');
+  assert(await page.getByText('Quantity exceeds available stock.',{exact:true}).isVisible());
+  await quantity.fill('3');assert.equal(await quantity.getAttribute('aria-invalid'),'false');
+  await save.click();await page.getByRole('dialog',{name:/Saved/}).waitFor();assert.equal(writes.length,before+1);
+  stockFixture=false;await page.getByRole('button',{name:/Create New/}).click();
  });
  await check('Payment form blocks empty and non-positive input, then submits the existing payment contract',async()=>{
   await open('?section=payments');await input('paymentSaleId').waitFor();

@@ -214,9 +214,16 @@ test('CMS image paths exclude external, traversal and executable content',()=>{
  }
 });
 const inquiry={idempotencyKey:'54cf57f5-a9f2-487d-9bf6-2128cf9ea86d',kind:'CONSULTATION',name:'TEST ONLY',email:'test@example.invalid',phone:'+8801700000000',address:'',requirements:'TEST ONLY',preferredCommunication:'phone',items:[],consent:true};
-test('inquiries require consent, valid contact, bounded quantities and stable UUID key',()=>{
+test('inquiries require consent, valid contact, bounded quantities, unique product slugs and stable UUID key',()=>{
  assert.equal(inquiryInput.safeParse(inquiry).success,true);
- for(const update of [{consent:false},{phone:'abc'},{idempotencyKey:'duplicate-key'},{items:[{slug:'test',quantity:100}]},{website:'bot'}])assert.equal(inquiryInput.safeParse({...inquiry,...update}).success,false);
+ for(const update of [
+  {consent:false},
+  {phone:'abc'},
+  {idempotencyKey:'duplicate-key'},
+  {items:[{slug:'test',quantity:100}]},
+  {items:[{slug:'dup-item',quantity:50},{slug:'dup-item',quantity:50}]},
+  {website:'bot'},
+ ])assert.equal(inquiryInput.safeParse({...inquiry,...update}).success,false);
  assert.equal(inquiryInput.safeParse({...inquiry,email:'',preferredCommunication:'email'}).success,false);
  assert.equal(inquiryInput.safeParse({...inquiry,serviceSlugs:['service-one','service-two']}).success,true);
 });
@@ -391,12 +398,35 @@ test('product text limits are enforced server-side for both languages', () => {
 });
 
 test('out-of-stock products cannot accept requests, including excessive or duplicate quantities', async()=>{
- const {hasRequestStock}=await import('../lib/business/policy.ts');
+ const {hasRequestStock,syncAvailabilityWithStock,maxOrderQuantity,parseStockUnits,formatStockUnits}=await import('../lib/business/policy.ts');
  for(const qty of [undefined,null,'0','-1','invalid','Infinity','0.5'])assert.equal(hasRequestStock(qty),false);
  assert.equal(hasRequestStock('8.0000',8),true);
  assert.equal(hasRequestStock('8.0000',9),false);
  assert.equal(hasRequestStock('8',5+5),false);
  assert.equal(hasRequestStock('8',0),false);
+
+ assert.equal(syncAvailabilityWithStock('in-stock',10),'in-stock');
+ assert.equal(syncAvailabilityWithStock('in-stock',0),'out-of-stock');
+ assert.equal(syncAvailabilityWithStock('in-stock','-2'),'out-of-stock');
+ assert.equal(syncAvailabilityWithStock('out-of-stock',0),'out-of-stock');
+ assert.equal(syncAvailabilityWithStock('out-of-stock',5),'in-stock');
+ assert.equal(syncAvailabilityWithStock('pre-order',0),'pre-order');
+ assert.equal(syncAvailabilityWithStock('pre-order',12),'pre-order');
+
+ assert.equal(maxOrderQuantity('in-stock',10),10);
+ assert.equal(maxOrderQuantity('in-stock',150),99);
+ assert.equal(maxOrderQuantity('in-stock',0.5),0);
+ assert.equal(maxOrderQuantity('in-stock',Number.NaN),0);
+ assert.equal(maxOrderQuantity('in-stock',0),0);
+ assert.equal(maxOrderQuantity('out-of-stock',10),0);
+ assert.equal(maxOrderQuantity('pre-order',0),99);
+ assert.equal(maxOrderQuantity('in-stock',undefined),99);
+
+ assert.equal(parseStockUnits('0.1')+parseStockUnits('0.2'),parseStockUnits('0.3'));
+ assert.equal(formatStockUnits(parseStockUnits('0.1')+parseStockUnits('0.2')),'0.3');
+ assert.equal(formatStockUnits(parseStockUnits('10.0000')),'10');
+ assert.equal(parseStockUnits('-1'),null);
+ assert.equal(parseStockUnits('abc'),null);
 });
 
 test('Retired modules cannot appear in navigation or open as a module',()=>{

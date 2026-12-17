@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import type { CompanySnapshot } from "@/lib/business/company-settings";
 import { calculateQuote, lineTotal, money } from "@/lib/business/finance";
+import { formatStockUnits, parseStockUnits } from "@/lib/business/policy";
 import { renderSalesDocument } from "@/lib/business/documents";
 import {
   emptyMemo,
@@ -18,6 +19,7 @@ import { previewDate as demoToday } from "./preview-calendar";
 import {
   blurNormalizeDecimal,
   CatalogPicker,
+  catalogStockKey,
   type CatalogPickerItem,
   QuoteTotalsBreakdown,
   safePreviewRender,
@@ -55,6 +57,7 @@ export function MemoStudio({
     revision?: number;
     linkedLabel?: string;
     catalog?: CatalogPickerItem[];
+    persistedQuantities?: Record<string, string>;
     sideTool?: ReactNode;
     save: () => void;
     onNew: (draft?: SalesDraft) => void;
@@ -103,6 +106,33 @@ export function MemoStudio({
           unitPrice: p.price || "0",
           kind: "product" as const,
         }));
+  const enforceStock = Boolean(connected && (draft.kind === "MEMO" || draft.kind === "INVOICE"));
+  const catalogByStockKey = new Map(
+    catalogEntries
+      .filter((entry) => entry.kind === "product" && entry.code.trim() && parseStockUnits(entry.availableStock) !== null)
+      .map((entry) => [catalogStockKey(entry.code, entry.unit), entry]),
+  );
+  const draftQtyByKey = new Map<string, bigint>();
+  for (const item of draft.items) {
+    if (!item.code.trim()) continue;
+    const key = catalogStockKey(item.code, item.unit);
+    draftQtyByKey.set(key, (draftQtyByKey.get(key) || BigInt(0)) + (parseStockUnits(item.quantity) ?? BigInt(0)));
+  }
+  const stockIssues = enforceStock
+    ? Array.from(draftQtyByKey.entries()).flatMap(([key, qtyUnits]) => {
+        const entry = catalogByStockKey.get(key);
+        const baseUnits = entry ? parseStockUnits(entry.availableStock) : null;
+        if (!entry || baseUnits === null) return [];
+        const maxUnits = baseUnits + (parseStockUnits(connected?.persistedQuantities?.[key]) ?? BigInt(0));
+        return qtyUnits > maxUnits
+          ? [
+              maxUnits <= BigInt(0)
+                ? `"${entry.name}" is out of stock (0 ${entry.unit} available).`
+                : `"${entry.name}" only has ${formatStockUnits(maxUnits)} ${entry.unit} in stock (requested ${formatStockUnits(qtyUnits)}).`,
+            ]
+          : [];
+      })
+    : [];
   const { html, error: validation, totals: total } = safePreviewRender(draft, (safe) =>
     renderSalesDocument(
       safe,
@@ -232,7 +262,7 @@ export function MemoStudio({
             <Icon name="plus" />
             {connected ? "Reset form" : "New custom memo"}
           </Button>
-          <Button disabled={!!connected && (!connected.canSave || connected.busy)} onClick={save}>
+          <Button disabled={!!connected && (!connected.canSave || connected.busy || stockIssues.length > 0)} onClick={save}>
             {connected ? connected.busy ? "Saving…" : `Save ${titles[draft.kind]}` : "Save local draft"}
           </Button>
         </div>
@@ -443,6 +473,8 @@ export function MemoStudio({
                 items={draft.items}
                 searchInputName="memoCatalogSearch"
                 targetLabel={titles[draft.kind].toLowerCase()}
+                enforceStock={enforceStock}
+                persistedQuantities={connected?.persistedQuantities}
                 notify={notify}
                 onAdd={(entry) =>
                   addLine(
@@ -453,6 +485,11 @@ export function MemoStudio({
                   )
                 }
               />
+            )}
+            {stockIssues.length > 0 && (
+              <div className="a-validation" role="alert">
+                {stockIssues.join(" ")}
+              </div>
             )}
             {!draft.items.length && (
               <Empty icon="box" title="No line items added yet">
@@ -468,6 +505,16 @@ export function MemoStudio({
                 } catch {
                   rowTotal = null;
                 }
+                const stockKey = item.code.trim() ? catalogStockKey(item.code, item.unit) : "";
+                const matchedProduct = stockKey ? catalogByStockKey.get(stockKey) : undefined;
+                const baseUnits = matchedProduct ? parseStockUnits(matchedProduct.availableStock) : null;
+                const maxUnits =
+                  enforceStock && baseUnits !== null
+                    ? baseUnits + (parseStockUnits(connected?.persistedQuantities?.[stockKey]) ?? BigInt(0))
+                    : null;
+                const maxLabel = maxUnits !== null ? formatStockUnits(maxUnits) : null;
+                const lineOverStock =
+                  maxUnits !== null && (draftQtyByKey.get(stockKey) || BigInt(0)) > maxUnits;
                 return (
                 <div className="a-line" key={item.id}>
                   <header>
@@ -475,6 +522,11 @@ export function MemoStudio({
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <strong>{item.code || "Custom line"}</strong>
+                    {maxUnits !== null && (
+                      <span className={`a-status-label ${lineOverStock || maxUnits <= BigInt(0) ? "status-warn" : "status-good"}`}>
+                        {maxUnits <= BigInt(0) ? "Out of stock" : `Max ${maxLabel} ${item.unit}`}
+                      </span>
+                    )}
                     <span className="a-line-total">
                       {rowTotal ? `BDT ${rowTotal}` : "—"}
                     </span>
@@ -511,10 +563,10 @@ export function MemoStudio({
                     />
                   </Field>
                   <div className="a-line-fields">
-                    <Field label={`Item ${i + 1} Quantity`} error={fieldError(`items.${item.id}.quantity`, true)}>
+                    <Field label={`Item ${i + 1} Quantity${maxLabel !== null ? ` (max ${maxLabel})` : ""}`} error={fieldError(`items.${item.id}.quantity`, true) || (lineOverStock ? "Quantity exceeds available stock." : undefined)}>
                       <input
                         name={`memo-item-${i}-quantity`}
-                        aria-invalid={Boolean(fieldError(`items.${item.id}.quantity`, true))}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.quantity`, true)) || lineOverStock}
                         value={item.quantity}
                         inputMode="decimal"
                         placeholder="1"
