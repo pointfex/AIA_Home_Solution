@@ -1,6 +1,6 @@
 # Issue 1 — Dashboard never updates
 
-Status: implementation, six authenticated isolated-database/browser groups, five component groups and code review passed. Commit/push verification is the remaining publication gate before issue 2.
+Status: complete. Commit `e2efc66280a4adfc1efccdded85bdb70ca1f94d1` was pushed to `origin/fix/sales-tabs-validation`; `git ls-remote` matched that exact SHA before issue 2 started. All six authenticated live groups, five component groups and code review passed.
 
 ## Scope and source
 

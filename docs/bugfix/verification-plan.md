@@ -16,8 +16,8 @@ The PDF's request to delete junk/test records is not authorization to delete exi
 
 | Issue | Report description | State |
 | --- | --- | --- |
-| 1 | Dashboard never updates | Fixed; six live DB/browser groups and five component groups passed; committing/pushing |
-| 2 | Automatic request completion | Pending issue 1 push |
+| 1 | Dashboard never updates | Complete; pushed `e2efc66`, exact remote SHA verified |
+| 2 | Automatic request completion | Verified and reviewed; issue-specific publishing pending |
 | 3 | Reports and analytics | Pending |
 | 4 | Remove Tasks surfaces | Pending |
 | 5 | Customer contact editor scope and modal layout | Pending |

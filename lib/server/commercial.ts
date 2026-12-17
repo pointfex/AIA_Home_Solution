@@ -1,4 +1,5 @@
 import {saleAdjustments} from './returns';
+import {completeRequestAfterWork} from './request-completion';
 import "server-only";
 import {createHash} from "node:crypto";
 import {Prisma} from "@prisma/client";
@@ -31,7 +32,7 @@ export async function recordDelivery(actor:AccessProfile,raw:unknown){
  if(new Set(input.items.map(i=>i.saleItemId)).size!==input.items.length)throw new HttpError(422,'DUPLICATE_DELIVERY_ITEM');
  return serializable(async tx=>{
   const duplicate=await tx.deliveryRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{documents:true}});if(duplicate){if((duplicate.evidence as {requestHash?:string}).requestHash!==requestHash)throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-  const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{items:{include:{deliveries:true}},documents:{include:{documentVersion:true}}}});
+  const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{items:{include:{deliveries:true}},documents:{include:{documentVersion:true}},sourceQuotationVersion:{select:{quotation:{select:{requestId:true}}}}}});
   if(!sale||sale.state!=='COMMITTED'||sale.demoScope)throw new HttpError(422,'COMMITTED_SALE_REQUIRED');
   const source=sale.documents.find(d=>['MEMO','INVOICE'].includes(d.kind));if(!source)throw new HttpError(422,'SOURCE_DOCUMENT_REQUIRED');
   const delivery=await tx.deliveryRecord.create({data:{saleId:sale.id,reference:await reference(tx,'DLV'),idempotencyKey:input.idempotencyKey,deliveredAt:new Date(input.deliveredAt),evidence:{reference:input.evidenceRef,requestHash}}});
@@ -42,6 +43,16 @@ export async function recordDelivery(actor:AccessProfile,raw:unknown){
    const deliveredItem=await tx.deliveryItem.create({data:{deliveryId:delivery.id,saleItemId:item.id,quantity}});
    if(item.productId){const inventory=await tx.inventory.findUnique({where:{productId:item.productId},include:{product:{select:{archivedAt:true}}}});if(!inventory||inventory.product.archivedAt||inventory.quantity.lt(quantity))throw new HttpError(422,'INSUFFICIENT_STOCK');await tx.stockMovement.create({data:{productId:item.productId,deliveryItemId:deliveredItem.id,idempotencyKey:input.idempotencyKey+':'+item.id,quantityDelta:quantity.negated(),reason:'Delivery '+delivery.reference}});await tx.inventory.update({where:{productId:item.productId},data:{quantity:{decrement:quantity}}});}
    lines.push({...item.snapshot as object,quantity:quantity.toString()});
+  }
+  const delivered=new Map(input.items.map(item=>[item.saleItemId,new Prisma.Decimal(item.quantity)]));
+  if(sale.items.every(item=>item.deliveries.reduce((sum,row)=>sum.add(row.quantity),new Prisma.Decimal(0)).add(delivered.get(item.id)||0).gte(item.quantity))){
+   const linked=sale.documents.filter(doc=>['MEMO','INVOICE'].includes(doc.kind)).map(doc=>JSON.parse(doc.documentVersion.body)).find(body=>typeof body.requestId==='string');
+   let requestId:string|null=linked?.requestId||sale.sourceQuotationVersion?.quotation.requestId||null;
+   if(!requestId){
+    const saved=await tx.auditLog.findFirst({where:{action:'document.draft.save',entityType:'DocumentVersion',OR:sale.documents.map(doc=>({metadata:{path:['documentId'],equals:doc.documentVersion.documentId}}))},orderBy:{createdAt:'asc'},select:{metadata:true}});
+    const meta=saved?.metadata;if(meta&&typeof meta==='object'&&!Array.isArray(meta)&&typeof meta.sourceRequestId==='string')requestId=meta.sourceRequestId;
+   }
+   await completeRequestAfterWork(tx,actor,requestId,{kind:'DELIVERY',id:delivery.id,saleId:sale.id});
   }
   const draft={...JSON.parse(source.documentVersion.body).draft,kind:'CHALLAN',date:new Date(input.deliveredAt).toISOString().slice(0,10),items:lines,payments:[],demo:false,notes:input.evidenceRef},body=JSON.stringify({draft}),company=sale.companySnapshot;
   const document=await tx.businessDocument.create({data:{kind:'CHALLAN',customerId:sale.customerId,versions:{create:{revision:1,status:'DRAFT',authorId:actor.id,subject:'Delivery challan',body,locale:'en',recipientSnapshot:sale.customerSnapshot as Prisma.InputJsonValue,companySnapshot:company as Prisma.InputJsonValue,senderSnapshot:{},contentHash:hash({body,company})}}},include:{versions:true}});
@@ -111,9 +122,17 @@ export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
     if(input.id&&(!old||old.versions[0]?.revision!==input.expectedRevision))throw new HttpError(409,'STALE_REVISION');
     if(old&&await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:old.id}}}))throw new HttpError(409,'RECORDED_DOCUMENT_IMMUTABLE');
     const doc=old||await tx.businessDocument.create({data:{kind:input.kind,customerId:sourceCustomerId}});if(doc.kind!==input.kind)throw new HttpError(422,'DOCUMENT_KIND_IMMUTABLE');
-    const company=await companySnapshot(tx),body=JSON.stringify({draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
+    const previous=old?.versions[0]?JSON.parse(old.versions[0].body):null;
+    let previousRequestId=typeof previous?.requestId==='string'?previous.requestId:null;
+    if(old&&!previousRequestId){
+      const saved=await tx.auditLog.findFirst({where:{action:'document.draft.save',entityType:'DocumentVersion',metadata:{path:['documentId'],equals:old.id}},orderBy:{createdAt:'asc'},select:{metadata:true}});
+      const meta=saved?.metadata;if(meta&&typeof meta==='object'&&!Array.isArray(meta)&&typeof meta.sourceRequestId==='string')previousRequestId=meta.sourceRequestId;
+    }
+    if(previousRequestId&&input.requestId&&previousRequestId!==input.requestId)throw new HttpError(422,'DOCUMENT_REQUEST_IMMUTABLE');
+    const linkedRequestId=input.requestId||previousRequestId||null;
+    const company=await companySnapshot(tx),body=JSON.stringify({requestId:linkedRequestId,draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
     const version=await tx.documentVersion.create({data:{documentId:doc.id,revision:(old?.versions[0]?.revision||0)+1,status:'DRAFT',authorId:actor.id,subject:`${input.kind} · ${input.draft.client}`,body,locale:'en',recipientSnapshot:{client:input.draft.client,phone:input.draft.phone||'',address:input.draft.address,email:input.draft.email},companySnapshot:company,senderSnapshot:{name:input.issuer},contentHash:hash({body,company})}});
-    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:input.requestId||null});return {id:doc.id,versionId:version.id,revision:version.revision};
+    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:linkedRequestId});return {id:doc.id,versionId:version.id,revision:version.revision};
   });
 }
 export async function documentAction(actor:AccessProfile,id:string,action:'submit'|'approve'|'issue',raw:unknown) {

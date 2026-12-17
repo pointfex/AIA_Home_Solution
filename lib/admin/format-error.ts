@@ -122,6 +122,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     "This document could not be found. Please refresh the list.",
   DOCUMENT_ARCHIVED:
     "This document has been deleted. Please refresh the list.",
+  DOCUMENT_REQUEST_IMMUTABLE: "This document is already linked to another request. Create a new document to change the request.",
   RECORDED_DOCUMENT_IMMUTABLE:
     "This document is linked to a committed sale and cannot be modified or deleted.",
   RECIPIENT_EMAIL_REQUIRED:
