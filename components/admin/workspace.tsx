@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
 import { BrandArtwork } from "@/components/site/brand-artwork";
 import { company } from "@/lib/public-content";
@@ -136,15 +137,20 @@ export function Workspace({
   initialDashboard?: LiveDashboardData;
   stamp?: string;
 }) {
-  const [section, setSection] = useState(initialSection),
-    [prevInitial, setPrevInitial] = useState(initialSection),
+  const pathname = usePathname();
+  const pathSegments = pathname.split("/").filter(Boolean);
+  const routeModule = pathSegments.at(-2) === "info" ? "info" : canonicalModule(pathSegments.at(-1) || initialSection);
+  // Sidebar history updates and repeated Next Link visits must select the same module.
+  const routeSection = workspaceModules.some((module) => module.id === routeModule) && (!actor || canOpenModule(actor, routeModule)) ? routeModule : initialSection;
+  const [section, setSection] = useState(routeSection),
+    [prevInitial, setPrevInitial] = useState(routeSection),
     [collapsed, setCollapsed] = useState(false),
     [mobileOpen, setMobileOpen] = useState(false);
   const [infoPage, setInfoPage] = useState<InfoPageKey>(initialInfoPage ?? "info");
   const [dashboardSeed, setDashboardSeed] = useState(initialDashboard);
-  if (prevInitial !== initialSection) {
-    setPrevInitial(initialSection);
-    setSection(initialSection);
+  if (prevInitial !== routeSection) {
+    setPrevInitial(routeSection);
+    setSection(routeSection);
     setDashboardSeed(initialDashboard);
   } else if (section !== "dashboard" && dashboardSeed) {
     setDashboardSeed(undefined);
@@ -159,13 +165,13 @@ export function Workspace({
   function setNotice(message: string) {
     setToast((prev) => (message ? { id: (prev?.id || 0) + 1, message } : null));
   }
-  const sidebarSection = prevInitial !== initialSection ? initialSection : section;
+  const sidebarSection = prevInitial !== routeSection ? routeSection : section;
   const activeSidebarGroup = sidebarGroups.find((g) => g.modules.some((m) => m.id === sidebarSection));
   const [expanded, setExpanded] = useState<string[]>(() => {
-    const initialGroup = sidebarGroups.find((g) => g.modules.some((m) => m.id === initialSection))?.id;
+    const initialGroup = sidebarGroups.find((g) => g.modules.some((m) => m.id === routeSection))?.id;
     return Array.from(new Set(["overview", ...(initialGroup ? [initialGroup] : [])]));
   });
-  if (prevInitial !== initialSection && activeSidebarGroup && !expanded.includes(activeSidebarGroup.id)) {
+  if (prevInitial !== routeSection && activeSidebarGroup && !expanded.includes(activeSidebarGroup.id)) {
     setExpanded((current) => [...current, activeSidebarGroup.id]);
   }
   const [settings, setSettings] = useState(() =>
