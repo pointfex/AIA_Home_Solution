@@ -2,7 +2,8 @@ import {publicMediaReferences} from './media-validation';
 import "server-only";
 import {assertPublicIdentitySafe} from "./identity-privacy";
 import {Prisma} from "@prisma/client";
-import {contentInput,companyInput,serviceInput,servicePublicSchema} from "@/lib/business/validation";
+import {contentInput,companyInput,serviceInput,servicePublicSchema,publishedContentBodySchema} from "@/lib/business/validation";
+import {preserveHomepageLayout} from "@/lib/business/homepage-segments";
 import {dictionaries} from "@/lib/i18n";
 import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
 import {serializable,HttpError,audit} from "./security";
@@ -22,6 +23,11 @@ export async function saveContent(actorId:string,raw:unknown) {
     if(old?.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
     if(old&&hasLegacyTranslations(old.draft))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(old&&(old.slug!==input.slug||old.kind!==input.kind))throw new HttpError(422,"CONTENT_IDENTITY_IMMUTABLE");
+    if(input.kind==="PAGE"&&input.slug==="home"){
+      const previous = old?.draft != null ? contentInput.parse(old.draft).body.en :
+        old ? publishedContentBodySchema.optional().parse((await tx.contentTranslation.findUnique({where:{entryId_locale:{entryId:old.id,locale:"en"}},select:{body:true}}))?.body) : undefined;
+      input.body.en = preserveHomepageLayout(input.body.en, previous);
+    }
     const row=old?await tx.contentEntry.update({where:{id:old.id},data:{draft:input as Prisma.InputJsonValue,revision:{increment:1},...(input.kind==="REVIEW"?{verifiedAt:null,consentAt:null,status:"DRAFT" as const}:{})}}):await tx.contentEntry.create({data:{kind:input.kind,slug:input.slug,draft:input as Prisma.InputJsonValue,revision:1}});
     await audit(tx,actorId,"content.draft.save","ContentEntry",row.id,{revision:row.revision});return row;
   });
@@ -31,8 +37,12 @@ export async function publishContent(actorId:string,id:string,revision:number,pu
     const old=await tx.contentEntry.findUnique({where:{id}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
     if(old.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
     if(hasLegacyTranslations(old.draft))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
-    if(publish){const previous=await tx.contentTranslation.findUnique({where:{entryId_locale:{entryId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.title,previous.body,previous.seo]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
+    const isHomepage = old.kind==="PAGE"&&old.slug==="home";
+    if(isHomepage&&!publish)throw new HttpError(409,"HOMEPAGE_SEGMENTS_MANAGED");
+    const previous=publish?await tx.contentTranslation.findUnique({where:{entryId_locale:{entryId:id,locale:"en"}}}):null;
+    if(previous&&hasLegacyTranslations([previous.title,previous.body,previous.seo]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     const draft=contentInput.parse(old.draft);
+    if(isHomepage)draft.body.en=preserveHomepageLayout(draft.body.en,old.status==="PUBLISHED"&&previous?publishedContentBodySchema.parse(previous.body):undefined);
     if(publish){await assertPublicIdentitySafe(tx,draft);await publicMediaReferences(tx,draft);}
     if(draft.kind==="PROJECT"&&(!draft.body.en.project||draft.body.en.project.slug!==draft.slug))throw new HttpError(422,"PROJECT_DETAILS_REQUIRED");
     if(draft.kind==='CAREER'&&(!draft.body.en.job||draft.body.en.job.slug!==draft.slug))throw new HttpError(422,'JOB_DETAILS_REQUIRED');
@@ -47,6 +57,7 @@ export async function archiveContent(actorId:string,id:string,revision:number) {
   return serializable(async tx=>{
     const old=await tx.contentEntry.findUnique({where:{id}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
     if(old.status==="ARCHIVED")throw new HttpError(409,"CONTENT_ARCHIVED");
+    if(old.kind==="PAGE"&&old.slug==="home")throw new HttpError(409,"HOMEPAGE_SEGMENTS_MANAGED");
     const row=await tx.contentEntry.update({where:{id},data:{status:"ARCHIVED",revision:{increment:1}}});
     await audit(tx,actorId,old.kind==="PROJECT"?"project.archive":"content.archive","ContentEntry",id,{revision:row.revision});return row;
   });

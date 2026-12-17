@@ -14,6 +14,7 @@ import {documentStamp,renderQuotation,renderSalesDocument,type QuotationDraft} f
 import type {SalesDraft} from '@/lib/business/sales';
 import {serializable,HttpError,audit} from "./security";
 import {hasAccess,type AccessProfile} from "@/lib/business/access";
+import {findPaymentMethodId,resolvePaymentMethod} from './payment-methods';
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function quoteTotals(draft:Parameters<typeof calculateQuote>[0]){try{return calculateQuote(draft);}catch{throw new HttpError(422,'INVALID_QUOTATION_TOTALS');}}
 const date=(value:string)=>{const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)throw new HttpError(422,'INVALID_DOCUMENT_DATE');return d;};
@@ -160,9 +161,9 @@ async function reconcileDocumentStock(tx:Prisma.TransactionClient,actor:AccessPr
     }
   }
 }
-const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:commercialDraftSchema,issuer:z.string().max(160)}).strict();
+const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:commercialDraftSchema,issuer:z.string().max(160),initialPayment:z.object({amount:moneyInput,methodId:z.string().min(1),fullPayment:z.boolean()}).strict().optional()}).strict();
 export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
-  const input=memoInput.parse(raw);quoteTotals(input.draft);const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
+  const input=memoInput.parse(raw),totals=quoteTotals(input.draft);if(input.initialPayment&&(!['MEMO','INVOICE'].includes(input.kind)||input.id||!hasAccess(actor,'payments.create')))throw new HttpError(403,'PERMISSION_DENIED');const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
     let sourceCustomerId:string|null=null;
     if(input.sourceQuotationVersionId){const source=await tx.quotationVersion.findUnique({where:{id:input.sourceQuotationVersionId},include:{quotation:true}});sourceCustomerId=source?.quotation.customerId||null;if(!source||!['APPROVED','ISSUED','SENT','VIEWED','ACCEPTED'].includes(source.status))throw new HttpError(422,'APPROVED_SOURCE_REQUIRED');}
@@ -192,7 +193,23 @@ export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
     }
     const company=await companySnapshot(tx),body=JSON.stringify({requestId:linkedRequestId,draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
     const version=await tx.documentVersion.create({data:{documentId:doc.id,revision:nextRev,status:'DRAFT',authorId:actor.id,subject:`${input.kind} · ${input.draft.client}`,body,locale:'en',recipientSnapshot:{client:input.draft.client,phone:input.draft.phone||'',address:input.draft.address,email:input.draft.email},companySnapshot:company,senderSnapshot:{name:input.issuer},contentHash:hash({body,company})}});
-    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:linkedRequestId});return {id:doc.id,versionId:version.id,revision:version.revision};
+    await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:linkedRequestId});
+    if(input.kind==='MEMO'||input.kind==='INVOICE'){
+      const sale=await recordSaleForVersion(tx,actor,version.id,`document:${version.id}`);
+      if(input.initialPayment){
+        const paid=input.initialPayment.fullPayment?amount(totals.total):amount(input.initialPayment.amount);
+        if(paid<=BigInt(0)||paid>amount(totals.total))throw new HttpError(422,'INVALID_INITIAL_PAYMENT');
+        const method=await resolvePaymentMethod(tx,actor.id,input.initialPayment.methodId);
+        if(!method?.active)throw new HttpError(422,'ACTIVE_PAYMENT_METHOD_REQUIRED');
+        const payment=await tx.paymentRecord.create({data:{reference:await reference(tx,'PAY'),idempotencyKey:`document:${version.id}:payment`,methodId:method.id,receivedAt:new Date(),amount:decimal(paid),state:'POSTED',evidence:{recordedBy:actor.id,manualRecord:true,noGatewayTransaction:true,sourceDocumentId:doc.id},allocations:{create:{saleId:sale.id,amount:decimal(paid)}}}});
+        const paymentEntry={id:payment.id,amount:decimal(paid),method:method.code,state:'POSTED',date:payment.receivedAt.toISOString().slice(0,10),reference:payment.reference,demo:false};
+        const paidBody=JSON.stringify({requestId:linkedRequestId,draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[paymentEntry],issuer:input.issuer,demo:false}});
+        await tx.documentVersion.update({where:{id:version.id},data:{body:paidBody,contentHash:hash({body:paidBody,company})}});
+        await tx.commercialDocument.update({where:{documentVersionId:version.id},data:{financialSnapshot:{...totals,paid:decimal(paid),balance:decimal(amount(totals.total)-paid)}}});
+        await audit(tx,actor.id,'payment.record','PaymentRecord',payment.id,{saleId:sale.id,amount:decimal(paid),balance:decimal(amount(totals.total)-paid),gatewayTriggered:false});
+      }
+    }
+    return {id:doc.id,versionId:version.id,revision:version.revision};
   });
 }
 export async function documentAction(actor:AccessProfile,id:string,action:'submit'|'approve'|'issue',raw:unknown) {
@@ -213,32 +230,62 @@ export async function documentAction(actor:AccessProfile,id:string,action:'submi
     await audit(tx,actor.id,`document.${action}`,'DocumentVersion',id,{contentHash:version.contentHash});return row;
   });
 }
-export async function commitSale(actor:AccessProfile,raw:unknown) {
-  const input=z.object({versionId:z.string(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
-  return serializable(async tx=>{
-    const duplicate=await tx.sale.findUnique({where:{idempotencyKey:input.idempotencyKey}});if(duplicate){if(!await tx.commercialDocument.findFirst({where:{saleId:duplicate.id,documentVersionId:input.versionId}}))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-    const version=await tx.documentVersion.findUnique({where:{id:input.versionId},include:{document:true,commercial:true}});if(!version||version.document.archivedAt||!['DRAFT','APPROVED'].includes(version.status)||!['MEMO','INVOICE'].includes(version.document.kind))throw new HttpError(422,'SAVED_ORDER_DOCUMENT_REQUIRED');
+async function recordSaleForVersion(tx:Prisma.TransactionClient,actor:AccessProfile,versionId:string,idempotencyKey:string){
+    const duplicate=await tx.sale.findUnique({where:{idempotencyKey}});if(duplicate){if(!await tx.commercialDocument.findFirst({where:{saleId:duplicate.id,documentVersionId:versionId}}))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
+    const version=await tx.documentVersion.findUnique({where:{id:versionId},include:{document:true,commercial:true}});if(!version||version.document.archivedAt||!['DRAFT','APPROVED'].includes(version.status)||!['MEMO','INVOICE'].includes(version.document.kind))throw new HttpError(422,'SAVED_ORDER_DOCUMENT_REQUIRED');
     const latest=await tx.documentVersion.findFirst({where:{documentId:version.documentId},orderBy:{revision:'desc'},select:{id:true}});if(latest?.id!==version.id)throw new HttpError(409,'STALE_REVISION');
     if(version.commercial)throw new HttpError(409,'SALE_ALREADY_RECORDED');
     if(await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:version.documentId}}}))throw new HttpError(409,'SALE_ALREADY_RECORDED');
     const {draft}=JSON.parse(version.body),parsed=commercialDraftSchema.parse(Object.fromEntries(Object.keys(quotationSchema.shape).map(k=>[k,draft[k]]))),totals=calculateQuote(parsed);
     const productRows=await tx.product.findMany({where:{archivedAt:null,sku:{in:parsed.items.map(i=>i.code.trim()).filter(Boolean)}},select:{id:true,sku:true,unit:true}});
-    const sale=await tx.sale.create({data:{reference:await reference(tx,'SALE'),idempotencyKey:input.idempotencyKey,saleDate:date(parsed.date),state:'DRAFT',customerId:version.document.customerId,sourceQuotationVersionId:draft.sourceQuotation||null,customerSnapshot:version.recipientSnapshot as Prisma.InputJsonValue,companySnapshot:version.companySnapshot as Prisma.InputJsonValue,...totals,taxPercent:parsed.taxPercent,items:{create:parsed.items.map((i,index)=>({position:index+1,productId:productRows.find(p=>p.sku===i.code.trim()&&p.unit===i.unit)?.id,snapshot:i,quantity:i.quantity,unitPrice:i.unitPrice,lineTotal:lineTotal(i)}))}}});
+    const sale=await tx.sale.create({data:{reference:await reference(tx,'SALE'),idempotencyKey,saleDate:date(parsed.date),state:'DRAFT',customerId:version.document.customerId,sourceQuotationVersionId:draft.sourceQuotation||null,customerSnapshot:version.recipientSnapshot as Prisma.InputJsonValue,companySnapshot:version.companySnapshot as Prisma.InputJsonValue,...totals,taxPercent:parsed.taxPercent,items:{create:parsed.items.map((i,index)=>({position:index+1,productId:productRows.find(p=>p.sku===i.code.trim()&&p.unit===i.unit)?.id,snapshot:i,quantity:i.quantity,unitPrice:i.unitPrice,lineTotal:lineTotal(i)}))}}});
     await tx.commercialDocument.create({data:{saleId:sale.id,documentVersionId:version.id,kind:version.document.kind as 'MEMO'|'INVOICE',financialSnapshot:{...totals,paid:'0.00',balance:totals.total}}});
     const committed=await tx.sale.update({where:{id:sale.id},data:{state:'COMMITTED',committedAt:new Date()}});
     await audit(tx,actor.id,'sale.commit','Sale',sale.id,{versionId:version.id,total:totals.total,inventoryChanged:false});return committed;
-  });
+}
+export async function commitSale(actor:AccessProfile,raw:unknown) {
+  const input=z.object({versionId:z.string(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
+  return serializable(tx=>recordSaleForVersion(tx,actor,input.versionId,input.idempotencyKey));
 }
 export async function recordPayment(actor:AccessProfile,raw:unknown) {
   if(!hasAccess(actor,'payments.create'))throw new HttpError(403,'PERMISSION_DENIED');
-  const input=z.object({saleId:z.string(),methodId:z.string(),amount:moneyInput,externalRef:z.string().trim().min(1).max(200),receivedAt:z.iso.datetime(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
+  const input=z.object({saleId:z.string(),methodId:z.string(),amount:moneyInput,externalRef:z.string().trim().min(1).max(200).optional(),receivedAt:z.iso.datetime(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
   if(amount(input.amount)<=BigInt(0))throw new HttpError(422,'POSITIVE_AMOUNT_REQUIRED');
   return serializable(async tx=>{
-    const duplicate=await tx.paymentRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{allocations:true}});if(duplicate){if(!duplicate.amount.equals(input.amount)||duplicate.methodId!==input.methodId||duplicate.externalRef!==input.externalRef||!duplicate.allocations.some(a=>a.saleId===input.saleId))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-    const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{allocations:{where:{payment:{state:'POSTED'}}}}}),method=await tx.paymentMethod.findUnique({where:{id:input.methodId}});
+    const duplicate=await tx.paymentRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{allocations:true}});
+    if(duplicate){
+      const expectedMethodId=await findPaymentMethodId(tx,input.methodId);
+      if(!duplicate.amount.equals(input.amount)||duplicate.methodId!==expectedMethodId||duplicate.externalRef!==(input.externalRef||null)||!duplicate.allocations.some(a=>a.saleId===input.saleId))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');
+      return duplicate;
+    }
+    const method=await resolvePaymentMethod(tx,actor.id,input.methodId);
+    const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{allocations:{where:{payment:{state:'POSTED'}}}}});
     if(!sale||sale.state!=='COMMITTED'||sale.demoScope||!method?.active)throw new HttpError(422,'COMMITTED_SALE_AND_ACTIVE_METHOD_REQUIRED');
     const adjustments=await saleAdjustments(tx,sale.id);const paid=sale.allocations.reduce((sum,a)=>sum+amount(a.amount.toFixed(2)),BigInt(0));if(paid+amount(input.amount)>amount(sale.total.sub(adjustments.credit).add(adjustments.refunded).toFixed(2)))throw new HttpError(422,'OVERPAYMENT_REJECTED');
-    const payment=await tx.paymentRecord.create({data:{reference:await reference(tx,'PAY'),idempotencyKey:input.idempotencyKey,methodId:method.id,externalRef:input.externalRef,receivedAt:new Date(input.receivedAt),amount:input.amount,state:'POSTED',evidence:{recordedBy:actor.id,manualRecord:true,noGatewayTransaction:true},allocations:{create:{saleId:sale.id,amount:input.amount}}}});
+    const payment=await tx.paymentRecord.create({data:{reference:await reference(tx,'PAY'),idempotencyKey:input.idempotencyKey,methodId:method.id,externalRef:input.externalRef||null,receivedAt:new Date(input.receivedAt),amount:input.amount,state:'POSTED',evidence:{recordedBy:actor.id,manualRecord:true,noGatewayTransaction:true},allocations:{create:{saleId:sale.id,amount:input.amount}}}});
+    const documents=await tx.commercialDocument.findMany({where:{saleId:sale.id},include:{documentVersion:{include:{document:true}}}});
+    const paidTotal=paid+amount(input.amount);
+    const latest=new Map<string,(typeof documents)[number]>();
+    for(const linked of documents){
+      const documentId=linked.documentVersion.documentId,previous=latest.get(documentId);
+      if(!previous||linked.documentVersion.revision>previous.documentVersion.revision)latest.set(documentId,linked);
+    }
+    for(const linked of latest.values()){
+      const version=linked.documentVersion;
+      if(!['MEMO','INVOICE'].includes(linked.kind)||version.document.archivedAt)continue;
+      const saved=JSON.parse(version.body) as {draft:SalesDraft;requestId?:string|null};
+      const payments=[...(saved.draft.payments||[]),{id:payment.id,amount:input.amount,method:method.code,state:'POSTED',date:payment.receivedAt.toISOString().slice(0,10),reference:payment.reference,demo:false}];
+      const body=JSON.stringify({...saved,draft:{...saved.draft,payments}});
+      const financialSnapshot={total:sale.total.toFixed(2),paid:decimal(paidTotal),balance:decimal(amount(sale.total.toFixed(2))-paidTotal)};
+      if(version.issuedAt){
+        const revision=await tx.documentVersion.create({data:{documentId:version.documentId,revision:version.revision+1,status:'DRAFT',authorId:actor.id,subject:version.subject,body,locale:version.locale,recipientSnapshot:version.recipientSnapshot as Prisma.InputJsonValue,companySnapshot:version.companySnapshot as Prisma.InputJsonValue,senderSnapshot:version.senderSnapshot as Prisma.InputJsonValue,contentHash:hash({body,company:version.companySnapshot})}});
+        await tx.commercialDocument.create({data:{saleId:sale.id,documentVersionId:revision.id,kind:linked.kind,financialSnapshot}});
+        await audit(tx,actor.id,'document.payment.revision','DocumentVersion',revision.id,{previousVersionId:version.id,paymentId:payment.id});
+      }else{
+        await tx.documentVersion.update({where:{id:version.id},data:{body,contentHash:hash({body,company:version.companySnapshot}),status:'DRAFT'}});
+        await tx.commercialDocument.update({where:{id:linked.id},data:{financialSnapshot}});
+      }
+    }
     await audit(tx,actor.id,'payment.record','PaymentRecord',payment.id,{saleId:sale.id,amount:input.amount,balance:decimal(amount(sale.total.toFixed(2))-paid-amount(input.amount)),gatewayTriggered:false});return payment;
   });
 }
@@ -281,16 +328,46 @@ export async function archiveQuotation(actor:AccessProfile,id:string,raw:unknown
  });
 }
 export async function archiveCommercialDocument(actor:AccessProfile,id:string,raw:unknown){
- z.object({confirm:z.literal(true)}).strict().parse(raw);
+ const input=z.object({confirm:z.literal(true),reason:z.string().trim().min(5).max(500)}).strict().parse(raw);
  return serializable(async tx=>{
   const old=await tx.businessDocument.findUnique({where:{id}});
   if(!old||old.archivedAt)throw new HttpError(404,'DOCUMENT_NOT_FOUND');
-  if(await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:id}}}))throw new HttpError(409,'RECORDED_DOCUMENT_IMMUTABLE');
-  if(old.kind==='MEMO'||old.kind==='INVOICE'){
-   await reconcileDocumentStock(tx,actor,id,'archive',`Restored from deleted ${old.kind}`,new Map());
+  const linked=await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:id}},select:{saleId:true}});
+  let documentIds=[id],saleId:string|null=null,paidAmount='0.00';
+  if(linked){
+   const sale=await tx.sale.findUnique({where:{id:linked.saleId},include:{items:{include:{deliveries:true}},allocations:{include:{payment:true}}}});
+   if(!sale||sale.state!=='COMMITTED'||!['MEMO','INVOICE'].includes(old.kind))throw new HttpError(409,'RECORDED_DOCUMENT_IMMUTABLE');
+   const saleDocuments=await tx.commercialDocument.findMany({where:{saleId:sale.id},include:{documentVersion:{include:{document:true}}}});
+   documentIds=[...new Set(saleDocuments.map(link=>link.documentVersion.documentId))];
+   const delivered=new Map<string,Prisma.Decimal>();
+   for(const item of sale.items){
+    if(!item.productId)continue;
+    const quantity=item.deliveries.reduce((sum,row)=>sum.add(row.quantity),new Prisma.Decimal(0));
+    delivered.set(item.productId,(delivered.get(item.productId)||new Prisma.Decimal(0)).add(quantity));
+   }
+   let stockOwnerFound=false;
+   for(const documentId of documentIds){
+    const document=saleDocuments.find(link=>link.documentVersion.documentId===documentId)?.documentVersion.document;
+    if(!document||document.archivedAt)continue;
+    if(document.kind==='MEMO'||document.kind==='INVOICE'){
+     const prior=await tx.stockMovement.findFirst({where:{idempotencyKey:{startsWith:`doc:${documentId}:`}},select:{id:true}});
+     if(prior){
+      await reconcileDocumentStock(tx,actor,documentId,'archive',`Restored from deleted ${document.kind}`,stockOwnerFound?new Map():delivered);
+      stockOwnerFound=true;
+     }
+    }
+    await tx.businessDocument.update({where:{id:documentId},data:{archivedAt:new Date()}});
+    await audit(tx,actor.id,'document.archive','BusinessDocument',documentId,{kind:document.kind,reference:document.reference,saleId:sale.id,reason:input.reason});
+   }
+   paidAmount=decimal(sale.allocations.filter(row=>row.payment.state==='POSTED').reduce((sum,row)=>sum+amount(row.amount.toFixed(2)),BigInt(0)));
+   await tx.sale.update({where:{id:sale.id},data:{state:'VOIDED'}});
+   await audit(tx,actor.id,'sale.void','Sale',sale.id,{documentIds,reason:input.reason,excludedPaidAmount:paidAmount});
+   saleId=sale.id;
+  }else{
+   if(old.kind==='MEMO'||old.kind==='INVOICE')await reconcileDocumentStock(tx,actor,id,'archive',`Restored from deleted ${old.kind}`,new Map());
+   await tx.businessDocument.update({where:{id},data:{archivedAt:new Date()}});
+   await audit(tx,actor.id,'document.archive','BusinessDocument',id,{kind:old.kind,reference:old.reference,reason:input.reason});
   }
-  await tx.businessDocument.update({where:{id},data:{archivedAt:new Date()}});
-  await audit(tx,actor.id,'document.archive','BusinessDocument',id,{kind:old.kind,reference:old.reference});
-  return {id,archived:true};
+  return {id,archived:true,saleId,documentIds,excludedPaidAmount:paidAmount};
  });
 }

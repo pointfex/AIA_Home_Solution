@@ -24,6 +24,138 @@ import {workspaceModules} from '../lib/business/modules.ts';
 import {authenticatorCode,authenticatorStep,base32,verifyAuthenticator} from '../lib/business/totp.ts';
 import {accountAvatarUrl,googleAvatarUrl} from '../lib/business/administration-avatar.ts';
 import {matchesDirectoryView,resolveDirectoryView} from '../lib/business/administration.ts';
+import {applyHomepageSegment, homepageSegmentId, homepageSegmentSchema, preserveHomepageLayout, publicHomepageSegment, readHomepageSegment, readBannerSlides, resolvedHomepageSectionOrder} from '../lib/business/homepage-segments.ts';
+
+test('image carousels preserve legacy images and explicitly clear or reorder their slides', () => {
+  const legacy = { image: '/api/media/old-image', imageAlt: 'Old image' };
+  assert.deepEqual(readBannerSlides(legacy), [{ id: 'legacy-banner', image: legacy.image, alt: legacy.imageAlt }]);
+  assert.deepEqual(readBannerSlides({ ...legacy, slides: [] }), []);
+  const slides = [{ id: 'second', image: '/api/media/two', alt: 'Second' }, { id: 'first', image: '/api/media/one', alt: 'First' }];
+  const parsed = homepageSegmentSchema('future').parse({ futureTheme: { slides } });
+  assert.deepEqual(readBannerSlides(parsed.futureTheme), slides);
+  assert.equal(parsed.futureTheme.heading, '');
+  assert.equal(parsed.futureTheme.body, '');
+  assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [slides[0], slides[0]] } }).success);
+  const maximum = Array.from({ length: 20 }, (_, i) => ({ ...slides[0], id: `slide-${i}` }));
+  assert(homepageSegmentSchema('future').safeParse({ futureTheme: { slides: maximum } }).success);
+  assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [...maximum, { ...slides[0], id: 'slide-21' }] } }).success);
+  assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [{ id: 'unsafe', image: 'https://other.invalid/image.jpg', alt: '' }] } }).success);
+});
+
+test('publishing an image carousel omits empty upload slots, old copy and obsolete images', () => {
+  const image = { id: 'image-one', image: '/api/media/one', alt: 'Banner image' };
+  const content = { heading: 'Old heading', body: 'Old text', cta: { label: 'Old button', href: '/contact' }, image: '/api/media/old-image', slides: [image, { id: 'empty-slot', image: null, alt: '' }] };
+  const projected = publicHomepageSegment('future', { futureTheme: content });
+  assert.deepEqual(projected.futureTheme.slides, [image]);
+  assert.equal(projected.futureTheme.heading, '');
+  assert.equal(projected.futureTheme.body, '');
+  assert.equal(projected.futureTheme.cta, undefined);
+  assert.equal(projected.futureTheme.image, null);
+  assert.equal(content.slides.length, 2);
+  const additional = publicHomepageSegment('banner-extra', { banner: { ...content, visible: true } });
+  assert.deepEqual(additional.banner.slides, [image]);
+  assert.equal(additional.banner.visible, true);
+});
+
+test('banner destinations validate safely and survive draft edits and publication', () => {
+  const slide = { id: 'linked-banner', image: '/api/media/one', alt: 'Browse our products' };
+  for (const href of ['/products?category=lighting#catalog', 'https://example.com/offers']) {
+    const data = homepageSegmentSchema('future').parse({ futureTheme: { slides: [{ ...slide, href }] } });
+    const body = applyHomepageSegment(contentBodySchema.parse({}), 'future', data);
+    assert.equal(readBannerSlides(readHomepageSegment(body, 'future').futureTheme)[0].href, href);
+    assert.equal(publicHomepageSegment('future', data).futureTheme.slides[0].href, href);
+    const extra = homepageSegmentSchema('banner-linked').parse({ banner: { slides: [{ ...slide, href }], visible: true } });
+    assert.equal(publicHomepageSegment('banner-linked', extra).banner.slides[0].href, href);
+  }
+  for (const href of ['javascript:alert(1)', 'data:text/html,unsafe', '//external.invalid', 'http://example.com', 'https://user:password@example.com', '/\\external.invalid', '/bad path', '']) {
+    assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [{ ...slide, href }] } }).success, href);
+  }
+  assert(homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [slide] } }).success, 'Old banners without links remain valid');
+});
+
+test('homepage banners publish independently and keep their image when copy changes', () => {
+  const banner = { heading: 'First banner', body: 'Description', image: '/api/media/banner-image', imageAlt: 'Banner image', visible: true };
+  const first = 'banner-first', second = 'banner-second';
+  const live = contentBodySchema.parse({ homepage: { headline: 'Live hero', futureTheme: { heading: 'Legacy heading', body: 'Legacy body' } } });
+  const withFirst = applyHomepageSegment(live, first, homepageSegmentSchema(first).parse({ banner }));
+  const withSecond = applyHomepageSegment(withFirst, second, { banner: { ...banner, heading: 'Second banner', visible: false } });
+  const changed = applyHomepageSegment(withSecond, first, { banner: { ...readHomepageSegment(withSecond, first).banner, heading: 'Updated heading' } });
+  assert.equal(readHomepageSegment(changed, first).banner.image, banner.image);
+  assert.deepEqual(readHomepageSegment(changed, second), readHomepageSegment(withSecond, second));
+  assert.deepEqual(readHomepageSegment(changed, 'future'), readHomepageSegment(live, 'future'));
+  assert.equal(changed.homepage.headline, 'Live hero');
+  assert.equal(changed.homepage.banners.length, 2);
+  assert.deepEqual(changed.homepage.banners.map(banner => banner.id), [first, second]);
+  const removedImage = applyHomepageSegment(changed, 'future', { futureTheme: { heading: '', body: '', image: null } });
+  assert.deepEqual(readHomepageSegment(removedImage, 'future').futureTheme, { heading: '', body: '', image: null });
+});
+
+test('banners can move between built-in sections while missing drafts leave no placeholder', () => {
+  const id = 'banner-promotion';
+  const fields = { sectionOrder: ['catalogs', id, 'services', 'future'], banners: [{ id, content: { heading: 'Promotion', body: '', visible: true } }] };
+  const order = resolvedHomepageSectionOrder(fields);
+  assert.equal(order.indexOf(id), order.indexOf('catalogs') + 1);
+  assert.equal(order.indexOf('services'), order.indexOf(id) + 1);
+  assert.equal(new Set(order).size, order.length);
+  assert(!resolvedHomepageSectionOrder({ sectionOrder: fields.sectionOrder }).includes(id));
+  const fallback = resolvedHomepageSectionOrder({ banners: fields.banners });
+  assert.equal(fallback.indexOf(id), fallback.indexOf('future') + 1);
+  assert.equal(contentBodySchema.safeParse({ homepage: { sectionOrder: [id, id] } }).success, false);
+});
+
+test('banner segments reject unsafe images, links, duplicate identities and unrelated fields', () => {
+  const id = 'banner-promotion', banner = { heading: 'Promotion', body: '', visible: true };
+  const schema = homepageSegmentSchema(id);
+  assert(schema.safeParse({ banner }).success);
+  assert(schema.safeParse({ banner: { ...banner, heading: '', image: '/api/media/published-image' } }).success);
+  for (const image of ['https://external.invalid/banner.jpg', '/images/../secret.jpg']) assert(!schema.safeParse({ banner: { ...banner, image } }).success);
+  assert(!schema.safeParse({ banner: { ...banner, cta: { label: 'Open', href: 'javascript:alert(1)' } } }).success);
+  assert(!schema.safeParse({ banner, headline: 'Unexpected hero edit' }).success);
+  assert(!schema.safeParse({ banner: { heading: '', body: '', visible: true } }).success);
+  assert(!homepageSegmentId.safeParse('banner-../other').success);
+  assert(!contentBodySchema.safeParse({ homepage: { banners: [{ id, content: banner }, { id, content: banner }] } }).success);
+});
+
+test('homepage segment publishing overlays only that segment on legacy live content', () => {
+  const live = contentBodySchema.parse({
+    heroImage: '/images/hero.webp',
+    homepage: {
+      headline: 'Live hero', footerTagline: 'Live footer',
+      sections: { spaces: { heading: 'Live spaces' }, catalogs: { heading: 'Live catalogs' } },
+      spaces: [{ id: 'kitchen', title: 'Kitchen', description: '', href: '/products', published: true, visible: true, sortOrder: 0 }],
+    },
+  });
+  const draft = contentBodySchema.parse({
+    homepage: { headline: 'Private hero', sections: { spaces: { visible: false }, catalogs: { heading: 'Private catalogs' } }, spaces: [] },
+  });
+  const spaces = homepageSegmentSchema('spaces').parse(readHomepageSegment(draft, 'spaces'));
+  const published = applyHomepageSegment(live, 'spaces', spaces);
+  assert.deepEqual(readHomepageSegment(published, 'spaces'), { setting: { visible: false }, spaces: [] });
+  for (const id of ['catalogs', 'hero', 'footer', 'order']) {
+    assert.deepEqual(readHomepageSegment(published, id), readHomepageSegment(live, id));
+  }
+  assert.equal(homepageSegmentSchema('spaces').safeParse({ ...spaces, headline: 'Private hero' }).success, false);
+  assert.equal(homepageSegmentSchema('catalogs').safeParse(spaces).success, false);
+  assert.deepEqual(applyHomepageSegment(published, 'order', { sectionOrder: ['catalogs', 'spaces'] }).homepage.sections, published.homepage.sections);
+});
+
+test('publishing legacy homepage copy leaves its public layout separate from its saved draft', () => {
+  const legacyPublic = contentBodySchema.parse({ homepage: { headline: 'Live hero' }, heroImage: '/images/live.webp' });
+  const legacyDraft = contentBodySchema.parse({ homepage: { headline: 'Draft hero' }, heroImage: '/images/draft.webp' });
+  const edit = contentBodySchema.parse({ copy: { intro: 'New copy' }, homepage: { headline: 'Unintended layout' } });
+  assert.deepEqual(preserveHomepageLayout(edit, legacyDraft), { ...legacyDraft, copy: edit.copy });
+  assert.deepEqual(preserveHomepageLayout(edit, legacyPublic), { ...legacyPublic, copy: edit.copy });
+});
+
+test('publishing Shop by space keeps draft cards out of the public projection', () => {
+  const card = { id: 'kitchen', title: 'Kitchen', description: '', href: '/products', visible: true, sortOrder: 0 };
+  const live = { ...card, published: true };
+  const draft = { ...card, id: 'bedroom', published: false };
+  const segment = { setting: { heading: 'Spaces' }, spaces: [live, draft] };
+  assert.deepEqual(publicHomepageSegment('spaces', segment), { setting: segment.setting, spaces: [live] });
+  assert.deepEqual(segment.spaces, [live, draft]);
+  assert.deepEqual(publicHomepageSegment('spaces', { spaces: [] }), { spaces: [] });
+});
 test('authenticator rotation follows RFC 6238 SHA-1 vectors and Base32 encoding',()=>{assert.equal(base32(Buffer.from('foo')),'MZXW6');assert.equal(authenticatorCode('12345678901234567890',59000),'287082');assert.equal(authenticatorCode('12345678901234567890',1111111109000),'081804');assert.equal(verifyAuthenticator('12345678901234567890','287082',59000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',89000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',120000),false);assert.equal(verifyAuthenticator('12345678901234567890','28708a',59000),false);});
 const staff={id:'test-only',active:true,root:false,customerOnly:false,roles:['TEST ONLY'],allowed:['products.view'],denied:[]};
 test('homepage video settings normalize YouTube links, allow clearing, and reject other destinations',()=>{

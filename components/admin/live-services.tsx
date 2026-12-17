@@ -14,7 +14,7 @@ import type {CategoryRow} from './live-catalog';
 import {Button,Empty,Field,useDialogFocus} from './ui';
 
 type Draft=z.infer<typeof serviceInput>;
-type Row={id:string;revision:number;categoryId:string;status:string;draft:Draft['editorial'];products:{productId:string}[]};
+type Row={id:string;revision:number;sortOrder:number;categoryId:string;status:string;draft:Draft['editorial'];products:{productId:string}[]};
 type StatusFilter='all'|'published'|'draft';
 
 function slugify(value:string){
@@ -44,7 +44,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
   activeCategories.map(c=>[c.id,c.translations.find(t=>t.locale==='en')?.name||c.slug]),
  );
 
- const list=(remote.data??[]).filter(row=>row.status!=='ARCHIVED');
+ const list=(remote.data??[]).filter(row=>row.status!=='ARCHIVED').sort((a,b)=>a.sortOrder-b.sortOrder||a.id.localeCompare(b.id));
  const publishedCount=list.filter(row=>row.status==='PUBLISHED').length;
 
  const normalizedQuery=query.trim().toLowerCase();
@@ -65,6 +65,23 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
   setQuery('');
   setStatusFilter('all');
   setCategoryFilter('all');
+ }
+
+ async function moveService(row:Row,direction:'up'|'down'){
+  if(busy||busyRowId||remote.loading)return;
+  setBusy(true);
+  try{
+   const changes=await api<{id:string;sortOrder:number;revision:number}[]>('services/reorder','POST',{id:row.id,revision:row.revision,direction});
+   const order=new Map(changes.map(item=>[item.id,item]));
+   remote.setData(current=>current?.map(item=>({...item,...order.get(item.id)}))??null);
+   router.refresh();
+   notify('Service order saved.');
+  }catch(e){
+   notify(formatAdminError(e));
+   remote.reload();
+  }finally{
+   setBusy(false);
+  }
  }
 
  function open(row?:Row){
@@ -341,7 +358,7 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
       <div className="a-works-list">
        {visibleList.map(row=>{
         const isPublished=row.status==='PUBLISHED';
-        const rowBusy=busyRowId===row.id;
+        const rowBusy=busy||busyRowId===row.id;
         const title=row.draft?.name.en||row.id;
         const description=row.draft?.description.en?.trim()||'';
         const categoryLabel=categoryNames.get(row.categoryId)||'';
@@ -380,6 +397,10 @@ export function LiveServices({actor,notify}:{actor:AccessProfile;notify:(s:strin
            {description&&<p className="a-work-desc">{description}</p>}
           </div>
           <div className="a-register-actions a-work-actions">
+           {canUpdate&&<>
+            <button type="button" className="a-button a-button-secondary" aria-label={`Move ${title} up`} disabled={busy||Boolean(busyRowId)||remote.loading||isFiltering||list[0]?.id===row.id} onClick={()=>void moveService(row,'up')}>↑</button>
+            <button type="button" className="a-button a-button-secondary" aria-label={`Move ${title} down`} disabled={busy||Boolean(busyRowId)||remote.loading||isFiltering||list[list.length-1]?.id===row.id} onClick={()=>void moveService(row,'down')}>↓</button>
+           </>}
            <Button secondary disabled={rowBusy||!canUpdate} onClick={()=>open(row)}>Edit</Button>
            <Button secondary={isPublished} disabled={rowBusy||!canPublish} onClick={()=>confirmPublish(row)}>{isPublished?'Unpublish':'Publish'}</Button>
            <Button secondary danger disabled={rowBusy||!canArchive} onClick={()=>confirmDelete(row)}>Delete</Button>

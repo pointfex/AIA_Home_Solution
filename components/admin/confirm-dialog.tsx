@@ -17,7 +17,8 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "primary" | "danger";
-  onConfirm: () => void | Promise<void>;
+  reasonRequired?: boolean;
+  onConfirm: (reason: string) => void | Promise<void>;
   onCancel?: () => void;
 };
 
@@ -30,6 +31,9 @@ export function ConfirmDialog({
   busyLabel = "Please wait…",
   variant = "primary",
   busy = false,
+  reasonRequired = false,
+  reason = "",
+  onReasonChange,
   onConfirm,
   onCancel,
 }: {
@@ -41,6 +45,9 @@ export function ConfirmDialog({
   busyLabel?: string;
   variant?: "primary" | "danger";
   busy?: boolean;
+  reasonRequired?: boolean;
+  reason?: string;
+  onReasonChange?: (value:string) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -78,6 +85,7 @@ export function ConfirmDialog({
         </header>
         <div className="a-confirm-body">
           <p id={messageId}>{message}</p>
+          {reasonRequired&&<label className="a-wide">Reason for deletion<textarea name="deleteReason" rows={3} maxLength={500} value={reason} onChange={event=>onReasonChange?.(event.target.value)} placeholder="Explain why this order is being removed from the accounts" required /></label>}
         </div>
         <footer className="a-modal-footer a-confirm-actions">
           <Button secondary disabled={busy} onClick={onCancel}>
@@ -86,7 +94,7 @@ export function ConfirmDialog({
           <button
             type="button"
             className={`a-button ${variant === "danger" ? "a-button-danger" : ""}`}
-            disabled={busy}
+            disabled={busy||(reasonRequired&&reason.trim().length<5)}
             onClick={onConfirm}
           >
             {busy ? busyLabel : confirmLabel}
@@ -113,8 +121,10 @@ export function useConfirm() {
 export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<ConfirmOptions | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState("");
 
   const openConfirm = useCallback((options: ConfirmOptions) => {
+    setReason("");
     setPending(options);
   }, []);
 
@@ -122,7 +132,7 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     if (!pending || busy) return;
     setBusy(true);
     try {
-      await pending.onConfirm();
+      await pending.onConfirm(reason.trim());
     } finally {
       setBusy(false);
       setPending(null);
@@ -140,6 +150,9 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
         cancelLabel={pending?.cancelLabel}
         variant={pending?.variant}
         busy={busy}
+        reasonRequired={pending?.reasonRequired}
+        reason={reason}
+        onReasonChange={setReason}
         onConfirm={() => void handleConfirm()}
         onCancel={() => {
           if (!busy) {

@@ -5,7 +5,7 @@ import {Prisma} from "@prisma/client";
 import {prisma} from "@/lib/prisma";
 import {hasAccess,primaryRole} from "@/lib/business/access";
 import {authorize,principal,HttpError,requireOrigin,jsonBody} from "@/lib/server/security";
-import {listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory,savePublicPriceVisibility,saveProductPriceVisibility} from "@/lib/server/catalog";
+import {reorderCatalog,listProducts,saveProduct,productState,saveCategory,adjustStock,archiveCategory,savePublicPriceVisibility,saveProductPriceVisibility} from "@/lib/server/catalog";
 import {saveContent,publishContent,archiveContent,reorderContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
 import {administrationMutation,MFA_SETUP_PATH} from "@/lib/server/administration-step-up";
 import {accountStatus} from "@/lib/business/administration";
@@ -26,6 +26,7 @@ import {orderStatus} from '@/lib/business/order-status';
 import {businessReport,businessReportOverview} from '@/lib/server/reports';
 import {isReportKind,reportCsv,reportRange,validateReportFilters,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
+import {paymentMethodOptions} from '@/lib/business/payment-methods';
 import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
 const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
 const operationalCategory={NOT:{slug:{startsWith:'local-qa-'}}};
@@ -110,7 +111,7 @@ async function handle(request:Request,{params}:Context) {
         case 'system-status':{await prisma.databaseHealthCheck.count();const pdfEndpoint=process.env.AIA_PDF_BROWSER_WS;result={database:true,storageDriver:process.env.AIA_STORAGE_DRIVER||'unconfigured',storageVerification:process.env.AIA_STORAGE_PRIVATE_VERIFIED==='true',remotePdfConfigured:!!pdfEndpoint&&(!pdfEndpoint.startsWith('wss://api.cloudflare.com/')||!!process.env.AIA_PDF_BROWSER_TOKEN),localPdfOnly:process.env.AIA_STORAGE_DRIVER==='local',mfaEnabled:process.env.AIA_MFA_ENABLED==='true',productionAuthVerified:process.env.AIA_PRODUCTION_AUTH_VERIFIED==='true',automaticMigrations:false,backups:'Operator-managed private backups; no database reset or automatic restore.'};break;}
         case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined,limit:Number(url.searchParams.get('limit'))||undefined});break;
         case "categories":result=await prisma.category.findMany({where:operationalCategory,include:{translations:true,_count:{select:{products:{where:{archivedAt:null}},services:{where:{status:{not:"ARCHIVED"}}},children:{where:{status:{not:"ARCHIVED"}}}}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200});break;
-        case "services":result=await prisma.service.findMany({where:{status:{not:"ARCHIVED"},...(q?{OR:[{slug:{contains:q,mode:'insensitive'}},{translations:{some:{name:{contains:q,mode:'insensitive'}}}}]}:{})},include:{translations:true,products:true},orderBy:{id:"asc"},skip,take:100});break;
+        case "services":result=await prisma.service.findMany({where:{status:{not:"ARCHIVED"},...(q?{OR:[{slug:{contains:q,mode:'insensitive'}},{translations:{some:{name:{contains:q,mode:'insensitive'}}}}]}:{})},include:{translations:true,products:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],skip,take:100});break;
         case "projects":case "content":result=id?await prisma.contentEntry.findUnique({where:{id},include:{translations:true,revisions:{orderBy:{revision:"desc"},take:10}}}):await prisma.contentEntry.findMany({where:{status:{not:"ARCHIVED"},...(resource==="projects"?{kind:"PROJECT" as const}:{kind:url.searchParams.get("kind")==="CAREER"?"CAREER" as const:"PAGE" as const}),...(url.searchParams.get("slug")?{slug:url.searchParams.get("slug")!}:{})},include:{translations:true},orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}],skip:(page-1)*500,take:500});break;
         case "company":result=await prisma.companySettings.findUnique({where:{id:"company"}});break;
         case "roles":result=await prisma.role.findMany({where:{NOT:{OR:['local-qa-','browser-qa-','mfa-qa-'].map(prefix=>({name:{startsWith:prefix}}))}},include:{permissions:true},orderBy:{name:"asc"},take:100});break;
@@ -230,7 +231,7 @@ async function handle(request:Request,{params}:Context) {
           }
           const orderId=url.searchParams.get("id");
           const where:Prisma.SaleWhereInput={
-            demoScope:null,state:{in:["COMMITTED","VOIDED"]},
+            demoScope:null,state:"COMMITTED",
             ...(q?await saleSearchWhere(q,actor.kind!=="STAFF"):{}),
             ...(orderId?{id:orderId}:{}),
           };
@@ -243,17 +244,17 @@ async function handle(request:Request,{params}:Context) {
             });
             result=rows.map(({items,...row})=>({...row,fulfilmentStatus:orderStatus(row.state,items)}));
           }else{
-            const rows=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+            const rows=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{}),...(hasAccess(actor,"documents.archive")?{documents:{select:{kind:true,documentVersion:{select:{documentId:true}}}}}:{})}});
             result=rows.map(row=>({...row,fulfilmentStatus:orderStatus(row.state,row.items)}));
           }
           break;
         }
-        case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:true},orderBy:{receivedAt:"desc"},skip,take:20});break;
-        case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
+        case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,allocations:{some:{sale:{state:'COMMITTED',demoScope:null}}},...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:{where:{sale:{state:'COMMITTED'}},select:{saleId:true,amount:true}}},orderBy:{receivedAt:"desc"},skip,take:20});break;
+        case "payment-methods":result=paymentMethodOptions(await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30}));break;
         case "documents":{
           const kind=url.searchParams.get('kind');
-          if(kind&&!['MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
-          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind?{kind}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
+          if(kind&&!['SALE','MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
+          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind==='SALE'?{kind:{in:['MEMO','INVOICE'] as const}}:kind?{kind:kind as 'MEMO'|'INVOICE'|'RECEIPT'|'CHALLAN'|'LETTER'}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
           const openDocIds=docs.filter(d=>(d.kind==='MEMO'||d.kind==='INVOICE')&&!d.versions[0]?.commercial).map(d=>d.id);
           const deductedByDoc=new Map<string,Record<string,string>>();
           if(openDocIds.length){
@@ -294,7 +295,7 @@ async function handle(request:Request,{params}:Context) {
           result=publicImages?{items:rows.slice(0,20),hasNext:rows.length>20}:rows;
           break;
         }
-        case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");if(id==="history")return Response.json(await activityHistory(url.searchParams),{headers:privateHeaders});result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
+        case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");if(id==="history")return Response.json(await activityHistory(url.searchParams),{headers:privateHeaders});result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,metadata:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
         default:throw new HttpError(404,"MODULE_NOT_CONNECTED");
       }
     } else {
@@ -306,11 +307,11 @@ async function handle(request:Request,{params}:Context) {
       switch(resource) {
         case 'document-settings':result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveDocumentSettings(tx,actor.id,input));break;
         case "products":result=action==="price-visibility"?(id==="settings"?await savePublicPriceVisibility(actor,body):await saveProductPriceVisibility(actor,id!,body)):id&&action?await productState(actor,id,revisionInput.parse(body).revision,action==="publish"?"PUBLISHED":action==="archive"?"ARCHIVED":"DRAFT"):await saveProduct(actor,body);break;
-        case "categories":result=id&&action?await archiveCategory(actor,id,revisionInput.parse(body).revision):await saveCategory(actor,body);break;
+        case "categories":if(id==="reorder"&&!action){result=await reorderCatalog(actor,"categories",body);break;}result=id&&action?await archiveCategory(actor,id,revisionInput.parse(body).revision):await saveCategory(actor,body);break;
         case "customers":result=await customerAction(actor,id,action,body);break;
         case "inventory":result=action==='threshold'?await saveReorderPoint(actor,id,body):await adjustStock(actor,body);break;
         case "projects":case "content":if(id==="reorder"&&!action){result=await reorderContent(actor,body);break;}if(resource==="projects"&&!action&&body.kind!=="PROJECT")throw new HttpError(422,"PROJECT_REQUIRED");if(resource==="content"&&!action&&body.kind==="PROJECT")await authorize(`projects.${body.id?"update":"create"}`,request.headers);result=id&&action==="archive"?await archiveContent(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishContent(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveContent(actor.id,body);break;
-        case "services":result=action==='archive'?await archiveService(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishService(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveService(actor.id,body);break;
+        case "services":if(id==="reorder"&&!action){result=await reorderCatalog(actor,"services",body);break;}result=action==='archive'?await archiveService(actor.id,id,revisionInput.parse(body).revision):id&&action?await publishService(actor.id,id,revisionInput.parse(body).revision,action==="publish"):await saveService(actor.id,body);break;
         case "company":await authorize("company.update",request.headers);if(action==="publish"&&!hasAccess(actor,"company.publish"))throw new HttpError(403,"PUBLISH_PERMISSION_REQUIRED");result=await administrationMutation(actor,request.headers,body,(tx,input)=>saveCompany(tx,actor.id,input,action==="publish"));break;
         case "invitations":result=await administrationMutation(actor,request.headers,body,(tx,input)=>inviteStaff(tx,actor,input));break;
         case "users":case "staff":result=await administrationMutation(actor,request.headers,body,(tx,input)=>updateAccess(tx,actor,input));break;
