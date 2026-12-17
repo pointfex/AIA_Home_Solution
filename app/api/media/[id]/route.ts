@@ -1,5 +1,5 @@
 import {prisma} from '@/lib/prisma';
-import {authorize,HttpError} from '@/lib/server/security';
+import {authorize,principal,HttpError} from '@/lib/server/security';
 import {getObject,digest} from '@/lib/server/object-storage';
 export async function GET(request:Request,{params}:{params:Promise<{id:string}>}){
  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -7,6 +7,7 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
   if(asset.resumes.length||asset.objectKey.startsWith('resumes/')){await authorize('applications.view',request.headers);await authorize('applications.export',request.headers);}
   else if(asset.creditNotes.length){const actor=await authorize('returns.view',request.headers);await authorize('returns.export',request.headers);if((asset.alt as {rootOnly?:boolean}).rootOnly&&!actor.root)throw new HttpError(403,'ROOT_REQUIRED');}
   else if(asset.documents.length){const doc=asset.documents[0],scope=doc.quotationVersionId?'quotations':'documents',actor=await authorize(`${scope}.view`,request.headers);await authorize(`${scope}.export`,request.headers);if((asset.alt as {rootOnly?:boolean}).rootOnly&&!actor.root)throw new HttpError(403,'ROOT_REQUIRED');}
+  else if(asset.objectKey.startsWith('avatars/')){const actor=await principal(request.headers);if(!actor)throw new HttpError(401,'AUTHENTICATION_REQUIRED');if(actor.customerOnly)throw new HttpError(403,'PERMISSION_DENIED');}
   else if(asset.visibility!=='PUBLIC')await authorize('media.view',request.headers);
   const extensions=new Map([['image/webp','webp'],['image/png','png'],['image/jpeg','jpg'],['application/pdf','pdf'],['text/plain','txt']]);const ext=extensions.get(asset.mimeType);if(!ext)throw new HttpError(404,'FILE_NOT_FOUND');
   const bytes=await getObject(asset.objectKey,asset.bucket);if(digest(bytes)!==asset.sha256)throw new HttpError(503,'FILE_INTEGRITY_FAILED');

@@ -59,7 +59,7 @@ export function createS3Client(config: Extract<ReturnType<typeof storageConfigur
 }
 
 function localPath(key: string) {
-  if (!/^(images|documents|resumes)\/[a-f0-9-]+\.(webp|pdf|txt)$/.test(key)) {
+  if (!/^(images|documents|resumes|avatars)\/[a-f0-9-]+\.(webp|pdf|txt)$/.test(key)) {
     throw Error('INVALID_OBJECT_KEY');
   }
   return path.join(process.cwd(), '.media', 'objects', key);

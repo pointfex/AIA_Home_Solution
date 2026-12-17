@@ -1,82 +1,193 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import {usePathname} from 'next/navigation';
-import {CustomerProfile} from './customer-profile';
+import { usePathname } from 'next/navigation';
+import { CustomerProfile } from './customer-profile';
+import { CustomerHistory, type CustomerQuotationSummary } from './customer-history';
 import { Brand } from '@/components/site/brand';
 import { ConfirmDialog } from '@/components/admin/confirm-dialog';
 import { DocumentPreview } from '@/components/admin/ui';
 import { authClient } from '@/lib/auth-client';
 import { dictionaries, href, type Locale } from '@/lib/i18n';
+import {Icon} from '@/components/ui/icon';
 import { ThemeToggle } from '@/components/site/theme-toggle';
-type Grant = { id: string; canAccept: boolean; quotationVersion: { id: string; status: string; total: string; validUntil: string|null; quotation: { number: string | null } } };
+
 const portalErrors: Record<string, string> = {
-  AUTHENTICATION_REQUIRED: "Your session has expired. Sign in again to view your quotations.",
-  CUSTOMER_ACCOUNT_REQUIRED: "Sign in with a customer account to view your quotations.",
+  AUTHENTICATION_REQUIRED: "Your session has expired. Sign in again to view your account.",
+  CUSTOMER_ACCOUNT_REQUIRED: "Sign in with a customer account to view this dashboard.",
   QUOTATION_NOT_AVAILABLE: "This quotation is no longer available in your account.",
-  QUOTATION_REPLACED: "A newer quotation revision exists. Refresh your quotations or contact us.",
+  QUOTATION_REPLACED: "A newer quotation revision exists. Contact us for the latest copy.",
   QUOTATION_EXPIRED: "This quotation has expired. Contact us for an updated offer.",
   PRIVATE_IDENTITY_DOCUMENT_RESTRICTED: "This quotation cannot be displayed. Contact us for a copy.",
 };
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "C";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 export function CustomerAccount({ locale, identity }: { locale: Locale; identity: string }) {
-  const profilePage=usePathname()==='/account/profile';
-  const [accountName,setAccountName]=useState(identity);
+  const pathname=usePathname();
+  const profilePage = pathname === '/account/profile';
+  const [menuPath,setMenuPath]=useState<string|null>(null);
+  const menuOpen=menuPath===pathname;
+  const navigationId=useId();
+  const headerRef=useRef<HTMLElement>(null),menuTrigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    const close=(event:PointerEvent)=>{if(!menuOpen||document.querySelector('[aria-modal="true"]'))return;if(event.target instanceof Node&&!headerRef.current?.contains(event.target))setMenuPath(null);};
+    const desktop=window.matchMedia('(min-width:1024px)');
+    const resize=()=>{if(desktop.matches)setMenuPath(null);};
+    const navigate=()=>setMenuPath(null);
+    document.addEventListener('pointerdown',close);desktop.addEventListener('change',resize);window.addEventListener('popstate',navigate);
+    return()=>{document.removeEventListener('pointerdown',close);desktop.removeEventListener('change',resize);window.removeEventListener('popstate',navigate);};
+  },[menuOpen]);
+  const [accountName, setAccountName] = useState(identity);
   const home = href(locale);
   const request = href(locale, 'request');
-  const browseLabel = ('Browse Catalog');
+  const browseLabel = 'Browse Catalog';
   const requestLabel = dictionaries[locale].quotation;
-  const signOutLabel = ('Sign out');
-  const [quotations, setQuotations] = useState<Grant[] | null>(null);
+  const signOutLabel = 'Sign out';
+  const [quotations, setQuotations] = useState<CustomerQuotationSummary[] | null>(null);
+  const [historySummary, setHistorySummary] = useState<{
+    orders: number;
+    requests: number;
+    deliveredOrders: number;
+    loaded: boolean;
+  }>({ orders: 0, requests: 0, deliveredOrders: 0, loaded: false });
   const [error, setError] = useState('');
-  const [actionError,setActionError]=useState('');
+  const [actionError, setActionError] = useState('');
   const [html, setHtml] = useState('');
   const [opening, setOpening] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [loadedKey,setLoadedKey]=useState(-1);
-  const refreshing=loadedKey!==reloadKey;
-  const [acceptId,setAcceptId]=useState<string|null>(null),[accepting,setAccepting]=useState(false);
-  const displayedVersion=useRef<string|null>(null);
+  const [acceptId, setAcceptId] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState(false);
+  const displayedVersion = useRef<string | null>(null);
   const preview = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  const handleSummaryChange = useCallback(
+    (summary: { orders: number; requests: number; deliveredOrders: number; loaded: boolean }) => {
+      setHistorySummary(summary);
+    },
+    [],
+  );
+
   useEffect(() => {
-    if(profilePage)return;
-    let active = true;const controller=new AbortController();
-    fetch('/api/portal', { cache: 'no-store',signal:controller.signal })
+    if (profilePage) return;
+    let active = true;
+    const controller = new AbortController();
+    fetch('/api/portal', { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-          if(active&&(response.status===401||response.status===403)){setQuotations(null);setHtml('');displayedVersion.current=null;}
+          if (active && (response.status === 401 || response.status === 403)) {
+            setQuotations(null);
+            setHtml('');
+            displayedVersion.current = null;
+          }
           throw Error(portalErrors[data.error] || 'Could not load your quotations. Please try again.');
         }
-        if (active){setQuotations(data);setError('');if(displayedVersion.current&&!data.some((grant:Grant)=>grant.quotationVersion.id===displayedVersion.current)){setHtml('');displayedVersion.current=null;}}
+        if (active) {
+          setQuotations(data);
+          setError('');
+          if (
+            displayedVersion.current &&
+            !data.some((grant: CustomerQuotationSummary) => grant.quotationVersion.id === displayedVersion.current)
+          ) {
+            setHtml('');
+            displayedVersion.current = null;
+          }
+        }
       })
       .catch((e) => {
-        if (active&&e.name!=='AbortError') setError(e instanceof TypeError ? 'Could not connect. Check your connection and try again.' : e.message);
-      }).finally(()=>{if(active)setLoadedKey(reloadKey);});
+        if (active && e.name !== 'AbortError') {
+          setError(
+            e instanceof TypeError
+              ? 'Could not connect. Check your connection and try again.'
+              : e.message,
+          );
+        }
+      });
     return () => {
-      active = false;controller.abort();
+      active = false;
+      controller.abort();
     };
-  }, [reloadKey,profilePage]);
-  useEffect(()=>{if(profilePage)return;const refresh=()=>{if(document.visibilityState==='visible')setReloadKey(key=>key+1);};const timer=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[profilePage]);
-  async function acceptQuotation(){if(!acceptId||accepting)return;setAccepting(true);setActionError('');try{const response=await fetch('/api/portal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({versionId:acceptId,confirm:true})});const data=await response.json();if(!response.ok)throw Error(portalErrors[data.error]||'Could not accept this quotation. Please try again.');setAcceptId(null);setReloadKey(key=>key+1);}catch(error){setActionError((error as Error).message);setAcceptId(null);setReloadKey(key=>key+1);}finally{setAccepting(false);}}
+  }, [reloadKey, profilePage]);
+
   useEffect(() => {
-    if (html) preview.current?.focus();
+    if (profilePage) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setReloadKey((key) => key + 1);
+    };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [profilePage]);
+
+  async function acceptQuotation() {
+    if (!acceptId || accepting) return;
+    setAccepting(true);
+    setActionError('');
+    try {
+      const response = await fetch('/api/portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ versionId: acceptId, confirm: true }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw Error(portalErrors[data.error] || 'Could not accept this quotation. Please try again.');
+      }
+      setAcceptId(null);
+      setReloadKey((key) => key + 1);
+    } catch (e) {
+      setActionError((e as Error).message);
+      setAcceptId(null);
+      setReloadKey((key) => key + 1);
+    } finally {
+      setAccepting(false);
+    }
+  }
+
+  useEffect(() => {
+    if (html) {
+      preview.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      preview.current?.focus({ preventScroll: true });
+    }
   }, [html]);
-  async function open(id: string, button: HTMLButtonElement) {
+
+  async function openQuotation(id: string, button: HTMLButtonElement) {
     if (opening) return;
     opener.current = button;
     setActionError('');
     setHtml('');
     setOpening(id);
     try {
-      const response = await fetch('/api/portal?version=' + encodeURIComponent(id) + '&lang=' + locale, { cache: 'no-store' });
+      const response = await fetch(
+        '/api/portal?version=' + encodeURIComponent(id) + '&lang=' + locale,
+        { cache: 'no-store' },
+      );
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(portalErrors[data.error] || 'Could not open this quotation. Please try again.');
-      displayedVersion.current=id;setHtml(data.html);
+      if (!response.ok) {
+        throw Error(portalErrors[data.error] || 'Could not open this quotation. Please try again.');
+      }
+      displayedVersion.current = id;
+      setHtml(data.html);
     } catch (e) {
-      setActionError(e instanceof TypeError ? 'Could not connect. Check your connection and try again.' : (e as Error).message);
+      setActionError(
+        e instanceof TypeError
+          ? 'Could not connect. Check your connection and try again.'
+          : (e as Error).message,
+      );
     } finally {
       setOpening(null);
     }
@@ -91,119 +202,178 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
       if (result.error) throw result.error;
       location.replace(href(locale, 'login'));
     } catch {
-      setError(('Sign out failed.'));
+      setError('Sign out failed.');
       setSigningOut(false);
       setSignOutConfirm(false);
     }
   }
 
-  // Shared quotations can be issued, sent, viewed, or accepted.
-  const approved = quotations?.filter(({ quotationVersion }) => quotationVersion.status === 'ACCEPTED').length;
+  const acceptedCount = quotations?.filter(({ quotationVersion }) => quotationVersion.status === 'ACCEPTED').length;
   const metrics = [
+    { label: 'Orders', count: historySummary.loaded ? historySummary.orders : undefined },
+    { label: 'Requests & consultations', count: historySummary.loaded ? historySummary.requests : undefined },
     { label: 'Shared quotations', count: quotations?.length },
-    { label: 'Awaiting acceptance', count: quotations?.filter(quote=>quote.canAccept).length },
-    { label: 'Accepted quotations', count: approved },
+    {
+      label: 'Accepted & delivered',
+      count:
+        quotations !== null && historySummary.loaded
+          ? (acceptedCount ?? 0) + historySummary.deliveredOrders
+          : undefined,
+    },
   ];
 
   return (
     <div className="customer-portal" lang={locale}>
-      <header className="border-b border-(--border) bg-(--surface)">
-        <div className="shell flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+      <header ref={headerRef} className="customer-topbar" onKeyDown={event=>{if(event.key==='Escape'&&menuOpen){setMenuPath(null);menuTrigger.current?.focus();}}}>
+        <div className="shell customer-topbar-inner">
           <Brand locale={locale} />
-          <nav aria-label="Customer portal" className="order-last flex basis-full flex-wrap items-center gap-x-5 gap-y-2 text-sm lg:order-0 lg:basis-auto [&_a]:min-h-11">
-            <Link aria-current={profilePage?undefined:'page'} className="text-link" href={href(locale, 'account')}>{('Dashboard')}</Link>
-            <Link className="text-link" href={home}>{browseLabel}</Link>
-            <Link className="text-link" href={request}>{requestLabel}</Link>
+          <button ref={menuTrigger} type="button" className="button button-outline customer-menu-toggle" aria-expanded={menuOpen} aria-controls={navigationId} aria-label={menuOpen?'Close account menu':'Open account menu'} onClick={()=>setMenuPath(menuOpen?null:pathname)}><Icon name={menuOpen?'close':'menu'}/><span>Menu</span></button>
+          <div id={navigationId} className="customer-navigation" data-open={menuOpen} onClick={event=>{if(event.target instanceof Element&&event.target.closest('a'))setMenuPath(null);}}>
+          <nav aria-label="Customer portal" className="customer-nav">
+            <Link aria-current={profilePage ? undefined : 'page'} href={href(locale, 'account')}>
+              Dashboard
+            </Link>
+            <Link aria-current={profilePage ? 'page' : undefined} href="/account/profile">
+              My Profile
+            </Link>
+            <Link href={home}>{browseLabel}</Link>
+            <Link href={request}>{requestLabel}</Link>
           </nav>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <Link aria-label="View your profile" aria-current={profilePage?'page':undefined} href="/account/profile" className="text-link max-w-56 text-sm wrap-anywhere">{accountName || 'Your profile'}</Link>
+          <div className="customer-topbar-tools">
+            <Link
+              aria-label="View your profile"
+              aria-current={profilePage ? 'page' : undefined}
+              href="/account/profile"
+              className="customer-account-pill"
+            >
+              <span className="customer-avatar-chip" aria-hidden="true">
+                {initials(accountName)}
+              </span>
+              <span className="customer-account-name">{accountName || 'Your profile'}</span>
+            </Link>
             <ThemeToggle className="button button-outline" />
-            <button type="button" className="button button-outline" disabled={signingOut} onClick={() => setSignOutConfirm(true)}>
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={signingOut}
+              onClick={() => setSignOutConfirm(true)}
+            >
               {signOutLabel}
             </button>
+          </div>
           </div>
         </div>
       </header>
       <main id="main-content" className="shell customer-workspace">
-        {profilePage&&error&&<p role="alert" className="notice security-alert">{error}</p>}
-        {profilePage?<CustomerProfile onSaved={setAccountName}/>:<>
-        <div className="customer-intro">
-          <div>
-            <h1>Customer dashboard</h1>
-            <p>View, download, and print quotations shared with your account.</p>
-          </div>
-          <Link className="button button-gold" href={request}>{requestLabel}</Link>
-        </div>
-        <div className="security-actions"><button type="button" className="button button-outline" disabled={refreshing} onClick={()=>setReloadKey(key=>key+1)}>{refreshing?"Refreshing…":"Refresh quotations"}</button></div>
-        <dl aria-label="Quotation summary" className="customer-metrics">
-          {metrics.map(({ label, count }) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{count?.toLocaleString(locale) ?? '—'}</dd>
-            </div>
-          ))}
-        </dl>
-        {(error||actionError) && <div className="security-card">
-          <p role="alert" className="notice security-alert">{actionError||error}</p>
-          {error&&quotations&&<p className="security-note">Showing your last loaded quotations. They may have changed; refresh to try again.</p>}
-          {!quotations && <button type="button" className="button button-outline" onClick={() => {
-            setError('');
-            setReloadKey((key) => key + 1);
-          }}>Retry loading quotations</button>}
-        </div>}
-        <section className="customer-quotations" aria-labelledby="account-quotations-heading">
-          <h2 id="account-quotations-heading">Your quotations</h2>
-          {!quotations && !error && <p role="status">{('Loading…')}</p>}
-          {quotations?.length === 0 && (
-            <div className="security-card">
-              <h3>{('No quotations yet')}</h3>
-              <p className="security-note">
-                {('Issued quotations shared with your account will appear here.')}
-              </p>
-              <div className="security-actions">
-                <Link className="button button-gold" href={request}>{requestLabel}</Link>
-                <Link className="button button-outline" href={home}>{browseLabel}</Link>
+        {profilePage && error && (
+          <p role="alert" className="notice security-alert">
+            {error}
+          </p>
+        )}
+        {profilePage ? (
+          <CustomerProfile onSaved={setAccountName} />
+        ) : (
+          <div className="customer-stack">
+            <section className="customer-intro" aria-label="Account overview">
+              <div>
+                <div className="customer-intro-kicker">
+                  <span className="customer-overline">AIA CUSTOMER PORTAL</span>
+                  <span className="customer-connected-pill">Connected</span>
+                </div>
+                <h1>Customer Dashboard</h1>
+                <p>
+                  Track your orders, quotation requests, consultations, and shared quotations with live status updates.
+                </p>
               </div>
-            </div>
-          )}
-          {quotations?.map(({ id, canAccept, quotationVersion: version }) => (
-            <section className="customer-quotation" key={id}>
-              <h3>{version.quotation.number || 'Quotation'}</h3>
-              <dl className="mt-2 flex flex-wrap gap-3">
-                <div><dt className="sr-only">Status</dt><dd className="customer-status" data-status={version.status}>{version.status.replaceAll('_', ' ').toLowerCase()}</dd></div>
-                <div><dt className="sr-only">Total</dt><dd className="py-1 text-sm tabular-nums">BDT {version.total}</dd></div>
-                {version.validUntil&&<div><dt className="sr-only">Valid until</dt><dd className="py-1 text-sm">Valid until {version.validUntil.slice(0,10)}</dd></div>}
-              </dl>
-              <div className="security-actions">
-                <button type="button" className="button button-outline" disabled={opening !== null}
-                  onClick={(event) => void open(version.id, event.currentTarget)}>
-                  {opening === version.id ? 'Opening…' : 'View quotation'}
-                </button>
-                {canAccept&&<button type="button" className="button button-gold" disabled={accepting} onClick={()=>setAcceptId(version.id)}>Accept quotation</button>}
-              </div>
+              <Link className="button button-gold" href={request}>
+                {requestLabel}
+              </Link>
             </section>
-          ))}
-          {opening && <p role="status">Loading quotation…</p>}
-          {html && <div ref={preview} tabIndex={-1} className="mt-5">
-            <DocumentPreview
-              html={html} label="Your issued quotation" presentation="issued"
-              onClose={() => {
-                setHtml('');displayedVersion.current=null;
-                opener.current?.focus({ preventScroll: true });
-              }}
+
+            <dl aria-label="Account summary" className="customer-metrics">
+              {metrics.map(({ label, count }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{count?.toLocaleString(locale) ?? '—'}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {(error || actionError) && (
+              <div className="customer-panel">
+                <p role="alert" className="notice security-alert">
+                  {actionError || error}
+                </p>
+                {!quotations && (
+                  <div className="security-actions">
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={() => {
+                        setError('');
+                        setReloadKey((key) => key + 1);
+                      }}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <CustomerHistory
+              quotations={quotations}
+              reloadKey={reloadKey}
+              requestHref={request}
+              browseHref={home}
+              dashboardHref={href(locale, 'account')}
+              openingQuotationId={opening}
+              acceptingQuotation={accepting}
+              onOpenQuotation={(versionId, trigger) => void openQuotation(versionId, trigger)}
+              onAcceptQuotation={(versionId) => setAcceptId(versionId)}
+              onSummaryChange={handleSummaryChange}
             />
-          </div>}
-        </section>
-        </>}
+
+            {opening && (
+              <p role="status" className="security-note">
+                Loading quotation preview…
+              </p>
+            )}
+            {html && (
+              <div ref={preview} tabIndex={-1} className="customer-preview-box">
+                <DocumentPreview
+                  html={html}
+                  label="Your issued quotation"
+                  presentation="issued"
+                  onClose={() => {
+                    setHtml('');
+                    displayedVersion.current = null;
+                    opener.current?.focus({ preventScroll: true });
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </main>
-      <ConfirmDialog open={!!acceptId} title="Accept this quotation?" message="Confirm that you accept this issued quotation and its terms." confirmLabel="Accept quotation" busy={accepting} onConfirm={()=>void acceptQuotation()} onCancel={()=>{if(!accepting)setAcceptId(null);}}/>
+      <ConfirmDialog
+        open={!!acceptId}
+        title="Accept this quotation?"
+        message="Confirm that you accept this issued quotation and its terms."
+        confirmLabel="Accept quotation"
+        busy={accepting}
+        onConfirm={() => void acceptQuotation()}
+        onCancel={() => {
+          if (!accepting) setAcceptId(null);
+        }}
+      />
       <ConfirmDialog
         open={signOutConfirm}
-        title={('Sign out of your account?')}
-        message={('You will need to sign in again to view your quotations and account dashboard.')}
+        title="Sign out of your account?"
+        message="You will need to sign in again to view your orders, requests, and quotations."
         confirmLabel={signOutLabel}
-        cancelLabel={('Cancel')}
-        busyLabel={(undefined)}
+        cancelLabel="Cancel"
+        busyLabel={undefined}
         variant="danger"
         busy={signingOut}
         onCancel={() => setSignOutConfirm(false)}

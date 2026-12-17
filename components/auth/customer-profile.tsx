@@ -1,36 +1,37 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {customerProfileSchema,type CustomerProfile as Profile} from '@/lib/business/customer-profile';
+import {BrandedLoading} from '@/components/site/branded-loading';
+import {Icon} from '@/components/ui/icon';
+import {CustomerHistory} from './customer-history';
 
 const messages:Record<string,string>={
  AUTHENTICATION_REQUIRED:'Your session has expired. Sign in again to edit your profile.',
  CUSTOMER_ACCOUNT_REQUIRED:'Sign in with a customer account to edit your profile.',
- CURRENT_PASSWORD_REQUIRED:'Enter your current password to change your email or phone.',
- RECENT_SIGN_IN_REQUIRED:'Sign out and sign in again before changing your email or phone.',
+ CONTACT_IMMUTABLE:'Email and phone are locked to your account. Contact us if you need help.',
  PROFILE_CHANGED:'Your profile changed elsewhere. Reload the profile before saving again.',
- CONTACT_UNAVAILABLE:'That email or phone cannot be used. Choose another or contact us.',
+ CONTACT_UNAVAILABLE:'These contact details are unavailable. Contact us for help.',
  CUSTOMER_ARCHIVED:'This customer record is archived. Contact us to update your profile.',
  TRY_AGAIN_LATER:'Too many attempts. Please try again in 15 minutes.',
 };
 export function CustomerProfile({onSaved}:{onSaved:(name:string)=>void}){
- const [profile,setProfile]=useState<Profile|null>(null),[draft,setDraft]=useState<Profile|null>(null);
- const [password,setPassword]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [draft,setDraft]=useState<Profile|null>(null);
+ const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [fields,setFields]=useState<Record<string,string>>({}),[saving,setSaving]=useState(false),[reload,setReload]=useState(0);
  const form=useRef<HTMLFormElement>(null);
  useEffect(()=>{
   const controller=new AbortController();
   fetch('/api/portal/profile',{cache:'no-store',signal:controller.signal}).then(async response=>{
    const data=await response.json();if(!response.ok)throw Error(messages[data.error]||'Could not load your profile. Please try again.');
-   setProfile(data);setDraft(data);setPassword('');setFields({});setNotice('');
+   setDraft(data);setFields({});setNotice('');
   }).catch(error=>{if(error.name!=='AbortError')setError(error.message||'Could not connect. Please try again.');});
   return()=>controller.abort();
  },[reload]);
- const identityChanged=!!draft&&!!profile&&(draft.email.trim().toLowerCase()!==profile.email||customerProfileSchema.shape.phone.safeParse(draft.phone).data!==profile.phone);
  async function save(event:FormEvent){
   event.preventDefault();if(!draft||saving)return;
   setError('');setNotice('');
   const {hasPassword:_,...values}=draft;void _;
-  const result=customerProfileSchema.safeParse({...values,currentPassword:password});
+  const result=customerProfileSchema.safeParse(values);
   if(!result.success){
    setFields(Object.fromEntries(result.error.issues.map(issue=>[String(issue.path[0]),issue.message])));
    requestAnimationFrame(()=>form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());return;
@@ -39,30 +40,45 @@ export function CustomerProfile({onSaved}:{onSaved:(name:string)=>void}){
   try{
    const response=await fetch('/api/portal/profile',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(result.data)});
    const data=await response.json();if(!response.ok){if(data.fields)setFields(Object.fromEntries(Object.entries(data.fields).map(([key,value])=>[key,(value as string[])[0]])));throw Error(messages[data.error]||'Could not save your profile. Please try again.');}
-   setProfile(data);setDraft(data);setPassword('');onSaved(data.name);setNotice(identityChanged?'Profile saved. Use your updated email or phone the next time you sign in. Other sessions have been signed out.':'Profile saved.');
+   setDraft(data);onSaved(data.name);setNotice('Profile saved.');
   }catch(error){setError(error instanceof TypeError?'Could not connect. Your changes are still here; please try again.':(error as Error).message);}
   finally{setSaving(false);}
  }
- return <section className="security-panel" aria-labelledby="customer-profile-heading">
-  <h1 id="customer-profile-heading">Your profile</h1>
-  <p className="security-note">Keep your contact details and primary address up to date.</p>
-  {error&&<p role="alert" className="notice security-alert">{error}</p>}
-  {notice&&<p role="status" className="notice">{notice}</p>}
-  {!draft&&!error&&<p role="status">Loading your profile…</p>}
-  {draft&&<form ref={form} onSubmit={save} noValidate className="security-card max-w-2xl">
-   <fieldset disabled={saving} className="grid">
-    {(['name','email','phone','address'] as const).map(key=><div key={key} className="field">
-     <label className="text-sm" htmlFor={'profile-'+key}>{({name:'Full name',email:'Email',phone:'Phone',address:'Primary address'})[key]}{(key==='email'||key==='address')?' (optional)':''}</label>
-     {key==='address'?<textarea id={'profile-'+key} name={key} autoComplete="street-address" rows={4} maxLength={2000} value={draft[key]} aria-invalid={!!fields[key]} aria-describedby={fields[key]?'profile-'+key+'-error':undefined} onChange={event=>{setDraft({...draft,[key]:event.target.value});setNotice('');}}/>:
-      <input id={'profile-'+key} name={key} autoComplete={key==='name'?'name':key==='phone'?'tel':'email'} type={key==='phone'?'tel':key==='email'?'email':'text'} required={key!=='email'} maxLength={key==='name'?80:key==='email'?254:40} value={draft[key]} aria-invalid={!!fields[key]} aria-describedby={fields[key]?'profile-'+key+'-error':undefined} onChange={event=>{setDraft({...draft,[key]:event.target.value});setNotice('');}}/>}
-     {fields[key]&&<span id={'profile-'+key+'-error'} className="security-note">{fields[key]}</span>}
-    </div>)}
-    <p className="security-note">Your email and phone are also used to sign in. Email changes reset email verification. Issued quotations keep their original contact details.</p>
-    {profile?.hasPassword&&<label className="field" htmlFor="profile-password"><span>Current password{identityChanged?' (required to change email or phone)':' (only needed to change email or phone)'}</span><input id="profile-password" name="currentPassword" type="password" autoComplete="current-password" maxLength={128} required={identityChanged} value={password} onChange={event=>setPassword(event.target.value)}/></label>}
-    {!profile?.hasPassword&&<p className="security-note">To change your email or phone, sign in within the last five minutes.</p>}
-    <div className="security-actions"><button type="submit" className="button button-gold" disabled={saving}>{saving?'Saving…':'Save profile'}</button></div>
-   </fieldset>
-  </form>}
-  {error&&<div className="security-actions"><button type="button" className="button button-outline" disabled={saving} onClick={()=>{setError('');setReload(value=>value+1);}}>Reload profile</button></div>}
- </section>;
+ return <div className="customer-stack" aria-labelledby="customer-profile-heading">
+  <section className="customer-intro">
+   <div>
+    <div className="customer-intro-kicker">
+     <span className="customer-overline">AIA CUSTOMER PORTAL</span>
+     <span className="customer-connected-pill">Profile</span>
+    </div>
+    <h1 id="customer-profile-heading">My Profile</h1>
+    <p>Update your name and address and track all your orders, consultations, and quotations.</p>
+   </div>
+  </section>
+  <section className="customer-panel" aria-label="Account details">
+   <div className="customer-panel-head">
+    <div>
+     <p className="customer-overline">ACCOUNT DETAILS</p>
+     <h2>Personal &amp; contact information</h2>
+    </div>
+   </div>
+   {error&&<p role="alert" className="notice security-alert">{error}</p>}
+   {notice&&<p role="status" className="notice">{notice}</p>}
+   {!draft&&!error&&<BrandedLoading compact/>}
+   {draft&&<form ref={form} onSubmit={save} noValidate className="customer-profile-form">
+    <fieldset disabled={saving} className="customer-profile-grid">
+     {(['name','email','phone','address'] as const).map(key=><div key={key} className={`field${key==='address'?' customer-field-wide':''}`}>
+      <label className="text-sm" htmlFor={'profile-'+key}>{({name:'Full name',email:'Email',phone:'Phone',address:'Primary address'})[key]}{(key==='address')?' (optional)':''}{(key==='email'||key==='phone')&&<span className="customer-contact-lock" aria-hidden="true"><Icon name="lock"/>Locked</span>}</label>
+      {key==='address'?<textarea id={'profile-'+key} name={key} autoComplete="street-address" rows={3} maxLength={2000} value={draft[key]} aria-invalid={!!fields[key]} aria-describedby={fields[key]?'profile-'+key+'-error':undefined} onChange={event=>{setDraft({...draft,[key]:event.target.value});setNotice('');}}/>:
+       <input readOnly={key==='email'||key==='phone'} id={'profile-'+key} name={key} autoComplete={key==='name'?'name':key==='phone'?'tel':'email'} type={key==='phone'?'tel':key==='email'?'email':'text'} required={key!=='email'} maxLength={key==='name'?80:key==='email'?254:40} value={draft[key]} aria-invalid={!!fields[key]} aria-describedby={fields[key]?'profile-'+key+'-error':(key==='email'||key==='phone')?'customer-contact-help':undefined} onChange={event=>{setDraft({...draft,[key]:event.target.value});setNotice('');}}/>}
+      {fields[key]&&<span id={'profile-'+key+'-error'} className="security-note">{fields[key]}</span>}
+     </div>)}
+     <p id="customer-contact-help" className="security-note customer-field-wide">Email and phone are locked to your sign-in identity. Contact us if these details need correction.</p>
+     <div className="security-actions customer-field-wide"><button type="submit" className="button button-gold" disabled={saving}>{saving?'Saving…':'Save profile'}</button></div>
+    </fieldset>
+   </form>}
+   {error&&<div className="security-actions"><button type="button" className="button button-outline" disabled={saving} onClick={()=>{setError('');setReload(value=>value+1);}}>Reload profile</button></div>}
+  </section>
+  <CustomerHistory compactHeading requestHref="/request" browseHref="/" dashboardHref="/account" />
+ </div>;
 }
