@@ -364,6 +364,66 @@
 .a-administration-directory .a-table td[data-label="Manage"] {
   white-space: normal;
 }
+.a-account-actions {
+  display: grid;
+  gap: 6px;
+  min-width: 150px;
+}
+.a-account-actions summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--sf-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  cursor: pointer;
+  list-style: none;
+}
+.a-account-actions summary::-webkit-details-marker {
+  display: none;
+}
+.a-account-actions summary::after {
+  content: "⌄";
+  color: var(--ui-secondary);
+  transition: transform 140ms ease;
+}
+.a-account-actions[open] summary::after {
+  transform: rotate(180deg);
+}
+.a-account-actions-menu {
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--sf-radius-control);
+  background: var(--ui-surface);
+  box-shadow: var(--sf-shadow-hover);
+}
+.a-account-actions-menu button {
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.a-account-actions-menu button:hover,
+.a-account-actions-menu button:focus-visible {
+  background: var(--ui-surface-subtle, var(--ui-surface));
+}
+.a-account-actions-menu button[data-destructive="true"] {
+  color: var(--sf-danger);
+}
+.a-account-actions summary:focus-visible,
+.a-account-actions-menu button:focus-visible {
+  outline: 2px solid var(--sf-brass);
+  outline-offset: 2px;
+}
 
 .a-administration-badge[data-state="active"] {
   background: var(--sf-success-tint);

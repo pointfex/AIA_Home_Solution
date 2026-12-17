@@ -191,11 +191,9 @@ function Directory({actor,notify,view,showLink}:{
                   <td data-label="MFA"><span className="a-administration-badge" data-state={mfa}>{mfa}</span></td>
                   <td data-label="Status"><span className="a-administration-badge" data-state={user.status}>{accountStatusLabels[user.status]}</span></td>
                   <td data-label="Manage">{locked?<span className="a-administration-badge" data-state="Protected">Protected</span>:
-                    options.length>0?<select name={`accountAction-${user.id}`} aria-label={`Manage ${user.displayName}`}
-                      value="" onChange={event=>{const action=options.find(option=>option.label===event.target.value);if(action)choose(action);}}>
-                      <option value="">Manage account</option>
-                      {options.map(option=><option key={option.label} value={option.label}>{option.label}</option>)}
-                    </select>:"—"}</td>
+                    options.length>0?<details className="a-account-actions"><summary aria-label={`Manage ${user.displayName}`}>Manage</summary><div className="a-account-actions-menu">
+                      {options.map(option=><button key={option.label} type="button" data-destructive={option.destructive||undefined} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");choose(option);}}>{option.label}</button>)}
+                    </div></details>:"—"}</td>
                 </tr>;
               })}</tbody>
             </table>
