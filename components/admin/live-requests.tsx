@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import {usePathname} from "next/navigation";
 import { useEffect, useState } from "react";
 import { parseRequestRequirements } from "@/lib/business/request-inbox";
 import { contactModes, requestPurposes, timeWindows } from "@/lib/request-copy";
@@ -90,7 +89,6 @@ export function LiveRequests({
   notify: (s: string) => void;
   section: string;
 }) {
-  const locale=usePathname().startsWith("/bn/")?"bn":"en";
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [locationConsent, setLocationConsent] = useState(false);
@@ -325,8 +323,8 @@ export function LiveRequests({
                   </Field>
                 )}
                 <div className="a-register-actions">
-                  {hasAccess(actor,'quotations.create')&&<Link className="a-button a-button-secondary" href={`/${locale}/admin/quotation-register?request=${encodeURIComponent(row.id)}`}>Add to quotation</Link>}
-                  {hasAccess(actor,'documents.create')&&<Link className="a-button a-button-secondary" href={`/${locale}/admin/sales-memos?request=${encodeURIComponent(row.id)}`}>Add to sales memo</Link>}
+                  {hasAccess(actor,'quotations.create')&&<Link className="a-button a-button-secondary" href={`/admin/sales-documents?kind=quotation&request=${encodeURIComponent(row.id)}`}>Add to quotation</Link>}
+                  {hasAccess(actor,'documents.create')&&<Link className="a-button a-button-secondary" href={`/admin/sales-documents?kind=memo&request=${encodeURIComponent(row.id)}`}>Add to sales memo</Link>}
                   <Button
                     secondary
                     onClick={() => {

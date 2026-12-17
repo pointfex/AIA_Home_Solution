@@ -55,13 +55,10 @@ try {
   await b.clickText('Apply template');
   check('Template application rejects missing required variables', await b.evaluate(`document.querySelector('[role="status"]').textContent.includes('Missing template variable')`));
   await b.viewport(1440); await theme('light'); await screenshot('document-studio-desktop-light.png');
-  await b.clickText('Email Center'); await b.fill('Subject', 'TEST ONLY · Preview, no dispatch'); await b.fill('Message', 'This is a local review fixture.\nNo email has been sent.'); await b.clickText('Save locally');
-  check('Email drafts stay local with no dispatch claim', await b.evaluate(`document.querySelector('[role="status"]').textContent.includes('No provider call')`));
-  await screenshot('email-center-desktop-light.png');
   await b.clickText('Customer CRM'); await screenshot('customer-crm-desktop-light.png');
   await b.clickText('Operations'); await b.clickText('Map');
   check('Operations map has honest provider/location fallback', await b.evaluate(`document.body.textContent.includes('No mapping provider or authorized coordinates')`));
-  for (const section of ['dashboard', 'quotations', 'customers', 'documents', 'email', 'operations', 'settings']) {
+  for (const section of ['dashboard', 'quotations', 'customers', 'documents', 'operations', 'settings']) {
     await b.navigate(origin + '/en/admin-preview/' + section, '!!document.querySelector(".a-workspace")');
     for (const mode of ['light', 'dark']) {
       await theme(mode);
@@ -70,7 +67,7 @@ try {
         const dimensions = await overflow();
         check(`${section} ${mode} ${width}px has no page overflow`, dimensions.scroll <= dimensions.width + 1, dimensions);
         if (section === 'dashboard' && (width === 390 || width === 1440)) await screenshot(`dashboard-${width}-${mode}.png`);
-        if (['customers', 'documents', 'email'].includes(section) && (width === 390 || width === 1440)) await screenshot(`${section}-${width}-${mode}.png`);
+        if (['customers', 'documents'].includes(section) && (width === 390 || width === 1440)) await screenshot(`${section}-${width}-${mode}.png`);
       }
     }
   }

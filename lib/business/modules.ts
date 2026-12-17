@@ -37,7 +37,6 @@ export const moduleGroups: Group[] = [
     icon: "dashboard",
     modules: [
       m("dashboard", "Dashboard", "dashboard", "Demo view", "A.1"),
-      m("tasks", "Tasks", "clipboard"),
       m("notifications", "Notifications", "bell", "Planned", "D", true),
       m("activities", "Activities", "activity", "Planned", "D", true),
     ],
@@ -49,9 +48,10 @@ export const moduleGroups: Group[] = [
     modules: [
       m("customers", "Customers (CRM)", "users", "Demo view", "A.1"),
       m("requests", "Messages & Requests", "clipboard", "Demo view", "A.1"),
-      m("quotation-register", "Quotations", "file", "Demo view", "A.1"),
-      m("sales-memos", "Sales Memos", "receipt", "Demo view", "A.1"),
-      m("invoices", "Invoices & Payments", "file", "Demo view", "A.1"),
+      m("sales-documents", "Sales Documents", "file", "Demo view", "A.1"),
+      m("quotation-register", "Quotations", "file", "Demo view", "A.1", true),
+      m("sales-memos", "Sales Memos", "receipt", "Demo view", "A.1", true),
+      m("invoices", "Invoices & Payments", "file", "Demo view", "A.1", true),
       m("returns", "Returns & Credits", "swap"),
       m("consultations", "Consultations", "calendar", "Planned", "D", true),
       m("bookings", "Service Bookings", "calendar", "Demo view", "A.1", true),
@@ -111,7 +111,6 @@ export const moduleGroups: Group[] = [
     icon: "shield",
     modules: [
       m("exports", "Reports & Analytics", "chart", "Demo view", "A.1"),
-      m("email", "Email Center", "mail", "Local tool", "A.1"),
       m("users", "Users & Team", "users", "Demo view", "A.1"),
       m("audit-logs", "Activity Log", "activity", "Planned", "B"),
       m("settings", "Business Settings", "settings", "Local tool", "A.1"),
@@ -130,8 +129,6 @@ export const moduleGroups: Group[] = [
       m("staff-activity", "Staff Activity", "activity", "Planned", "D", true),
       m("financial-reports", "Financial Reports", "wallet", "Planned", "D", true),
       m("operations", "Visits & Locations", "pin", "Planned", "D", true),
-      m("templates", "Templates", "folder", "Planned", "D", true),
-      m("dispatch", "Dispatch History", "mail", "Planned", "D", true),
     ],
   },
 ];

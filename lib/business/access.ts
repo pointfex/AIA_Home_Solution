@@ -4,7 +4,7 @@ export const allScopes=resources.flatMap(r=>actions.map(a=>`${r}.${a}`));
 export const roleKinds=["SUPER_ADMIN","ADMIN","STAFF","CUSTOMER"] as const;
 export type RoleKind=(typeof roleKinds)[number];
 export const roleLabels:Record<RoleKind,string>={SUPER_ADMIN:"Super Admin",ADMIN:"Admin",STAFF:"Staff",CUSTOMER:"Customer"};
-export const staffScopes=["requests.view","sales.view","email.view"];
+export const staffScopes=["requests.view","sales.view"];
 export function primaryRole(kinds:RoleKind[]):RoleKind {
   return roleKinds.find(kind=>kinds.includes(kind))??"CUSTOMER";
 }

@@ -251,7 +251,7 @@ export function DemoRegister({
           </label>
           <span className="a-support">{filtered.length} example records</span>
         </div>
-        <div className="a-table-wrap">
+        {filtered.length > 0 && <div className="a-table-wrap">
           <table className="a-table">
             <thead>
               <tr>
@@ -292,10 +292,10 @@ export function DemoRegister({
               ))}
             </tbody>
           </table>
-        </div>
+        </div>}
         {!filtered.length && (
           <p className="a-table-empty">
-            No demonstration records match this search.
+            {query.trim() ? "No demonstration records match this search." : "No demonstration records are available yet."}
           </p>
         )}
         <footer className="a-panel-footnote">

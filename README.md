@@ -49,6 +49,10 @@ Open **Admin → Homepage** to edit the hero copy, calls to action, YouTube vide
 
 Attach images by uploading a JPEG, PNG or WebP up to 3 MB, or by choosing a ready public image from the Media Library. Uploads use `POST /api/media`; CMS records retain stable `/api/media/{id}` URLs, and public reads are permission-checked and limited to approved ready images. Removing an attachment leaves its file in the library. Existing approved internal paths remain supported, and the homepage YouTube setting is saved in CMS JSON without a schema migration.
 
+## Sales documents
+
+Open **Admin → Sales & Finance → Sales Documents** for the Quotations, Sales Memos, and Invoices & Payments tabs. Existing links still open the matching tab. Forms identify invalid fields before saving; a valid Bangladesh mobile number is required and is stored in `+880` format. The grouping adds no approval steps. See [decisions and verification](decision.md) for the selected `fix-issues` changes, validation rules, compatibility boundary and browser-check instructions.
+
 ## Prerequisites
 
 - **Node.js**: `26.15.0` (Node 26 LTS, pinned in `.nvmrc`). Password verification uses the native Argon2id implementation when available and the portable implementation otherwise.

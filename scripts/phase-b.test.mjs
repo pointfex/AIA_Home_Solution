@@ -79,10 +79,10 @@ test('four tiers cap legacy scope grants and require MFA for both administrator 
  assert.equal(primaryRole(['CUSTOMER','STAFF','ADMIN']),'ADMIN');
  assert.deepEqual(['SUPER_ADMIN','ADMIN','STAFF','CUSTOMER'].map(requiresMfa),[true,true,false,false]);
  const actualStaff={...staff,kind:'STAFF'};
- for(const scope of ['sales.view','requests.view','email.view'])assert.equal(hasAccess(actualStaff,scope),true);
- for(const scope of ['sales.update','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
- for(const moduleId of ['orders','requests','email'])assert.equal(canOpenModule(actualStaff,moduleId),true);
- for(const moduleId of ['dashboard','users','products','templates','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
+ for(const scope of ['sales.view','requests.view'])assert.equal(hasAccess(actualStaff,scope),true);
+ for(const scope of ['sales.update','email.view','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
+ for(const moduleId of ['orders','requests'])assert.equal(canOpenModule(actualStaff,moduleId),true);
+ for(const moduleId of ['dashboard','users','products','email','templates','dispatch','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
 });
 test('only Super Admin can assign Admin and no operator can modify a protected root',()=>{
  assert.equal(canManageUser('ADMIN','CUSTOMER','STAFF'),true);
@@ -169,6 +169,17 @@ test('premium module routes enforce effective permissions, canonical aliases and
  assert.equal(canOpenModule({...staff,customerOnly:true},'dashboard'),false);
  for(const item of workspaceModules)assert.equal(canOpenModule({...staff,root:true},item.id),true,item.id);
  assert.equal(canonicalModule('home'),'homepage');assert.equal(canonicalModule('company'),'settings');assert.equal(canonicalModule('access'),'users');
+});
+test('sales documents hub grants only the commercial tabs an actor can view',()=>{
+ const quoteOnly={...staff,allowed:['quotations.view']};
+ const docsOnly={...staff,allowed:['documents.view']};
+ assert.equal(canOpenModule(quoteOnly,'sales-documents'),true);
+ assert.equal(canOpenModule(quoteOnly,'quotation-register'),true);
+ assert.equal(canOpenModule(quoteOnly,'sales-memos'),false);
+ assert.equal(canOpenModule(docsOnly,'sales-documents'),true);
+ assert.equal(canOpenModule(docsOnly,'quotation-register'),false);
+ assert.equal(canOpenModule(docsOnly,'invoices'),true);
+ assert.equal(canOpenModule(staff,'sales-documents'),false);
 });
 test('server access rejects anonymous, inactive, customer-only and unknown permissions',()=>{
  assert.equal(hasAccess(null,'products.view'),false);
@@ -416,4 +427,9 @@ test('out-of-stock products cannot accept requests, including excessive or dupli
  assert.equal(formatStockUnits(parseStockUnits('10.0000')),'10');
  assert.equal(parseStockUnits('-1'),null);
  assert.equal(parseStockUnits('abc'),null);
+});
+
+test('Retired modules cannot appear in navigation or open as a module',()=>{
+ const root={id:'unit-root',active:true,root:true,customerOnly:false,roles:[],allowed:[],denied:[]};
+ for(const id of ['tasks','email','templates','dispatch']){assert(!canOpenModule(root,id));assert(!workspaceModules.some(module=>module.id===id));}
 });
