@@ -19,7 +19,7 @@ const tabs=[
 ] as const;
 type TabId=(typeof tabs)[number]["id"];
 type View=Exclude<TabId,"roles">;
-type Action={label:string;summary:string;confirmTitle:string;confirmMessage:string;destructive?:boolean;endpoint:"users"|"invitations";body:Record<string,string>};
+type Action={label:string;summary:string;confirmTitle:string;confirmMessage:string;destructive?:boolean;body:Record<string,string>};
 const headings=["Name","Phone Number","Email","Role","MFA","Status","Manage"];
 
 function resolveTab(raw:string|null):TabId{
@@ -28,8 +28,8 @@ function resolveTab(raw:string|null):TabId{
 
 function userActions(actor:RoleKind,user:DirectoryUser):Action[]{
   if(user.isProtectedRoot||user.role==="SUPER_ADMIN")return [];
-  const action=(label:string,summary:string,confirmTitle:string,confirmMessage:string,body:Record<string,string>,endpoint:Action["endpoint"]="users",destructive=false):Action=>
-    ({label,summary,confirmTitle,confirmMessage,destructive,endpoint,body:{userId:user.id,...body}});
+  const action=(label:string,summary:string,confirmTitle:string,confirmMessage:string,body:Record<string,string>,destructive=false):Action=>
+    ({label,summary,confirmTitle,confirmMessage,destructive,body:{userId:user.id,...body}});
   const choices=roleKinds.filter(role=>
     role!==user.role&&(user.phone!==null||role==="CUSTOMER")&&canManageUser(actor,user.role,role),
   ).map(role=>{
@@ -52,12 +52,10 @@ function userActions(actor:RoleKind,user:DirectoryUser):Action[]{
         ? `Are you sure you want to ${verb.toLowerCase()} ${user.displayName}? They will lose access immediately.`
         : `Are you sure you want to ${verb.toLowerCase()} ${user.displayName}?`,
       {status},
-      "users",
       destructive,
     );
   if(user.status==="active"){
     choices.push(stateAction("Suspend","suspended",true),stateAction("Deactivate","deactivated",true));
-    choices.push(action("Reset Password",`Create a password reset link for ${user.displayName}`,"Create password reset link?",`Are you sure you want to generate a password reset link for ${user.displayName}?`,{purpose:"RESET"},"invitations"));
   }
   if(user.status==="suspended")choices.push(stateAction("Unsuspend","active"),stateAction("Deactivate","deactivated",true));
   if(user.status==="deactivated")choices.push(stateAction("Reactivate","active"));
@@ -81,24 +79,18 @@ function RoleGuide(){
 
 export function LiveAccess({actor,notify,locale="en"}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
   const [tabId,selectTab]=useUrlTab(resolveTab);
-  const [link,setLink]=useState("");
 
   return <div className="a-administration-stack">
     <div className="a-administration-toolbar">
       <AdministrationTabs label="User directory views" base={`/admin/users`} active={tabId} tabs={tabs}
         onSelect={selectTab}/>
     </div>
-    {link&&<div className="a-panel a-panel-pad a-administration-private-link" role="status">
-      <p>Share this private password reset link with its intended recipient. It expires in one hour.</p>
-      <input name="privateLink" aria-label="Private account link" readOnly value={link}/>
-      <Button secondary onClick={()=>setLink("")}>Dismiss link</Button>
-    </div>}
-    {tabId==="roles"?<RoleGuide/>:<Directory key={tabId} actor={actor} locale={locale} view={tabId} notify={notify} showLink={setLink}/>}
+    {tabId==="roles"?<RoleGuide/>:<Directory key={tabId} actor={actor} locale={locale} view={tabId} notify={notify}/>}
   </div>;
 }
 
-function Directory({actor,notify,view,showLink}:{
-  actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;showLink:(link:string)=>void;
+function Directory({actor,notify,view}:{
+  actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;
 }){
   const confirm=useAdministrationConfirmation();
   const confirmAction=useConfirm();
@@ -107,6 +99,7 @@ function Directory({actor,notify,view,showLink}:{
   const [query,setQuery]=useState("");
   const [role,setRole]=useState("");
   const [status,setStatus]=useState("");
+  const [openAction,setOpenAction]=useState<{userId:string;placement:"above"|"below"}|null>(null);
   const hasFilters=Boolean(search.trim()||role||status);
 
   useEffect(()=>{
@@ -130,18 +123,19 @@ function Directory({actor,notify,view,showLink}:{
       variant:action.destructive?"danger":"primary",
       onConfirm:()=>{
         confirm({summary:action.summary,run:async mfaCode=>{
-          if(action.endpoint==="invitations"){
-            const result=await api<{token:string}>(action.endpoint,"POST",{...action.body,mfaCode});
-            showLink(`${location.origin}/onboarding#token=${result.token}`);
-            notify("Password reset link created.");
-          }else{
-            await api(action.endpoint,"POST",{...action.body,mfaCode});
-            directory.reload();
-            notify("Account access updated.");
-          }
+          await api("users","POST",{...action.body,mfaCode});
+          directory.reload();
+          notify("Account access updated.");
         }});
       },
     });
+  }
+
+  function toggleActions(userId:string,button:HTMLButtonElement,optionCount:number){
+    if(openAction?.userId===userId){setOpenAction(null);return;}
+    const bounds=button.getBoundingClientRect(),panel=document.querySelector<HTMLElement>(".a-administration-directory")?.getBoundingClientRect();
+    const menuHeight=Math.min(optionCount*40+16,320),below=Math.max(0,Math.min(window.innerHeight-bounds.bottom,(panel?.bottom??window.innerHeight)-bounds.bottom)),above=Math.max(0,Math.min(bounds.top,bounds.top-(panel?.top??0)));
+    setOpenAction({userId,placement:below>=menuHeight||below>=above?"below":"above"});
   }
 
   function clearFilters(){setSearch("");setQuery("");setRole("");setStatus("");setPage(1);}
@@ -191,9 +185,12 @@ function Directory({actor,notify,view,showLink}:{
                   <td data-label="MFA"><span className="a-administration-badge" data-state={mfa}>{mfa}</span></td>
                   <td data-label="Status"><span className="a-administration-badge" data-state={user.status}>{accountStatusLabels[user.status]}</span></td>
                   <td data-label="Manage">{locked?<span className="a-administration-badge" data-state="Protected">Protected</span>:
-                    options.length>0?<details className="a-account-actions"><summary aria-label={`Manage ${user.displayName}`}>Manage</summary><div className="a-account-actions-menu">
-                      {options.map(option=><button key={option.label} type="button" data-destructive={option.destructive||undefined} onClick={event=>{event.currentTarget.closest("details")?.removeAttribute("open");choose(option);}}>{option.label}</button>)}
-                    </div></details>:"—"}</td>
+                    options.length>0?<div className="a-account-actions" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setOpenAction(null);}} onKeyDown={event=>{if(event.key==="Escape"){setOpenAction(null);event.currentTarget.querySelector<HTMLButtonElement>(".a-account-actions-trigger")?.focus();}}}>
+                      <button className="a-account-actions-trigger" type="button" aria-label={`Manage ${user.displayName}`} aria-expanded={openAction?.userId===user.id} aria-controls={`account-actions-${user.id}`} onClick={event=>toggleActions(user.id,event.currentTarget,options.length)}>Manage <span aria-hidden="true">⌄</span></button>
+                      {openAction?.userId===user.id&&<div id={`account-actions-${user.id}`} className="a-account-actions-menu" data-placement={openAction.placement}>
+                        {options.map(option=><button key={option.label} type="button" data-destructive={option.destructive||undefined} onClick={()=>{setOpenAction(null);choose(option);}}>{option.label}</button>)}
+                      </div>}
+                    </div>:"—"}</td>
                 </tr>;
               })}</tbody>
             </table>
