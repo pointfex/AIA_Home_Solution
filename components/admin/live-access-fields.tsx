@@ -20,7 +20,7 @@ const tabs=[
 type TabId=(typeof tabs)[number]["id"];
 type View=Exclude<TabId,"roles">;
 type Action={label:string;summary:string;confirmTitle:string;confirmMessage:string;destructive?:boolean;endpoint:"users"|"invitations";body:Record<string,string>};
-const headings=["Name","Phone Number","Email","Role","MFA","Status","Actions"];
+const headings=["Name","Phone Number","Email","Role","MFA","Status","Manage"];
 
 function resolveTab(raw:string|null):TabId{
   return tabs.find(item=>item.id===raw)?.id??tabs[0].id;
@@ -107,6 +107,7 @@ function Directory({actor,notify,view,showLink}:{
   const [query,setQuery]=useState("");
   const [role,setRole]=useState("");
   const [status,setStatus]=useState("");
+  const hasFilters=Boolean(search.trim()||role||status);
 
   useEffect(()=>{
     const trimmed=search.trim();
@@ -143,10 +144,12 @@ function Directory({actor,notify,view,showLink}:{
     });
   }
 
+  function clearFilters(){setSearch("");setQuery("");setRole("");setStatus("");setPage(1);}
+
   return <>
     <dl className="a-administration-summary a-team-summary" aria-label="Account totals">
-      <div><dt>Total Users</dt><dd>{summary?.total??"—"}</dd></div>
-      <div><dt>Super Admin (Protected)</dt><dd>{summary?.protectedRoots??"—"}</dd></div>
+      <div><dt>Total accounts</dt><dd>{summary?.total??"—"}</dd></div>
+      <div><dt>Protected accounts</dt><dd>{summary?.protectedRoots??"—"}</dd></div>
       <div><dt>Admins</dt><dd>{summary?.admins??"—"}</dd></div>
       <div><dt>Active Staff</dt><dd>{summary?.activeStaff??"—"}</dd></div>
       <div><dt>Suspended</dt><dd>{summary?.suspended??"—"}</dd></div>
@@ -169,6 +172,7 @@ function Directory({actor,notify,view,showLink}:{
       </div>
       {directory.error?<AdministrationError retry={directory.reload}>The directory could not be loaded.</AdministrationError>:
         directory.loading?<p role="status">Loading accounts…</p>:directory.data&&<>
+          <div className="a-directory-results"><span>Showing <strong>{directory.data.total?`${(directory.data.page-1)*20+1}–${Math.min(directory.data.page*20,directory.data.total)}`:"0"}</strong> of <strong>{directory.data.total}</strong> accounts</span>{hasFilters&&<Button secondary onClick={clearFilters}>Clear filters</Button>}</div>
           <div className="a-table-wrap">
             <table className="a-table a-table-responsive">
               <caption className="sr-only">Users and team accounts</caption>
@@ -186,10 +190,10 @@ function Directory({actor,notify,view,showLink}:{
                   <td data-label="Role"><RoleBadge role={user.role}/></td>
                   <td data-label="MFA"><span className="a-administration-badge" data-state={mfa}>{mfa}</span></td>
                   <td data-label="Status"><span className="a-administration-badge" data-state={user.status}>{accountStatusLabels[user.status]}</span></td>
-                  <td data-label="Actions">{locked?<span className="a-administration-badge" data-state="Protected">Protected</span>:
-                    options.length>0?<select name={`accountAction-${user.id}`} aria-label={`Actions for ${user.displayName}`}
+                  <td data-label="Manage">{locked?<span className="a-administration-badge" data-state="Protected">Protected</span>:
+                    options.length>0?<select name={`accountAction-${user.id}`} aria-label={`Manage ${user.displayName}`}
                       value="" onChange={event=>{const action=options.find(option=>option.label===event.target.value);if(action)choose(action);}}>
-                      <option value="">Choose action</option>
+                      <option value="">Manage account</option>
                       {options.map(option=><option key={option.label} value={option.label}>{option.label}</option>)}
                     </select>:"—"}</td>
                 </tr>;

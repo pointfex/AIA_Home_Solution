@@ -307,6 +307,63 @@
 .a-team-summary {
   grid-template-columns: repeat(5,minmax(0,1fr));
 }
+.a-team-summary > div {
+  min-height: 88px;
+  align-content: space-between;
+  padding: 14px 16px;
+  border-top: 3px solid var(--sf-brass);
+}
+.a-team-summary dt {
+  font-size: 11px;
+  font-weight: 550;
+}
+.a-team-summary dd {
+  font-size: 28px;
+  line-height: 1.1;
+}
+.a-directory-results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 12px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+}
+.a-directory-results strong {
+  color: var(--ui-ink);
+  font-variant-numeric: tabular-nums;
+}
+.a-administration-directory .a-table-wrap {
+  max-block-size: none;
+  overflow: visible;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--sf-radius-card);
+  background: var(--ui-surface);
+}
+.a-administration-directory .a-table-wrap:has(.a-table tbody tr:nth-child(8)) {
+  max-block-size: none;
+  scroll-padding-block-start: 0;
+}
+.a-administration-directory .a-table-wrap .a-table thead,
+.a-administration-directory .a-table-wrap .a-table thead th {
+  position: static;
+}
+.a-administration-directory .a-table tbody tr:hover {
+  background: var(--ui-surface-subtle, var(--ui-surface));
+}
+.a-administration-directory .a-table th:first-child,
+.a-administration-directory .a-table td:first-child {
+  padding-inline-start: 18px;
+}
+.a-administration-directory .a-table th:last-child,
+.a-administration-directory .a-table td:last-child {
+  min-width: 190px;
+  padding-inline-end: 18px;
+}
+.a-administration-directory .a-table td[data-label="Manage"] {
+  white-space: normal;
+}
 
 .a-administration-badge[data-state="active"] {
   background: var(--sf-success-tint);
@@ -374,6 +431,17 @@
 @media (max-width: 800px) {
   .a-team-summary {
     grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .a-directory-results {
+    align-items: flex-start;
+  }
+  .a-administration-directory .a-table th:last-child,
+  .a-administration-directory .a-table td:last-child {
+    min-width: 0;
+    padding-inline-end: 0;
   }
 }
 
