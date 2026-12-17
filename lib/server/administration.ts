@@ -86,15 +86,16 @@ export async function activityHistory(params:URLSearchParams) {
     prisma.auditLog.count(),
   ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   const userIds=rows.filter(row=>row.entityType==="User").map(row=>row.entityId);
-  const targets=userIds.length?await prisma.user.findMany({where:{id:{in:userIds}},select:{id:true,displayName:true,image:true}}):[];
-  const users=new Map(targets.map(({id,displayName,image})=>[id,{displayName,image:accountAvatarUrl(image)}]));
   const pdfVersions=rows.flatMap(row=>{
     const metadata=row.metadata;
     return row.action==="document.archive"&&metadata&&typeof metadata==="object"&&!Array.isArray(metadata)&&
       metadata.resource==="documents"&&typeof metadata.version==="string"?[metadata.version]:[];
   });
-  const documents=pdfVersions.length?await prisma.documentVersion.findMany({where:{id:{in:pdfVersions}},
-    select:{id:true,document:{select:{kind:true,reference:true}}}}):[];
+  const [targets,documents]=await Promise.all([
+    userIds.length?prisma.user.findMany({where:{id:{in:userIds}},select:{id:true,displayName:true,image:true}}):Promise.resolve([]),
+    pdfVersions.length?prisma.documentVersion.findMany({where:{id:{in:pdfVersions}},select:{id:true,document:{select:{kind:true,reference:true}}}}):Promise.resolve([]),
+  ]);
+  const users=new Map(targets.map(({id,displayName,image})=>[id,{displayName,image:accountAvatarUrl(image)}]));
   const versions=new Map(documents.map(({id,document})=>[id,document]));
   return {page,total,pageCount:Math.max(1,Math.ceil(total/pageSize)),rows:rows.map(row=>{
     const metadata=row.metadata;

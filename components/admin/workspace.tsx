@@ -26,12 +26,14 @@ import { CommercialTabs } from "./commercial-tabs";
 import {type AccessProfile} from '@/lib/business/access';
 import {canAccessAdminProfile} from '@/lib/business/admin-profile';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
+import {reportModules,type BusinessReportOverview} from '@/lib/business/reporting';
 import {AdministrationConfirmationProvider} from "./administration-confirmation";
 import {ConfirmDialog, ConfirmDialogProvider} from "./confirm-dialog";
 import {notifyUrlTabChange} from "./administration-controls";
 import {AdministrationAvatar} from "./administration-avatar";
 import type {AccountAvatar} from "@/lib/business/administration";
 import {authClient} from '@/lib/auth-client';
+import {clearAdminApiCache} from '@/lib/admin/api-cache';
 import { AdminToast, type AdminToastItem } from "./admin-toast";
 import type { InfoPageKey } from "@/lib/info-routes";
 
@@ -127,6 +129,7 @@ export function Workspace({
   actor,
   avatar,
   initialDashboard,
+  initialReports,
   stamp,
 }: {
   locale: "en";
@@ -135,6 +138,7 @@ export function Workspace({
   actor?: AccessProfile;
   avatar?: AccountAvatar;
   initialDashboard?: LiveDashboardData;
+  initialReports?: BusinessReportOverview;
   stamp?: string;
 }) {
   const pathname = usePathname();
@@ -498,6 +502,7 @@ export function Workspace({
   };
   const description =
     actor&&administration ? administrationDescriptions[section]
+      : section==='exports'||Object.hasOwn(reportModules,section) ? 'Committed, non-demo business records in BDT, grouped by explicit UTC date boundaries.'
       : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':section==='sales-documents'?'Prepare quotations, sales memos, and invoices in one place.':section==='orders'?'Track recorded customer orders, totals, and delivery progress.':section==='profile'?'Update your profile photo and display name.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
       ? `Implementation scheduled for Phase ${active.phase}.`
       : section === "dashboard"
@@ -748,13 +753,6 @@ export function Workspace({
               )}
             </div>
           </header>
-          <div className="a-local-banner">
-            <Icon name="shield" />
-            <strong>{actor?'LIVE BUSINESS WORKSPACE':'DEMO SANDBOX'}</strong>
-            <span>
-              {actor?'Secure Role-Based Access · Draft changes stay private until published':'Local drafts reset on reload'}
-            </span>
-          </div>
           <main id="main-content" className="a-content" lang={actor&&administration?"en":undefined}>
             <div className="a-page-heading">
               <div>
@@ -771,7 +769,7 @@ export function Workspace({
                     ? "Executive overview"
                     : moduleLabel(active)}
                 </h1>
-                {!['requests','consultations','bookings','site-visits','inventory','products'].includes(section)&&<p>{description}</p>}
+                {section!=='exports'&&!['requests','consultations','bookings','site-visits','inventory','products'].includes(section)&&<p>{description}</p>}
               </div>
               {section === "dashboard" && (
                 <div className="a-heading-actions">
@@ -787,7 +785,7 @@ export function Workspace({
               )}
             </div>
             <AdminToast toast={notice} onDismiss={() => setNotice("")} />
-            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed} infoPage={infoPage} onAvatarChange={setLiveAvatar}/> : active.state === "Planned" ? (
+            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed} initialReports={initialReports} infoPage={infoPage} onAvatarChange={setLiveAvatar}/> : active.state === "Planned" ? (
               <PlannedModule module={active} />
             ) : (
               <>
@@ -967,6 +965,7 @@ export function Workspace({
                   setSigningOut(false);
                   setSignOutConfirm(false);
                 } else {
+                  clearAdminApiCache();
                   location.replace(
                     new URL(`/login`, location.origin).href,
                   );

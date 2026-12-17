@@ -1,6 +1,7 @@
 "use client";
 import { publicLinePrice } from "@/lib/business/public-pricing";
-import type { PublicCatalogPrices, PublicCatalogProduct } from "@/lib/business/public-pricing";
+import type { PublicCatalogProduct } from "@/lib/business/public-pricing";
+import { fetchPublicCatalog } from "@/lib/public-catalog-client";
 import { formatPublicPrice, maxOrderQuantity } from "@/lib/business/policy";
 import { flattenCategories } from "@/lib/category-tree";
 import { usePublished } from "./published-provider";
@@ -430,9 +431,7 @@ function RequestForm({
     setPrinting(true);
     setDocumentData(null);
     try {
-      const response = await fetch("/api/catalog", { cache: "no-store" });
-      if (!response.ok) throw new Error("Catalog unavailable");
-      const latestCatalog = (await response.json()) as PublicCatalogPrices;
+      const latestCatalog = await fetchPublicCatalog({ force: true });
       if (!Array.isArray(latestCatalog.products))
         throw new Error("Catalog unavailable");
       if (
