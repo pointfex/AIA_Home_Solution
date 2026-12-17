@@ -1,6 +1,6 @@
 # Issue 2 — Request status follows completed work
 
-Status: verified and reviewed; ready for the issue-specific commit and push. Do not start issue 3 until this issue's checks, review, commit and exact remote-SHA verification finish.
+Status: complete; pushed `0e6469234e01324881a69116857a5391a5a15d93`, exact remote SHA verified. Do not start issue 3 until this issue's checks, review, commit and exact remote-SHA verification finish.
 
 Review baseline: `e2efc66` (issue 1 was pushed and verified before this issue started).
 
