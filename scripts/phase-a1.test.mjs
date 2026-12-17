@@ -435,13 +435,13 @@ test('commercial draft PDFs omit draft/demo badges and share branded print heade
 
 test('Customer contact requires name and a valid Bangladesh mobile; email stays optional',async()=>{const {customerContactSchema}=await import('../lib/business/validation.ts');const contact={name:'Customer',email:'',phone:'01711000000'};assert.equal(customerContactSchema.parse(contact).phone,'+8801711000000');for(const phone of ['', '01211000000','0171100000','+919876543210'])assert(!customerContactSchema.safeParse({...contact,phone}).success);assert(!customerContactSchema.safeParse({...contact,email:'invalid'}).success);assert(!customerContactSchema.safeParse({...contact,name:' '}).success);assert(!customerContactSchema.safeParse({...contact,archive:true}).success);});
 
-test('Customer self profile normalizes identity and rejects injected ownership and invalid contact fields',async()=>{
+test('Customer self profile requires a valid email and normalizes immutable sign-in identity',async()=>{
  const {customerProfileSchema}=await import('../lib/business/customer-profile.ts');
  const profile={name:'  Customer   Name ',email:'  CUSTOMER@example.com ',phone:'01712-345678',address:'  Dhaka  ',revision:'version'};
  const parsed=customerProfileSchema.parse(profile);
  assert.equal(parsed.name,'Customer Name');assert.equal(parsed.email,'customer@example.com');assert.equal(parsed.phone,'+8801712345678');assert.equal(parsed.address,'Dhaka');
  for(const change of [{name:' '},{name:'<script>'},{email:'bad'},{email:'private@phone.aia.invalid'},{phone:''},{phone:'01212345678'},{address:'x'.repeat(2001)},{userId:'someone-else'},{role:'ADMIN'},{revision:''}])assert(!customerProfileSchema.safeParse({...profile,...change}).success,JSON.stringify(change));
- assert(customerProfileSchema.safeParse({...profile,email:'',address:''}).success);
+ assert(!customerProfileSchema.safeParse({...profile,email:'',address:''}).success);
 });
 
 
@@ -453,4 +453,46 @@ test('Order fulfilment status uses exact quantities and separates voided, partia
  assert.equal(orderStatus('COMMITTED',[{...item,deliveries:[...item.deliveries,{quantity:'0.0001'}]}]),'Delivered');
  assert.equal(orderStatus('COMMITTED',[{quantity:'2',deliveries:[{quantity:'2'}]},{quantity:'1',deliveries:[]}]),'Partially delivered');
  assert.equal(orderStatus('VOIDED',[item]),'Voided');
+});
+
+test('Customer activity pagination handles mixed lists, last pages, filters and shrinking results',async()=>{
+ const {activityPage}=await import('../lib/business/customer-activity.ts');
+ const entries=Array.from({length:27},(_,i)=>i);
+ assert.deepEqual(activityPage(entries,1).rows,[0,1,2,3,4,5,6,7,8,9]);
+ assert.deepEqual(activityPage(entries,3).rows,[20,21,22,23,24,25,26]);
+ assert.equal(activityPage(entries,100).page,3);assert.equal(activityPage(entries,-1).page,1);
+ assert.equal(activityPage(entries.slice(0,2),3).page,1);assert.deepEqual(activityPage([],2).rows,[]);
+});
+
+test('Customer identity changes are rejected while ordinary profile changes keep the same contacts',async()=>{
+ const {customerIdentityMatches}=await import('../lib/business/customer-profile.ts');
+ const identity={email:'owner@example.test',phone:'+8801712345678'};
+ assert(customerIdentityMatches(identity,{...identity,name:'New name'}));
+ assert(!customerIdentityMatches(identity,{...identity,email:'other@example.test'}));
+ assert(!customerIdentityMatches(identity,{...identity,phone:'+8801712345679'}));
+ assert(!customerIdentityMatches(identity,{...identity,email:''}));
+});
+
+test('Guest recovery verifies browser receipts and verified-contact reference proofs without granting by contact alone',async()=>{
+ const {issueGuestReceipt,readGuestReceipt,canRecoverGuestRequest}=await import('../lib/business/guest-receipts.ts');
+ const secret='isolated-secret-for-receipt-tests-only',now=Date.now(),reference='REQ-2026-ABCDEF123456';
+ const receipt=issueGuestReceipt(undefined,secret,now);
+ assert.equal(readGuestReceipt(receipt.value,secret,now),receipt.hash);
+ assert.equal(readGuestReceipt(receipt.value+'x',secret,now),null);assert.equal(readGuestReceipt(receipt.value,'other-secret',now),null);
+ assert.equal(readGuestReceipt(receipt.value,secret,now+91*24*60*60*1000),null);
+ assert.equal(issueGuestReceipt(receipt.value,secret,now+1000).value,receipt.value);
+ assert.notEqual(issueGuestReceipt(receipt.value,secret,now+91*24*60*60*1000).hash,receipt.hash);
+ assert(receipt.value.length<500);assert(!receipt.value.includes(reference));
+ const user={id:'owner',email:'owner@example.test',emailVerified:false,phone:'+8801712345678',contacts:[]};
+ const request={reference,contactSnapshot:{email:'OWNER@example.test',phone:'01712-345678',guestReceiptHash:receipt.hash},customer:null};
+ assert(canRecoverGuestRequest(user,request,receipt.hash));
+ assert(!canRecoverGuestRequest(user,request,null));assert(!canRecoverGuestRequest(user,request,null,reference));
+ assert(!canRecoverGuestRequest(user,request,'forged-hash'));
+ assert(canRecoverGuestRequest({...user,emailVerified:true},request,null,reference));
+ assert(!canRecoverGuestRequest({...user,emailVerified:true},request,null));
+ assert(canRecoverGuestRequest({...user,contacts:[{kind:'PHONE',normalized:'+8801712345678'}]},request,null,reference));
+ assert(!canRecoverGuestRequest(user,{...request,customer:{userId:'someone-else',archivedAt:null}},receipt.hash));
+ assert(!canRecoverGuestRequest(user,{...request,customer:{userId:null,archivedAt:new Date()}},receipt.hash));
+ assert(!canRecoverGuestRequest(user,{...request,contactSnapshot:{email:'other@example.test',phone:'+8801712345679',guestReceiptHash:receipt.hash}},receipt.hash));
+ assert(!canRecoverGuestRequest({...user,phone:null,contacts:[{kind:'PHONE',normalized:'bad'}]},{...request,contactSnapshot:{email:'owner@example.test'}},null,reference));
 });

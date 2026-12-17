@@ -9,12 +9,12 @@ import {reorderCatalog,listProducts,saveProduct,productState,saveCategory,adjust
 import {saveContent,publishContent,archiveContent,reorderContent,saveCompany,saveService,publishService,archiveService} from "@/lib/server/cms";
 import {administrationMutation,MFA_SETUP_PATH} from "@/lib/server/administration-step-up";
 import {accountStatus} from "@/lib/business/administration";
-import {googleAvatarUrl} from "@/lib/business/administration-avatar";
+import {accountAvatarUrl} from "@/lib/business/administration-avatar";
 import {activityHistory,listDirectory} from "@/lib/server/administration";
 import {updateAccess} from "@/lib/server/access-management";
 import {saveQuotation,quoteAction,saveCommercialDraft,documentAction,commitSale,recordPayment,receiptDraft,documentContext,issuedPreview,documentFromSale,recordDelivery,recordQuotationDispatch,archiveQuotation,archiveCommercialDocument} from "@/lib/server/commercial";
 import {inviteStaff} from "@/lib/server/onboarding";
-import {requestSearchWhere,quotationSearchWhere,documentSearchWhere} from "@/lib/server/phone-search";
+import {requestSearchWhere,quotationSearchWhere,documentSearchWhere,saleSearchWhere} from "@/lib/server/phone-search";
 import {sensitiveSession} from "@/lib/server/sensitive-session";
 import {privateIdentityEmails} from "@/lib/server/identity-privacy";
 import {redactIdentities} from "@/lib/business/identity-redaction";
@@ -23,8 +23,8 @@ import {dashboardData} from '@/lib/server/dashboard';
 import {grantQuotation} from '@/lib/server/portal';
 import {documentSettings,saveDocumentSettings,saveDefaultCommercialTerms} from '@/lib/server/document-settings';
 import {orderStatus} from '@/lib/business/order-status';
-import {businessReport} from '@/lib/server/reports';
-import {isReportKind,reportCsv,reportRange,type BusinessReport} from '@/lib/business/reporting';
+import {businessReport,businessReportOverview} from '@/lib/server/reports';
+import {isReportKind,reportCsv,reportRange,validateReportFilters,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
 import {paymentMethodOptions} from '@/lib/business/payment-methods';
 import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
@@ -84,7 +84,29 @@ async function handle(request:Request,{params}:Context) {
     let result:unknown;
     if(request.method==="GET") {
       switch(resource) {
-        case 'reports':{if(id)throw new HttpError(404,'UNKNOWN_REPORT');const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;const kind=url.searchParams.get('kind');if(kind){if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');let range:ReturnType<typeof reportRange>;try{range=reportRange({from:url.searchParams.get('from'),to:url.searchParams.get('to'),days:url.searchParams.get('days')});}catch{throw new HttpError(422,'INVALID_REPORT_RANGE');}const report=await businessReport(actor,kind,range,{page,exporting:url.searchParams.get('format')==='csv'});if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}result=report;break;}const data=await dashboardData(actor,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}result=data;break;}
+        case 'reports':{
+          if(id)throw new HttpError(404,'UNKNOWN_REPORT');
+          const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
+          const kind=url.searchParams.get('kind'),exporting=url.searchParams.get('format')==='csv';
+          if(kind){
+            let range:ReturnType<typeof reportRange>;
+            try{range=reportRange({from:url.searchParams.get('from'),to:url.searchParams.get('to'),days:url.searchParams.get('days')});}catch{throw new HttpError(422,'INVALID_REPORT_RANGE');}
+            if(kind==='overview'){
+              if(exporting)await authorize('reports.export',request.headers);
+              const overview=await businessReportOverview(actor,range,exporting);
+              if(exporting)return new Response(reportCsv(overview),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-all-report-summaries.csv"'}});
+              result=overview;break;
+            }
+            if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');
+            let filters:ReturnType<typeof validateReportFilters>;try{filters=validateReportFilters(kind,{q:url.searchParams.get('q'),availability:url.searchParams.get('availability'),status:url.searchParams.get('status'),method:url.searchParams.get('method'),balanceState:url.searchParams.get('balanceState'),sort:url.searchParams.get('sort'),dir:url.searchParams.get('dir')});}catch{throw new HttpError(422,'INVALID_REPORT_FILTER');}
+            const report=await businessReport(actor,kind,range,{page,exporting},filters);
+            if(exporting){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}
+            result=report;break;
+          }
+          const data=await dashboardData(actor,days);
+          if(exporting){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}
+          result=data;break;
+        }
         case 'document-settings':result=await documentSettings();break;
         case 'system-status':{await prisma.databaseHealthCheck.count();const pdfEndpoint=process.env.AIA_PDF_BROWSER_WS;result={database:true,storageDriver:process.env.AIA_STORAGE_DRIVER||'unconfigured',storageVerification:process.env.AIA_STORAGE_PRIVATE_VERIFIED==='true',remotePdfConfigured:!!pdfEndpoint&&(!pdfEndpoint.startsWith('wss://api.cloudflare.com/')||!!process.env.AIA_PDF_BROWSER_TOKEN),localPdfOnly:process.env.AIA_STORAGE_DRIVER==='local',mfaEnabled:process.env.AIA_MFA_ENABLED==='true',productionAuthVerified:process.env.AIA_PRODUCTION_AUTH_VERIFIED==='true',automaticMigrations:false,backups:'Operator-managed private backups; no database reset or automatic restore.'};break;}
         case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined,limit:Number(url.searchParams.get('limit'))||undefined});break;
@@ -103,7 +125,7 @@ async function handle(request:Request,{params}:Context) {
           });
           return Response.json(rows.map(({roles,twoFactors,twoFactorEnabled,email,phone,image,...user})=>{
             const role=primaryRole(roles.map(assignment=>assignment.role.kind));
-            return {...user,role,status:accountStatus(user),image:googleAvatarUrl(image),email:email.endsWith(internalEmailSuffix)?null:email,phone,
+            return {...user,role,status:accountStatus(user),image:accountAvatarUrl(image),email:email.endsWith(internalEmailSuffix)?null:email,phone,
               mfaEnabled:twoFactorEnabled&&twoFactors.length>0};
           }),{headers:privateHeaders});
         }
@@ -125,10 +147,92 @@ async function handle(request:Request,{params}:Context) {
         case "customers":result=await prisma.customer.findMany({include:{organization:true},where:{archivedAt:null,...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{email:{contains:q,mode:"insensitive"}},{phone:{contains:q}}]}:{})},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "quotations":result=await prisma.quotation.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{} ),...(q?await quotationSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}},request:{select:{reference:true,guest:{select:{name:true,phone:true}}}}},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "sales": {
+          if(id){
+            const sale=await prisma.sale.findFirst({
+              where:{id,demoScope:null,state:{in:["COMMITTED","VOIDED"]}},
+              include:{
+                customer:{select:{name:true,phone:true,email:true}},
+                items:{orderBy:{position:"asc"},include:{deliveries:{select:{quantity:true}}}},
+                deliveries:{orderBy:{deliveredAt:"desc"},include:{items:{select:{quantity:true}}}},
+                documents:{include:{documentVersion:{select:{revision:true,status:true,document:{select:{kind:true,reference:true}}}}}},
+                ...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true,receivedAt:true,method:{select:{label:true,code:true}}}}}}}:{}),
+              },
+            });
+            if(!sale)throw new HttpError(404,"ORDER_NOT_FOUND");
+            const snap=(sale.customerSnapshot&&typeof sale.customerSnapshot==="object"&&!Array.isArray(sale.customerSnapshot)?sale.customerSnapshot:{}) as Record<string,unknown>;
+            const str=(value:unknown)=>typeof value==="string"&&value.trim()?value.trim():null;
+            const customer={
+              name:str(snap.client)||str(snap.name)||str(sale.customer?.name),
+              phone:str(snap.phone)||str(sale.customer?.phone),
+              email:str(snap.email)||str(sale.customer?.email),
+              address:str(snap.address),
+            };
+            const items=sale.items.map(item=>{
+              const itemSnap=(item.snapshot&&typeof item.snapshot==="object"&&!Array.isArray(item.snapshot)?item.snapshot:{}) as Record<string,unknown>;
+              const delivered=item.deliveries.reduce((sum,d)=>sum.add(d.quantity),new Prisma.Decimal(0));
+              const remaining=item.quantity.sub(delivered);
+              return {
+                id:item.id,
+                code:str(itemSnap.code),
+                description:str(itemSnap.description)||"Order item",
+                unit:str(itemSnap.unit)||"pcs",
+                quantity:item.quantity.toString(),
+                deliveredQuantity:delivered.toString(),
+                remainingQuantity:remaining.gt(0)?remaining.toString():"0",
+                unitPrice:item.unitPrice.toFixed(2),
+                lineTotal:item.lineTotal.toFixed(2),
+              };
+            });
+            const deliveries=sale.deliveries.map(d=>{
+              const ev=(d.evidence&&typeof d.evidence==="object"&&!Array.isArray(d.evidence)?d.evidence:{}) as Record<string,unknown>;
+              return {
+                id:d.id,
+                reference:d.reference,
+                deliveredAt:d.deliveredAt,
+                evidenceRef:str(ev.ref)||str(ev.reference)||str(ev.note),
+                quantity:d.items.reduce((sum,item)=>sum.add(item.quantity),new Prisma.Decimal(0)).toString(),
+                lineCount:d.items.length,
+              };
+            });
+            const documents=sale.documents.map(doc=>({
+              kind:doc.kind,
+              reference:doc.documentVersion.document.reference,
+              revision:doc.documentVersion.revision,
+              status:doc.documentVersion.status,
+            }));
+            let adjustments:{credit:Prisma.Decimal;refunded:Prisma.Decimal}|undefined;
+            if(hasAccess(actor,"payments.view")){
+              const returns=await prisma.saleReturn.findMany({where:{saleId:sale.id,state:"POSTED"},include:{refunds:true}});
+              let credit=new Prisma.Decimal(0),refunded=new Prisma.Decimal(0);
+              for(const r of returns){credit=credit.add(r.credit);for(const f of r.refunds)refunded=refunded.add(f.amount);}
+              adjustments={credit,refunded};
+            }
+            result={
+              id:sale.id,
+              reference:sale.reference,
+              state:sale.state,
+              fulfilmentStatus:orderStatus(sale.state,sale.items),
+              saleDate:sale.saleDate,
+              committedAt:sale.committedAt,
+              currency:sale.currency,
+              subtotal:sale.subtotal.toFixed(2),
+              discount:sale.discount.toFixed(2),
+              taxPercent:sale.taxPercent.toString(),
+              tax:sale.tax.toFixed(2),
+              charges:sale.charges.toFixed(2),
+              total:sale.total.toFixed(2),
+              customer,
+              items,
+              deliveries,
+              documents,
+              ...(hasAccess(actor,"payments.view")?{allocations:(sale as {allocations?:unknown}).allocations||[],adjustments}:{}),
+            };
+            break;
+          }
           const orderId=url.searchParams.get("id");
           const where:Prisma.SaleWhereInput={
             demoScope:null,state:"COMMITTED",
-            ...(q?{reference:{contains:q,mode:"insensitive"}}:{}),
+            ...(q?await saleSearchWhere(q,actor.kind!=="STAFF"):{}),
             ...(orderId?{id:orderId}:{}),
           };
           const paging={orderBy:[{saleDate:"desc" as const},{createdAt:"desc" as const},{id:"desc" as const}],skip,take:20};
@@ -179,7 +283,7 @@ async function handle(request:Request,{params}:Context) {
           const publicImages=images==="public";
           const rows=await prisma.mediaAsset.findMany({
             where:{
-              resumes:{none:{}},creditNotes:{none:{}},
+              resumes:{none:{}},creditNotes:{none:{}},NOT:{objectKey:{startsWith:"avatars/"}},
               ...(publicImages?{
                 documents:{none:{}},archivedAt:null,status:"READY",visibility:"PUBLIC",
                 mimeType:{in:["image/webp","image/png","image/jpeg"]},

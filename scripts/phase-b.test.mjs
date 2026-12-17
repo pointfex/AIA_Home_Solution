@@ -7,6 +7,7 @@ import {
   evaluatePasswordStrength,
   FULL_NAME_MAX,
   normalizePhone,
+  passwordMatchesIdentity,
   PASSWORD_MAX,
   validateFullName,
   validateOptionalEmail,
@@ -21,7 +22,7 @@ import {redactIdentities} from '../lib/business/identity-redaction.ts';
 import {canOpenModule,canonicalModule} from '../lib/business/workspace-access.ts';
 import {workspaceModules} from '../lib/business/modules.ts';
 import {authenticatorCode,authenticatorStep,base32,verifyAuthenticator} from '../lib/business/totp.ts';
-import {googleAvatarUrl} from '../lib/business/administration-avatar.ts';
+import {accountAvatarUrl,googleAvatarUrl} from '../lib/business/administration-avatar.ts';
 import {matchesDirectoryView,resolveDirectoryView} from '../lib/business/administration.ts';
 import {applyHomepageSegment, homepageSegmentId, homepageSegmentSchema, preserveHomepageLayout, publicHomepageSegment, readHomepageSegment, readBannerSlides, resolvedHomepageSectionOrder} from '../lib/business/homepage-segments.ts';
 
@@ -213,8 +214,9 @@ test('four tiers cap legacy scope grants and require MFA for both administrator 
  const actualStaff={...staff,kind:'STAFF'};
  for(const scope of ['sales.view','requests.view'])assert.equal(hasAccess(actualStaff,scope),true);
  for(const scope of ['sales.update','email.view','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
- for(const moduleId of ['orders','requests'])assert.equal(canOpenModule(actualStaff,moduleId),true);
+ for(const moduleId of ['orders','requests','profile'])assert.equal(canOpenModule(actualStaff,moduleId),true);
  for(const moduleId of ['dashboard','users','products','email','templates','dispatch','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
+ assert.equal(canOpenModule({...actualStaff,customerOnly:true},'profile'),false);
 });
 test('only Super Admin can assign Admin and no operator can modify a protected root',()=>{
  assert.equal(canManageUser('ADMIN','CUSTOMER','STAFF'),true);
@@ -251,12 +253,18 @@ test('directory views honor explicit tab selection and include every user tier o
  assert.deepEqual(roster.filter(u=>matchesDirectoryView(u,'customers')).map(u=>u.id),['cu']);
  assert.deepEqual(roster.filter(u=>matchesDirectoryView(u,'disabled')).map(u=>u.id),['st']);
 });
-test('avatars only accept ordinary HTTPS URLs on Google profile image hosts',()=>{
+test('avatars only accept ordinary HTTPS URLs on Google profile image hosts or uploaded /api/media IDs',()=>{
  const url='https://lh3.googleusercontent.com/profile=test';
  assert.equal(googleAvatarUrl(url),url);
+ assert.equal(accountAvatarUrl(url),url);
+ assert.equal(accountAvatarUrl('/api/media/cm9avatar_asset-1'),'/api/media/cm9avatar_asset-1');
  for(const input of [null,'https://lh3.googleusercontent.com.example.test/x','http://lh3.googleusercontent.com/x',
    'https://user@lh3.googleusercontent.com/x','https://lh3.googleusercontent.com:1234/x','data:image/png;base64,xxx']){
   assert.equal(googleAvatarUrl(input),null);
+  assert.equal(accountAvatarUrl(input),null);
+ }
+ for(const badPath of ['/api/media/','/api/media/../secret','/api/media/a/b','/api/media/a?x=1','https://example.com/a.webp']){
+  assert.equal(accountAvatarUrl(badPath),null);
  }
 });
 test('phone identifiers normalize local and international input to one identity',()=>{
@@ -268,7 +276,7 @@ test('phone identifiers normalize local and international input to one identity'
   assert.equal(normalizePhone(invalid),null,invalid);
  }
 });
-test('registration full name, optional email, and strong password validation enforce length and format limits',()=>{
+test('registration identity and strong-password validation enforce format and identity separation',()=>{
  const cleanName=validateFullName('  Tariqul   Islam  ');
  assert.equal(cleanName.ok,true);
  if(cleanName.ok)assert.equal(cleanName.value,'Tariqul Islam');
@@ -291,6 +299,9 @@ test('registration full name, optional email, and strong password validation enf
  assert.equal(validateStrongPassword(`${'Aa1!'.repeat(18)}x`).ok,false);
  assert.equal(PASSWORD_MAX,72);
  assert.equal(validateStrongPassword('StrongPass1!').ok,true);
+ assert.equal(passwordMatchesIdentity('Tariqul Islam',{name:'Tariqul Islam',phone:'01712345678',email:'tariqul@example.com'}),true);
+ assert.equal(passwordMatchesIdentity('TARIQUL@EXAMPLE.COM',{name:'Tariqul Islam',phone:'01712345678',email:'tariqul@example.com'}),true);
+ assert.equal(passwordMatchesIdentity('StrongPass1!',{name:'Tariqul Islam',phone:'01712345678',email:'tariqul@example.com'}),false);
  assert.equal(evaluatePasswordStrength('StrongPass1!').label,'Strong');
  assert.equal(evaluatePasswordStrength('weak').label,'Weak');
 });

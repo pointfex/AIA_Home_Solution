@@ -2,7 +2,7 @@ import 'server-only';
 import {randomUUID} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {prisma} from '@/lib/prisma';
-import {customerProfileSchema} from '@/lib/business/customer-profile';
+import {customerProfileSchema,customerIdentityMatches} from '@/lib/business/customer-profile';
 import {internalEmailSuffix} from '@/lib/business/auth-identity.mjs';
 import {primaryRole} from '@/lib/business/access';
 import {audit, enforceRateLimit, HttpError, serializable} from './security';
@@ -14,7 +14,7 @@ const select={id:true,displayName:true,email:true,phone:true,updatedAt:true,
 } satisfies Prisma.UserSelect;
 type ProfileRow=Prisma.UserGetPayload<{select:typeof select}>;
 function publicProfile(user:ProfileRow){return {
- name:user.displayName,email:user.email.endsWith(internalEmailSuffix)?'':user.email,phone:user.phone||'',
+ name:user.displayName,email:user.email.toLowerCase().endsWith(internalEmailSuffix)?'':user.email.toLowerCase(),phone:user.phone||'',
  address:user.customer?.addresses[0]?.address||'',
  revision:user.updatedAt.toISOString()+'|'+(user.customer?.updatedAt.toISOString()||''),hasPassword:!!user.accounts[0]?.password,
 };}
@@ -28,7 +28,12 @@ export async function saveCustomerProfile(userId:string,sessionId:string,raw:unk
  await serializable(tx=>enforceRateLimit(tx,`customer-profile:${userId}`,10,15*60_000));
  const initial=await prisma.user.findUnique({where:{id:userId},select});
  if(!initial)throw new HttpError(401,'AUTHENTICATION_REQUIRED');
- const identityChanged=input.email!==publicProfile(initial).email||input.phone!==initial.phone;
+ const current=publicProfile(initial);
+ const emailChanged=input.email!==current.email;
+ const phoneChanged=input.phone!==current.phone;
+ if(emailChanged&&current.email)throw new HttpError(409,'EMAIL_IMMUTABLE');
+ if(phoneChanged&&current.phone)throw new HttpError(409,'PHONE_IMMUTABLE');
+ const identityChanged=emailChanged||phoneChanged;
  const password=initial.accounts[0]?.password;
  if(identityChanged&&password&&(!input.currentPassword||!await verifyPassword({hash:password,password:input.currentPassword})))throw new HttpError(403,'CURRENT_PASSWORD_REQUIRED');
  try{return await serializable(async tx=>{
@@ -38,9 +43,16 @@ export async function saveCustomerProfile(userId:string,sessionId:string,raw:unk
   const user=await tx.user.findUniqueOrThrow({where:{id:userId},select});
   if(publicProfile(user).revision!==input.revision||user.accounts[0]?.password!==password)throw new HttpError(409,'PROFILE_CHANGED');
   if(user.customer?.archivedAt)throw new HttpError(409,'CUSTOMER_ARCHIVED');
+  if(!customerIdentityMatches({...user,email:publicProfile(user).email},input)){
+   const latest=publicProfile(user);
+   if(input.email!==latest.email&&latest.email)throw new HttpError(409,'EMAIL_IMMUTABLE');
+   if(input.phone!==latest.phone&&latest.phone)throw new HttpError(409,'PHONE_IMMUTABLE');
+   throw new HttpError(403,'CONTACT_IMMUTABLE');
+  }
   if(identityChanged&&!password&&Date.now()-session.createdAt.getTime()>5*60_000)throw new HttpError(403,'RECENT_SIGN_IN_REQUIRED');
-  const emailChanged=input.email!==publicProfile(user).email;
-  await tx.user.update({where:{id:userId},data:{displayName:input.name,phone:input.phone,...(emailChanged?{email:input.email||randomUUID()+internalEmailSuffix,emailVerified:false}:{})}});
+  const latest=publicProfile(user);
+  const latestEmailChanged=input.email!==latest.email;
+  await tx.user.update({where:{id:userId},data:{displayName:input.name,phone:input.phone,...(latestEmailChanged?{email:input.email||randomUUID()+internalEmailSuffix,emailVerified:false}:{})}});
   const customer=await tx.customer.upsert({where:{userId},create:{userId,name:input.name,email:input.email||null,phone:input.phone},update:{name:input.name,email:input.email||null,phone:input.phone}});
   const address=user.customer?.addresses[0];
   if(address)await tx.customerAddress.update({where:{id:address.id},data:{address:input.address,...(input.address!==address.address?{latitude:null,longitude:null,consentAt:null}:{})}});

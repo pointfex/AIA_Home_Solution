@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import type { Locale } from "@/lib/i18n";
 import { Icon } from "@/components/ui/icon";
+import { clearAdminApiCache } from "@/lib/admin/api-cache";
 
 const errorMessages: Record<string, string> = {
   INVALID_PASSWORD:
@@ -155,6 +156,7 @@ export function SecurityPanel({
   }
 
   async function call(path: string, body: unknown) {
+    clearAdminApiCache();
     const r = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -268,7 +270,7 @@ export function SecurityPanel({
       setCode("");
       setUri("");
       setBackup([]);
-      location.replace(`/${customerOnly ? "account" : "admin"}`);
+      location.replace(`/${customerOnly ? "account" : "admin/dashboard"}`);
     } catch (err) {
       showStatus((err as Error).message, true);
     } finally {
@@ -303,6 +305,7 @@ export function SecurityPanel({
     setBusy(true);
     try {
       await call("/api/auth/sign-out", {});
+      clearAdminApiCache();
       location.replace(`/login`);
     } catch (err) {
       showStatus((err as Error).message, true);

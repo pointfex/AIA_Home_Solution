@@ -6,6 +6,7 @@ import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "re
 import { Icon } from "@/components/ui/icon";
 import type { IconName } from "@/components/ui/icon";
 import { authClient } from "@/lib/auth-client";
+import { clearAdminApiCache } from "@/lib/admin/api-cache";
 import { useCart } from "@/lib/cart";
 import type { InfoNavigation } from "@/lib/info-content";
 import { href, type Locale } from "@/lib/i18n";
@@ -333,6 +334,7 @@ function ConnectedAccount() {
     try {
       const result = await authClient.signOut();
       if (!result.error) {
+        clearAdminApiCache();
         window.location.replace("/login");
         return;
       }

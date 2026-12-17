@@ -6,11 +6,13 @@ import {principal} from "@/lib/server/security";
 import {Workspace as PremiumWorkspace} from "@/components/admin/workspace";
 import {AdminWorkspaceSkeleton} from "@/components/admin/workspace-skeleton";
 import {dashboardData} from "@/lib/server/dashboard";
+import {businessReportOverview} from "@/lib/server/reports";
+import {reportRange} from "@/lib/business/reporting";
 import {administrationAlias,canonicalModule,canOpenModule} from "@/lib/business/workspace-access";
 import {workspaceModules} from "@/lib/business/modules";
 import {documentStamp} from "@/lib/business/documents";
 import {prisma} from "@/lib/prisma";
-import {googleAvatarUrl} from "@/lib/business/administration-avatar";
+import {accountAvatarUrl} from "@/lib/business/administration-avatar";
 import "@/app/admin.css";
 import "@/app/administration.css";
 
@@ -50,12 +52,14 @@ async function Workspace({params,searchParams}:Props){
     const tab=administrationAlias(section[0]||"")?.tab;
     redirect(`/admin/${id}${tab?`?tab=${tab}`:""}`);
   }
-  const [profile,initialDashboard]=await Promise.all([
+  const initialReportRange=id==="exports"?reportRange({days:"30"}):undefined;
+  const [profile,initialDashboard,initialReports]=await Promise.all([
     prisma.user.findUnique({where:{id:actor.id},select:{displayName:true,image:true}}),
     id==="dashboard"?dashboardData(actor,30):undefined,
+    initialReportRange?businessReportOverview(actor,initialReportRange,true):undefined,
   ]);
-  const avatar=profile?{displayName:profile.displayName,image:googleAvatarUrl(profile.image)}:undefined;
-  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialInfoPage={infoPage} initialDashboard={initialDashboard} stamp={documentStamp(new Date())}/>;
+  const avatar=profile?{displayName:profile.displayName,image:accountAvatarUrl(profile.image)}:undefined;
+  return <PremiumWorkspace actor={actor} avatar={avatar} locale={lang} initialSection={id} initialInfoPage={infoPage} initialDashboard={initialDashboard} initialReports={initialReports} stamp={documentStamp(new Date())}/>;
 }
 export default function Page(props:Props){
   return <Suspense fallback={<AdminWorkspaceSkeleton/>}><Workspace {...props}/></Suspense>;

@@ -1,4 +1,4 @@
-import {createHmac,randomUUID} from "node:crypto";
+import {createHmac} from "node:crypto";
 import {Prisma} from "@prisma/client";
 import {z,ZodError} from "zod";
 import {getAuth,googleConfigured} from "@/lib/server/auth";
@@ -15,6 +15,7 @@ import {
   normalizePhone,
   PASSWORD_MAX,
   PASSWORD_MIN,
+  passwordMatchesIdentity,
   validateFullName,
   validateOptionalEmail,
   validateStrongPassword,
@@ -28,12 +29,6 @@ const privateHeaders={"Cache-Control":"private, no-store"};
 const password=z.string().min(PASSWORD_MIN).max(128);
 const fullName=z.string().max(160).transform((value,ctx)=>{
   const checked=validateFullName(value);
-  if(checked.ok)return checked.value;
-  ctx.addIssue({code:"custom",message:checked.error});
-  return z.NEVER;
-});
-const optionalEmail=z.string().max(EMAIL_MAX+20).optional().transform((value,ctx)=>{
-  const checked=validateOptionalEmail(value);
   if(checked.ok)return checked.value;
   ctx.addIssue({code:"custom",message:checked.error});
   return z.NEVER;
@@ -56,7 +51,9 @@ const phone=z.string().max(40).transform((value,ctx)=>{
   ctx.addIssue({code:"custom",message:"Enter a valid Bangladesh (01XXXXXXXXX / +8801XXXXXXXXX) or international phone number."});
   return z.NEVER;
 });
-const registration=z.object({name:fullName.refine(value=>value.length<=FULL_NAME_MAX),phone,password:strongPassword,email:optionalEmail}).strict();
+const registration=z.object({name:fullName.refine(value=>value.length<=FULL_NAME_MAX),phone,password:strongPassword,email}).strict().superRefine((input,ctx)=>{
+  if(passwordMatchesIdentity(input.password,input))ctx.addIssue({code:"custom",path:["password"],message:"Password must be different from your name, phone number, and email address."});
+});
 const login=z.object({email:z.string().trim().min(1,"Enter your phone number or email.").max(EMAIL_MAX),password:z.string().min(1,"Enter your password.").max(128),rememberMe:z.boolean().optional()}).strict();
 const otp=z.object({code:z.string().regex(/^\d{6}$/),trustDevice:z.literal(false).optional()}).strict();
 const recovery=z.object({code:z.string().trim().regex(/^[a-zA-Z0-9-]{8,64}$/),trustDevice:z.literal(false).optional()}).strict();
@@ -75,25 +72,24 @@ async function limit(request:Request,operation:string,identity=trustedClientIp(r
 async function register(raw:unknown){
   const input=registration.parse(raw);
   const credential=await hashPassword(input.password);
-  const address=input.email?.toLowerCase();
+  const address=input.email;
   await serializable(async tx=>{
     const existingPhone=await tx.user.findUnique({where:{phone:input.phone},select:{id:true}});
-    if(existingPhone)return;
-    if(address){
-      const existingEmail=await tx.user.findUnique({where:{email:address},select:{id:true}});
-      if(existingEmail)return;
-    }
+    if(existingPhone)throw new HttpError(409,"IDENTITY_UNAVAILABLE");
+    const existingEmail=await tx.user.findFirst({where:{email:{equals:address,mode:"insensitive"}},select:{id:true}});
+    if(existingEmail)throw new HttpError(409,"IDENTITY_UNAVAILABLE");
     const role=await tx.role.upsert({where:{name:"Customer"},create:{name:"Customer",kind:"CUSTOMER"},update:{}});
     if(role.kind!=="CUSTOMER")throw new HttpError(503,"REGISTRATION_UNAVAILABLE");
     const user=await tx.user.create({data:{
-      displayName:input.name,phone:input.phone,email:address??randomUUID()+internalEmailSuffix,
+      displayName:input.name,phone:input.phone,email:address,
       roles:{create:{roleId:role.id}},
       customer:{create:{name:input.name,email:address,phone:input.phone}},
     }});
     await tx.account.create({data:{providerId:"credential",accountId:user.id,userId:user.id,password:credential}});
   }).catch(error=>{
     const target=error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2002"?error.meta?.target:undefined;
-    if(!Array.isArray(target)||!target.some(field=>field==="phone"||field==="email"))throw error;
+    if(Array.isArray(target)&&target.some(field=>field==="phone"||field==="email"))throw new HttpError(409,"IDENTITY_UNAVAILABLE");
+    throw error;
   });
   return Response.json({registered:true},{status:201,headers:privateHeaders});
 }
@@ -206,7 +202,7 @@ async function handle(request:Request) {
         const normalized=normalizePhone(input.email);
         const matched=normalized
           ? await prisma.user.findUnique({where:{phone:normalized},select:{email:true,disabledAt:true}})
-          : await prisma.user.findUnique({where:{email:email.parse(input.email)},select:{email:true,disabledAt:true}});
+          : await prisma.user.findFirst({where:{email:{equals:email.parse(input.email),mode:"insensitive"}},select:{email:true,disabledAt:true}});
         body={...input,email:matched&&!matched.disabledAt?matched.email:"unknown"+internalEmailSuffix};
       }
       if(path==="/sign-in/social"){

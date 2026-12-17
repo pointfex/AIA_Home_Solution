@@ -6,7 +6,7 @@ import {
   diffAdminProfileFields,
   type AdminProfileSnapshot,
 } from "@/lib/business/admin-profile";
-import { googleAvatarUrl } from "@/lib/business/administration-avatar";
+import { accountAvatarUrl } from "@/lib/business/administration-avatar";
 import { internalEmailSuffix } from "@/lib/business/auth-identity.mjs";
 import {
   audit,
@@ -41,7 +41,7 @@ function toSnapshot(
     displayName: user.displayName,
     email: user.email.endsWith(internalEmailSuffix) ? null : user.email,
     phone: user.phone,
-    image: googleAvatarUrl(user.image),
+    image: accountAvatarUrl(user.image),
     role,
     mfaEnrolled: user.twoFactorEnabled && user.twoFactors.length > 0,
     hasPassword: user.accounts.length > 0,
