@@ -9,6 +9,24 @@ import {productPublicSchema,servicePublicSchema,contentBodySchema,publishedConte
 import {readShowPublicPrice,resolvePublicPriceVisibility,syncAvailabilityWithStock} from "@/lib/business/policy";
 import {readHeroYoutubeUrl,youtubeVideoId} from "@/lib/business/youtube";
 import {solutionPreviews, type SolutionCategory} from "@/lib/public-content";
+import {applyHomepageSegment,homepageSegmentId,homepageSegmentSchema,publicHomepageSegment,readHomepageSegment} from "@/lib/business/homepage-segments";
+import {Prisma} from "@prisma/client";
+
+async function readPublishedHomepageSegments() {
+  // A dev server can still hold a client from before this model was generated.
+  if (!prisma.homepageSegment) return [];
+  try {
+    return await prisma.homepageSegment.findMany({
+      where: { published: { not: Prisma.DbNull } },
+      select: { id: true, published: true },
+    });
+  } catch (error) {
+    // Keep the legacy public content available during the schema rollout.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021") return [];
+    throw error;
+  }
+}
+
 export async function publishedSite():Promise<PublicSnapshot> {
   "use cache";
   cacheTag("public-cms");cacheLife("minutes");
@@ -16,13 +34,14 @@ export async function publishedSite():Promise<PublicSnapshot> {
   if(!businessEnabled())return {...staticSnapshot,trustBadges};
   const contentSelect = {id:true,verifiedAt:true,consentAt:true,slug:true,kind:true,sortOrder:true,translations:{where:{locale:'en'},select:{locale:true,title:true,body:true,seo:true}}} as const;
   const infoEntries = { kind: "PAGE" as const, slug: { in: [...infoPageKeys] } };
-  const [products,services,categories,otherContent,infoContent,settings]=await Promise.all([
+  const [products,services,categories,otherContent,infoContent,settings,homepageSegments]=await Promise.all([
     prisma.product.findMany({where:{status:"PUBLISHED",archivedAt:null,category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true,inventory:{select:{quantity:true}},category:{select:{slug:true}},privatePrice:{select:{unitPrice:true,currency:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.service.findMany({where:{status:"PUBLISHED",category:{status:"PUBLISHED",OR:[{parentId:null},{parent:{status:"PUBLISHED"}}]}},select:{publicData:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:100}),
     prisma.category.findMany({where:{status:"PUBLISHED"},select:{id:true,slug:true,parentId:true,translations:{where:{locale:'en'},select:{locale:true,name:true,description:true,seo:true}}},orderBy:[{sortOrder:"asc"},{id:"asc"}],take:200}),
     prisma.contentEntry.findMany({where:{status:"PUBLISHED",NOT:infoEntries},select:contentSelect,orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}],take:500}),
     prisma.contentEntry.findMany({where:{status:"PUBLISHED",...infoEntries},select:contentSelect,orderBy:[{sortOrder:"asc"},{updatedAt:"desc"},{id:"asc"}]}),
     prisma.companySettings.findUnique({where:{id:"company"},select:{name:true,contact:true,logoVariants:true,socialLinks:true,numberingPreferences:true}}),
+    readPublishedHomepageSegments(),
   ]);
   const content = [...otherContent, ...infoContent];
   const showPublicPrice=readShowPublicPrice(settings?.numberingPreferences);
@@ -35,6 +54,19 @@ export async function publishedSite():Promise<PublicSnapshot> {
   const reviews=content.filter(c=>c.kind==='REVIEW'&&c.verifiedAt&&c.consentAt).flatMap(c=>{const parsed=contentBodySchema.safeParse(c.translations.find(t=>t.locale==='en')?.body);return parsed.success&&parsed.data.review?[{id:c.id,...parsed.data.review}]:[];});
   const jobs=content.filter(c=>c.kind==='CAREER').flatMap(c=>{const body=contentBodySchema.safeParse(c.translations.find(t=>t.locale==='en')?.body);const job=jobPublicSchema.safeParse(body.success?body.data.job:null);return job.success?[{...job.data,status:'published' as const}]:[];});
   const pages:PublicSnapshot['pages']={};for(const c of content){if(c.kind!=="PAGE")continue;pages[c.slug]={};for(const t of c.translations)if(t.locale==='en'){const parsedBody=publishedContentBodySchema.safeParse(t.body);if(parsedBody.success)pages[c.slug][t.locale]={title:t.title,body:parsedBody.data,seo:t.seo as {title?:string;description?:string}};}}
+  for (const segment of homepageSegments) {
+    const id = homepageSegmentId.safeParse(segment.id);
+    if (!id.success) continue;
+    const data = homepageSegmentSchema(id.data).safeParse(segment.published);
+    if (!data.success) continue;
+    const home = pages.home?.en ?? { title: "Home", body: contentBodySchema.parse({}), seo: {} };
+    pages.home = { en: { ...home, body: applyHomepageSegment(home.body, id.data, data.data) } };
+  }
+  const home = pages.home?.en;
+  if (home?.body.homepage?.spaces) {
+    const spaces = publicHomepageSegment("spaces", readHomepageSegment(home.body, "spaces"));
+    pages.home.en = { ...home, body: applyHomepageSegment(home.body, "spaces", spaces) };
+  }
   const homeVideo=pages.home?.en?.body.homepage?.heroYoutubeUrl;
   const heroYoutubeId=youtubeVideoId(homeVideo===undefined?readHeroYoutubeUrl(settings?.logoVariants):homeVideo);
   let company=staticSnapshot.company;

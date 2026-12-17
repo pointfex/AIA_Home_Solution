@@ -23,6 +23,48 @@ import {workspaceModules} from '../lib/business/modules.ts';
 import {authenticatorCode,authenticatorStep,base32,verifyAuthenticator} from '../lib/business/totp.ts';
 import {googleAvatarUrl} from '../lib/business/administration-avatar.ts';
 import {matchesDirectoryView,resolveDirectoryView} from '../lib/business/administration.ts';
+import {applyHomepageSegment, homepageSegmentSchema, preserveHomepageLayout, publicHomepageSegment, readHomepageSegment} from '../lib/business/homepage-segments.ts';
+
+test('homepage segment publishing overlays only that segment on legacy live content', () => {
+  const live = contentBodySchema.parse({
+    heroImage: '/images/hero.webp',
+    homepage: {
+      headline: 'Live hero', footerTagline: 'Live footer',
+      sections: { spaces: { heading: 'Live spaces' }, catalogs: { heading: 'Live catalogs' } },
+      spaces: [{ id: 'kitchen', title: 'Kitchen', description: '', href: '/products', published: true, visible: true, sortOrder: 0 }],
+    },
+  });
+  const draft = contentBodySchema.parse({
+    homepage: { headline: 'Private hero', sections: { spaces: { visible: false }, catalogs: { heading: 'Private catalogs' } }, spaces: [] },
+  });
+  const spaces = homepageSegmentSchema('spaces').parse(readHomepageSegment(draft, 'spaces'));
+  const published = applyHomepageSegment(live, 'spaces', spaces);
+  assert.deepEqual(readHomepageSegment(published, 'spaces'), { setting: { visible: false }, spaces: [] });
+  for (const id of ['catalogs', 'hero', 'footer', 'order']) {
+    assert.deepEqual(readHomepageSegment(published, id), readHomepageSegment(live, id));
+  }
+  assert.equal(homepageSegmentSchema('spaces').safeParse({ ...spaces, headline: 'Private hero' }).success, false);
+  assert.equal(homepageSegmentSchema('catalogs').safeParse(spaces).success, false);
+  assert.deepEqual(applyHomepageSegment(published, 'order', { sectionOrder: ['catalogs', 'spaces'] }).homepage.sections, published.homepage.sections);
+});
+
+test('publishing legacy homepage copy leaves its public layout separate from its saved draft', () => {
+  const legacyPublic = contentBodySchema.parse({ homepage: { headline: 'Live hero' }, heroImage: '/images/live.webp' });
+  const legacyDraft = contentBodySchema.parse({ homepage: { headline: 'Draft hero' }, heroImage: '/images/draft.webp' });
+  const edit = contentBodySchema.parse({ copy: { intro: 'New copy' }, homepage: { headline: 'Unintended layout' } });
+  assert.deepEqual(preserveHomepageLayout(edit, legacyDraft), { ...legacyDraft, copy: edit.copy });
+  assert.deepEqual(preserveHomepageLayout(edit, legacyPublic), { ...legacyPublic, copy: edit.copy });
+});
+
+test('publishing Shop by space keeps draft cards out of the public projection', () => {
+  const card = { id: 'kitchen', title: 'Kitchen', description: '', href: '/products', visible: true, sortOrder: 0 };
+  const live = { ...card, published: true };
+  const draft = { ...card, id: 'bedroom', published: false };
+  const segment = { setting: { heading: 'Spaces' }, spaces: [live, draft] };
+  assert.deepEqual(publicHomepageSegment('spaces', segment), { setting: segment.setting, spaces: [live] });
+  assert.deepEqual(segment.spaces, [live, draft]);
+  assert.deepEqual(publicHomepageSegment('spaces', { spaces: [] }), { spaces: [] });
+});
 test('authenticator rotation follows RFC 6238 SHA-1 vectors and Base32 encoding',()=>{assert.equal(base32(Buffer.from('foo')),'MZXW6');assert.equal(authenticatorCode('12345678901234567890',59000),'287082');assert.equal(authenticatorCode('12345678901234567890',1111111109000),'081804');assert.equal(verifyAuthenticator('12345678901234567890','287082',59000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',89000),true);assert.equal(verifyAuthenticator('12345678901234567890','287082',120000),false);assert.equal(verifyAuthenticator('12345678901234567890','28708a',59000),false);});
 const staff={id:'test-only',active:true,root:false,customerOnly:false,roles:['TEST ONLY'],allowed:['products.view'],denied:[]};
 test('homepage video settings normalize YouTube links, allow clearing, and reject other destinations',()=>{

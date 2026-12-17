@@ -143,7 +143,7 @@ function Content({section,actor,notify}:{section:string;actor:AccessProfile;noti
   <div className="a-register-actions a-cms-actions">
    <Button secondary disabled={busy||remote.loading||!hasAccess(actor,`${resource}.${resource==='company'||row?'update':'create'}`)} onClick={()=>save(false)}>{busy?'Saving…':'Save draft'}</Button>
    <Button disabled={busy||remote.loading||!hasAccess(actor,`${resource}.publish`)} onClick={()=>save(true)}>{busy?'Publishing…':'Save and publish'}</Button>
-   {section!=='company'&&row&&<Button secondary disabled={busy||!hasAccess(actor,'content.publish')} onClick={()=>confirmAction({title:'Unpublish this page?',message:'Are you sure you want to unpublish this page? It will no longer appear as published custom content.',confirmLabel:'Unpublish',variant:'danger',onConfirm:async()=>{await api(`content/${row.id}/unpublish`,'POST',{revision:row.revision});remote.reload();notify('Page unpublished.');}})}>Unpublish</Button>}
+   {section!=='company'&&section!=='home'&&row&&<Button secondary disabled={busy||!hasAccess(actor,'content.publish')} onClick={()=>confirmAction({title:'Unpublish this page?',message:'Are you sure you want to unpublish this page? It will no longer appear as published custom content.',confirmLabel:'Unpublish',variant:'danger',onConfirm:async()=>{await api(`content/${row.id}/unpublish`,'POST',{revision:row.revision});remote.reload();notify('Page unpublished.');}})}>Unpublish</Button>}
   </div>
  </section>;
 }

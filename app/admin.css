@@ -6047,3 +6047,21 @@ html[data-theme="dark"] .a-workspace {
   .a-workspace .a-commercial-hub button.a-commercial-tab { min-height: 68px; padding: 10px 6px; justify-content: center; text-align: center; }
   .a-commercial-tab-copy { align-items: center; }
 }
+
+.a-home-segment-actions {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--a-border);
+}
+.a-home-segment-actions [role="alert"] { color: var(--ui-danger); }
+.a-home-section-order { margin-top: 12px; }
+.a-home-section-order > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--a-border);
+}
+.a-home-section-order .a-register-actions { margin: 0; }

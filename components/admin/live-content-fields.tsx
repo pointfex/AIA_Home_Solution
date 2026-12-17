@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { companyInput, contentInput } from "@/lib/business/validation";
 import type { AccessProfile } from "@/lib/business/access";
 import type { z } from "zod";
@@ -64,7 +65,7 @@ export function LiveContentFields({ value, company, actor, onChange }: {
   }
 
   const data = raw as z.infer<typeof contentInput>;
-  if (!data?.title || !data.body?.en?.copy || !data.body?.bn?.copy || !data.seo?.en || !data.seo?.bn) {
+  if (!data?.title || !data.body?.en?.copy || !data.seo?.en) {
     return <p role="alert">The saved page cannot be edited because it has missing fields.</p>;
   }
   const body = data.body.en;
@@ -95,7 +96,8 @@ export function LiveContentFields({ value, company, actor, onChange }: {
           onChange={event => editBody({ copy: { ...body.copy, [key]: Array.isArray(text) ? event.target.value.split("\n") : event.target.value } })} />
       </Field>
     ))}
-    {(data.slug === "home" || body.heroImage) && (
+    {data.slug === "home" && <p className="a-support">Edit homepage sections and the hero image in <Link href="/admin/homepage">Homepage Manager</Link>.</p>}
+    {data.slug !== "home" && body.heroImage && (
       <MediaAttachmentControl label="Hero image" src={body.heroImage} actor={actor} onChange={image => editBody({ heroImage: image?.src })} />
     )}
     {data.slug === "about" && <>
