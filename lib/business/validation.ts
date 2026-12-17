@@ -39,9 +39,14 @@ const storefrontCtaHref=z.string().trim().min(1).max(2048).refine(value=>{
 },"Use a site path beginning with / or an HTTPS URL.");
 const homepageCta=z.object({label:z.string().trim().min(1).max(80),href:storefrontCtaHref}).strict();
 export const homepageSectionIds=["spaces","catalogs","services","future","warranty","certificates","projects","partners","reviews"] as const;
+export const homepageBannerId=z.custom<`banner-${string}`>(value=>typeof value==="string"&&/^banner-[a-z0-9][a-z0-9-]{0,99}$/.test(value),"Invalid banner ID.");
+export const homepageSectionId=z.union([z.enum(homepageSectionIds),homepageBannerId]);
+export type HomepageSectionId=z.infer<typeof homepageSectionId>;
 const homepageSectionSetting=z.object({visible:z.boolean().optional(),heading:z.string().trim().max(120).optional(),subtitle:z.string().trim().max(500).optional(),ctaLabel:z.string().trim().max(80).optional(),ctaHref:storefrontCtaHref.optional(),limit:z.number().int().min(1).max(20).optional()}).strict();
 const homepageSpace=z.object({id:slug,title:z.string().trim().min(1).max(100),description:z.string().trim().max(500),categoryId:slug.optional(),href:storefrontCtaHref.optional(),image:imagePath.optional(),visible:z.boolean(),published:z.boolean(),sortOrder:z.number().int().min(0).max(20)}).strict().refine(value=>Boolean(value.categoryId||value.href),{message:"Choose a category or destination link."});
-const futureTheme=z.object({heading:z.string().trim().max(120),body:z.string().trim().max(1000),cta:homepageCta.optional()}).strict();
+export const homepageBannerSlideSchema=z.strictObject({id:slug,image:imagePath.nullable(),alt:z.string().trim().max(500),href:storefrontCtaHref.optional()});
+const futureTheme=z.object({heading:z.string().trim().max(120).default(""),body:z.string().trim().max(1000).default(""),image:imagePath.nullable().optional(),imageAlt:z.string().trim().max(500).optional(),cta:homepageCta.optional(),slides:z.array(homepageBannerSlideSchema).max(20).refine(slides=>new Set(slides.map(slide=>slide.id)).size===slides.length).optional()}).strict();
+export const homepageBannerContentSchema=futureTheme.extend({visible:z.boolean()}).refine(value=>Boolean(value.heading||value.body||value.image||value.slides!==undefined),{path:["slides"],message:"Add banner images."});
 const warrantyCard=z.object({title:z.string().trim().min(1).max(120),description:z.string().trim().max(500),icon:z.enum(["clipboard","controls","shield"])}).strict();
 export const homepageSectionsSchema=z.object({
   eyebrow:z.string().trim().max(80).optional(),
@@ -53,10 +58,11 @@ export const homepageSectionsSchema=z.object({
   footerTagline:z.string().trim().max(500).optional(),
   footerCopyright:z.string().trim().max(200).optional(),
   footerAddressSummary:z.string().trim().max(240).optional(),
-  sectionOrder:z.array(z.enum(homepageSectionIds)).max(homepageSectionIds.length).refine(values=>new Set(values).size===values.length).optional(),
+  sectionOrder:z.array(homepageSectionId).max(homepageSectionIds.length+20).refine(values=>new Set(values).size===values.length).optional(),
   sections:z.partialRecord(z.enum(homepageSectionIds),homepageSectionSetting).optional(),
   spaces:z.array(homepageSpace).max(20).refine(values=>new Set(values.map(value=>value.id)).size===values.length).optional(),
   futureTheme:futureTheme.optional(),
+  banners:z.array(z.strictObject({id:homepageBannerId,content:homepageBannerContentSchema})).max(20).refine(values=>new Set(values.map(value=>value.id)).size===values.length).optional(),
   warrantyCards:z.array(warrantyCard).length(3).optional(),
 }).strict();
 const publicPhone=z.string().trim().max(40).regex(/^(?:\+?[0-9() .-]*[0-9][0-9() .-]*)?$/,"Use a phone number or leave it blank.");

@@ -17,6 +17,28 @@ test('decimal finance rounds half-up per line without floating point drift', () 
 test('fixed discount, net tax, and untaxed charges use the documented policy', () => {
   assert.deepEqual(calculateQuote(input([line('2', '100.25')], { discount: '10.50', taxPercent: '7.50', charges: '25' })), { subtotal: '200.50', discount: '10.50', tax: '14.25', charges: '25.00', total: '229.25' });
 });
+test('quotation preview and PDF markup show the financial breakdown beside the total', () => {
+  const draft = { ...emptyQuotation(), ...input([line('2', '100.25')], { discount: '10.50', taxPercent: '7.50', charges: '25' }) };
+  for (const presentation of [{ mode: 'draft' }, { mode: 'issued', number: 'QUO-2026-000001' }]) {
+    const html = renderQuotation(draft, company, '', presentation);
+    const totals = html.match(/<section class="totals">([\s\S]*?)<\/section>/)?.[1];
+    assert.ok(totals);
+    const rows = [
+      ['Subtotal', '200.50'],
+      ['Discount', '10.50'],
+      ['Tax (7.50%)', '14.25'],
+      ['Service / delivery', '25.00'],
+      ['Grand total', 'BDT 229.25'],
+    ];
+    let previous = -1;
+    for (const [label, value] of rows) {
+      const row = `<span>${label}</span><span>${value}</span>`;
+      const position = totals.indexOf(row);
+      assert.ok(position > previous, `${label} is missing or out of order`);
+      previous = position;
+    }
+  }
+});
 test('large amounts retain exact cents and thousands separators', () => {
   assert.equal(calculateQuote(input([line('1', '999999999999.99')])).total, '999999999999.99');
   assert.equal(money('999999999999.99'), '999,999,999,999.99');

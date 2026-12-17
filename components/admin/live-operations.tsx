@@ -3,12 +3,14 @@ import {useEffect,useId,useState} from 'react';
 import {Icon} from '@/components/ui/icon';
 import {amount as cents,decimal,money} from '@/lib/business/finance';
 import {paymentFormErrors} from '@/lib/business/sales';
+import {standardPaymentMethods} from '@/lib/business/payment-methods';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatAdminError} from '@/lib/admin/format-error';
 import {LiveDelivery,type FulfilmentSale} from './live-delivery';
 import {LiveMedia} from './live-media';
 import {api,useRemote} from './live-api';
 import {Button,Field,useDialogFocus} from './ui';
+import {useConfirm} from './confirm-dialog';
 type Props={actor:AccessProfile;section:string;notify:(s:string)=>void};
 type InventoryProduct={
   id:string;
@@ -21,7 +23,7 @@ type InventoryProduct={
   category?:{slug:string;translations:{name:string}[];parent?:{slug:string;translations:{name:string}[]}|null}|null;
   stockMovements?:{id:string;quantityDelta:string;reason:string;recordedAt:string}[];
 };
-type OperationalRow={fulfilmentStatus?:string;saleDate?:string;customerSnapshot?:{client?:string;phone?:string}|null;adjustments?:{credit:string;refunded:string};items?:FulfilmentSale['items'];id?:string;reference?:string;name?:string;updatedAt?:string;productId?:string;reorderPoint?:string;quantity?:string;product?:InventoryProduct;total?:string;state?:string;amount?:string;allocations?:{saleId:string;amount?:string;payment?:{state:string}}[];mimeType?:string;status?:string;bytes?:string};
+type OperationalRow={fulfilmentStatus?:string;saleDate?:string;customerSnapshot?:{client?:string;phone?:string}|null;adjustments?:{credit:string;refunded:string};items?:FulfilmentSale['items'];documents?:{kind:string;documentVersion:{documentId:string}}[];id?:string;reference?:string;name?:string;updatedAt?:string;productId?:string;reorderPoint?:string;quantity?:string;product?:InventoryProduct;total?:string;state?:string;amount?:string;allocations?:{saleId:string;amount?:string;payment?:{state:string}}[];mimeType?:string;status?:string;bytes?:string};
 type OrderDetail={
   id:string;
   reference:string;
@@ -60,6 +62,7 @@ function paymentPosition(row:Pick<OperationalRow,'total'|'allocations'|'adjustme
 function inventoryLabel(product?:InventoryProduct,fallback?:string){return product?.translations?.[0]?.name||product?.slug||fallback||'';}
 function inventoryCategoryPath(product?:InventoryProduct){const cat=product?.category;if(!cat)return '';const name=cat.translations?.[0]?.name||cat.slug;const parent=cat.parent?.translations?.[0]?.name||cat.parent?.slug;return parent?`${parent} → ${name}`:name;}
 export function LiveOperations({actor,section,notify}:Props){
+ const confirmAction=useConfirm();
  const resource=section==='orders'?'sales':section;
  const [page,setPage]=useState(1),[query,setQuery]=useState(''),[statusFilter,setStatusFilter]=useState<(typeof orderStatusFilters)[number]>('All');
  const records=useRemote<OperationalRow[]>(resource+'?page='+page+'&q='+encodeURIComponent(query));
@@ -85,6 +88,16 @@ export function LiveOperations({actor,section,notify}:Props){
  const paymentError=(key:keyof typeof paymentErrors)=>paymentAttempted||key==='amount'&&!!amount?paymentErrors[key]:'';
  const methodLabelError=methodLabel.trim().length<2?'Enter a label of at least two characters.':'';
  async function save(body:unknown,path=resource,method="POST"){if(busy)return false;setBusy(true);try{await api(path,method,body);records.reload();if(path==='payment-methods')methods.reload();notify(resource==='inventory'?'Stock updated successfully.':'Record persisted with audit history. No external money transfer or email was sent.');return true;}catch(e){notify(formatAdminError(e));return false;}finally{setBusy(false);}}
+ function deleteOrder(row:OperationalRow){
+  const documentId=row.documents?.find(document=>document.kind==='MEMO'||document.kind==='INVOICE')?.documentVersion.documentId;
+  if(!documentId)return;
+  confirmAction({title:'Delete recorded order?',message:`Delete ${row.reference||'this order'} and its linked documents? Its payment will leave active accounts. Delivered stock stays deducted.`,confirmLabel:'Delete order',variant:'danger',reasonRequired:true,onConfirm:async reason=>{
+   setBusy(true);
+   try{await api(`documents/${documentId}/archive`,'POST',{confirm:true,reason});records.reload();notify('Order deleted and removed from active accounts.');}
+   catch(error){notify(formatAdminError(error));}
+   finally{setBusy(false);}
+  }});
+ }
  async function submitPayment(){
   setPaymentAttempted(true);
   if(Object.values(paymentErrors).some(Boolean)){
@@ -188,6 +201,7 @@ export function LiveOperations({actor,section,notify}:Props){
          {row.id&&<Button secondary onClick={()=>setOrderDetailId(row.id!)}>View details</Button>}
          {canManageOrders&&row.items&&hasAccess(actor,'sales.update')&&hasAccess(actor,'inventory.update')&&hasAccess(actor,'documents.create')&&<Button secondary onClick={()=>setDeliverySale({id:row.id!,reference:row.reference,items:row.items!})}>Record delivery</Button>}
          {canManageOrders&&hasAccess(actor,'documents.create')&&hasAccess(actor,'payments.view')&&<><Button secondary disabled={busy} onClick={()=>void save({saleId:row.id,kind:'INVOICE'},'sales/sale/document')}>Create invoice from sale</Button><Button secondary disabled={busy} onClick={()=>void save({saleId:row.id,kind:'MEMO'},'sales/sale/document')}>Create fully paid cash memo</Button></>}
+         {hasAccess(actor,'documents.archive')&&row.documents?.some(document=>document.kind==='MEMO'||document.kind==='INVOICE')&&<Button secondary disabled={busy} onClick={()=>deleteOrder(row)}>Delete order</Button>}
         </div>
        </td>
       </tr>;
@@ -227,19 +241,19 @@ export function LiveOperations({actor,section,notify}:Props){
   </div>
   <div className="a-form-grid">
    <Field label="Committed sale ID" error={paymentError('saleId')}><input name="paymentSaleId" value={saleId} aria-invalid={Boolean(paymentError('saleId'))} maxLength={200} onChange={e=>{setSaleId(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
-   <Field label="Payment method" error={paymentError('methodId')}><select name="paymentMethodId" value={methodId} aria-invalid={Boolean(paymentError('methodId'))} onChange={e=>{setMethodId(e.target.value);setPaymentKey(crypto.randomUUID());}}><option value="">Select active method</option>{methods.data?.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></Field>
+   <Field label="Payment method" error={paymentError('methodId')}><select name="paymentMethodId" value={methodId} disabled={busy||methods.loading||Boolean(methods.error)} aria-invalid={Boolean(paymentError('methodId'))} onChange={e=>{setMethodId(e.target.value);setPaymentKey(crypto.randomUUID());}}><option value="">{methods.loading?'Loading methods…':'Select active method'}</option>{methods.data?.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></Field>
    <Field label="Amount · BDT" error={paymentError('amount')}><input name="paymentAmount" inputMode="decimal" aria-invalid={Boolean(paymentError('amount'))} placeholder="0.00" value={amount} onChange={e=>{setAmount(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
    <Field label="External transaction / evidence reference" error={paymentError('externalRef')}><input name="paymentExternalRef" value={externalRef} aria-invalid={Boolean(paymentError('externalRef'))} maxLength={200} onChange={e=>{setExternalRef(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
   </div>
   {paymentAttempted&&Object.values(paymentErrors).some(Boolean)&&<p className="a-validation a-payment-validation" role="alert">Review the highlighted payment fields before saving.</p>}
   <div className="a-payment-entry-foot"><p>Records an allocation against a committed sale. No money is collected or transferred here; overpayments are rejected.</p><Button disabled={busy} onClick={()=>void submitPayment()}>{busy?'Saving payment…':'Record received payment'}</Button></div>
-  {methods.error&&<p role="alert">{methods.error}</p>}{!methods.loading&&!methods.data?.some(m=>m.active)&&<p className="a-support">No active payment method is configured. Root Admin must configure one before recording payments.</p>}
+  {methods.error&&<p className="a-validation" role="alert">Payment methods could not load: {methods.error}</p>}{!methods.loading&&!methods.error&&!methods.data?.some(m=>m.active)&&<p className="a-support">No active payment method is available. Enable one below before recording payments.</p>}
  </section>}
  {resource==='payments'&&hasAccess(actor,'payments.manage')&&<section className="a-panel a-panel-pad a-payment-methods" aria-labelledby="payment-methods-title">
   <h2 id="payment-methods-title">Manual payment methods</h2>
   <p className="a-support">Keep the methods available for new payment records up to date.</p>
   <div className="a-form-grid">
-   <Field label="Method"><select name="methodCode" disabled={!!methodEditing} value={methodCode} onChange={e=>setMethodCode(e.target.value)}><option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank transfer</option><option value="MOBILE_FINANCE">Mobile finance</option></select></Field>
+   <Field label="Method"><select name="methodCode" disabled={!!methodEditing} value={methodCode} onChange={e=>setMethodCode(e.target.value)}>{standardPaymentMethods.map(m=><option key={m.code} value={m.code}>{m.label}</option>)}</select></Field>
    <Field label="Display label" error={methodAttempted||methodLabel?methodLabelError:undefined}><input name="methodLabel" value={methodLabel} aria-invalid={Boolean((methodAttempted||methodLabel)&&methodLabelError)} onChange={e=>setMethodLabel(e.target.value)} maxLength={80}/></Field>
    <label className="a-wide"><input name="methodActive" type="checkbox" checked={methodActive} onChange={e=>setMethodActive(e.target.checked)}/>Method active for new payments</label>
   </div>

@@ -3,13 +3,15 @@
 import Image from "@/components/ui/image";
 import type { ImageProps } from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, isValidElement, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { flattenCategories } from "@/lib/category-tree";
 import { type CatalogDomainId } from "@/lib/catalog-taxonomy";
 import { href, type Locale } from "@/lib/i18n";
 import { requestCopy } from "@/lib/request-copy";
-import { homepageCollections } from "@/lib/storefront-content";
+import { homepageCollections, homepageFutureTheme } from "@/lib/storefront-content";
+import { resolvedHomepageSectionOrder } from "@/lib/business/homepage-segments";
+import { HomeBanner } from "./home-banner";
 import { Hero } from "./hero";
 import { usePublished, useSiteCopy } from "./published-provider";
 
@@ -30,22 +32,28 @@ function AutoScrollStrip({
   className = "",
   header,
   dragToScroll = false,
+  boundedControls = false,
   children,
 }: {
   label: string;
   className?: string;
   header?: ReactNode;
   dragToScroll?: boolean;
+  boundedControls?: boolean;
   children: ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; scrollLeft: number } | null>(null);
-  const [canScroll, setCanScroll] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const canScroll = canScrollLeft || canScrollRight;
 
   const checkOverflow = useCallback(() => {
     const node = trackRef.current;
     if (!node) return;
-    setCanScroll(node.querySelectorAll(".storefront-hscroll-item").length > 1 && node.scrollWidth > node.clientWidth + 4);
+    const overflows = node.querySelectorAll(".storefront-hscroll-item").length > 1 && node.scrollWidth > node.clientWidth + 4;
+    setCanScrollLeft(overflows && node.scrollLeft > 4);
+    setCanScrollRight(overflows && node.scrollLeft < node.scrollWidth - node.clientWidth - 4);
   }, []);
 
   useEffect(() => {
@@ -67,10 +75,10 @@ function AutoScrollStrip({
   }
 
   const controls = canScroll && <div className="storefront-hscroll-controls">
-    <button type="button" className="storefront-hscroll-btn" aria-label={`Scroll ${label} left`} onClick={() => nudge(-1)}>
+    <button type="button" className="storefront-hscroll-btn" aria-label={`Scroll ${label} left`} disabled={boundedControls && !canScrollLeft} onClick={() => nudge(-1)}>
       <Icon name="chevron" />
     </button>
-    <button type="button" className="storefront-hscroll-btn is-next" aria-label={`Scroll ${label} right`} onClick={() => nudge(1)}>
+    <button type="button" className="storefront-hscroll-btn is-next" aria-label={`Scroll ${label} right`} disabled={boundedControls && !canScrollRight} onClick={() => nudge(1)}>
       <Icon name="chevron" />
     </button>
   </div>;
@@ -79,6 +87,7 @@ function AutoScrollStrip({
     <div className={`storefront-hscroll ${className}`}>
       {header && <div className="storefront-hscroll-header">{header}{controls}</div>}
       <div ref={trackRef} className="storefront-hscroll-track" role="region" aria-label={label} tabIndex={0}
+        onScroll={checkOverflow}
         data-drag-scroll={dragToScroll || undefined}
         onPointerDown={(event) => {
           if (!dragToScroll || event.pointerType !== "mouse" || event.button !== 0) return;
@@ -316,6 +325,13 @@ function HomeListing({ items, empty }: { items: { label: string; href: string }[
   ) : <p className="storefront-empty">{empty}</p>;
 }
 
+function HomepageSections({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const order = (node: ReactNode) => isValidElement<{ style?: CSSProperties }>(node) ? Number(node.props.style?.order ?? 0) : 0;
+  return <main id="main-content" className="storefront-home" data-page-path={href(locale)} lang="en">
+    {Children.toArray(children).sort((a, b) => order(a) - order(b))}
+  </main>;
+}
+
 export function HomeContent({ locale }: { locale: Locale }) {
   const site = usePublished();
   const { categories, connected, pages } = site;
@@ -323,9 +339,9 @@ export function HomeContent({ locale }: { locale: Locale }) {
   const home = pages.home?.en?.body;
   const homepage = home?.homepage;
   const sectionSettings = homepage?.sections ?? {};
-  const sectionOrder = homepage?.sectionOrder ?? ["spaces","catalogs","services","future","warranty","certificates","projects","partners","reviews"];
+  const sectionOrder = resolvedHomepageSectionOrder(homepage);
   const sectionStyle = (id: typeof sectionOrder[number]) => ({ order: sectionOrder.indexOf(id) < 0 ? 99 : sectionOrder.indexOf(id) + 1 });
-  const sectionVisible = (id: typeof sectionOrder[number]) => sectionSettings[id]?.visible !== false;
+  const sectionVisible = (id: keyof typeof sectionSettings) => sectionSettings[id]?.visible !== false;
   const entries = Object.keys(pages).sort().flatMap((slug) => {
     const page = pages[slug]?.en;
     return page?.title.trim() ? [{ slug, ...page }] : [];
@@ -393,7 +409,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
       }
     });
   };
-  const future = pages["future-theme"]?.en;
   const warranty = pages.warranty?.en;
   const warrantyPoints = warranty?.body.copy.approachItems;
   const approvedAssurances = Array.isArray(warrantyPoints) ? warrantyPoints.filter((point) => point.trim()).slice(0, 3) : [];
@@ -401,7 +416,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
   const certificates = entries.filter(({ slug }) => slug.startsWith("certificate-"));
 
   return (
-    <main id="main-content" className="storefront-home" data-page-path={href(locale)} lang="en">
+    <HomepageSections locale={locale}>
       <div style={{order:0}}><Hero /></div>
       {sectionVisible("spaces") && !home?.hiddenSections.includes("categories") && visibleSpaces.length>0 && <section style={sectionStyle("spaces")} className="storefront-section" aria-labelledby="storefront-spaces-title">
         <div className="storefront-wrap">
@@ -493,7 +508,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
         <section style={sectionStyle("services")} className="storefront-section" aria-labelledby="storefront-services-title">
           <div className="storefront-wrap">
             {services.length ? (
-              <AutoScrollStrip label="Services" className="storefront-hscroll-services" header={
+              <AutoScrollStrip label="Services" className="storefront-hscroll-services" boundedControls header={
                 <div className="storefront-section-head">
                   <div>
                     <h2 id="storefront-services-title">{sectionSettings.services?.heading||"Services"}</h2>
@@ -503,9 +518,8 @@ export function HomeContent({ locale }: { locale: Locale }) {
                 </div>
               }>
                 <ul className="storefront-service-grid storefront-hscroll-list">
-                  {services.slice(0,sectionSettings.services?.limit??8).map((service, index) => {
+                  {services.slice(0,sectionSettings.services?.limit??8).map((service) => {
                     const description = service.description.en.trim();
-                    const scopeCount = service.scope.length;
                     const imageSrc = service.image?.src?.trim();
                     const fallbackImage = /cctv|security|camera/i.test(service.slug)
                       ? "/images/services/cctv-installation.svg"
@@ -519,17 +533,14 @@ export function HomeContent({ locale }: { locale: Locale }) {
                         <Link href={href("en", `services/${service.slug}`)} className="storefront-service-link">
                           <div className="storefront-service-visual">
                             <Image src={imageSrc || fallbackImage} alt="" fill sizes="(max-width: 767px) 88vw, 30vw" />
-                            <span className="storefront-service-index">
-                              {String(index + 1).padStart(2, "0")}
-                              {scopeCount > 0 ? ` · ${scopeCount} ${scopeCount === 1 ? "step" : "steps"}` : ""}
-                            </span>
-                            <span className="storefront-service-visual-shade" aria-hidden="true" />
                           </div>
-                          <h3>{service.name.en}</h3>
-                          {description && <p className="storefront-service-desc">{description}</p>}
-                          <span className="storefront-service-cta">
-                            Explore service <Icon name="arrow" />
-                          </span>
+                          <div className="storefront-service-copy">
+                            <h3>{service.name.en}</h3>
+                            {description && <p className="storefront-service-desc">{description}</p>}
+                            <span className="storefront-service-cta">
+                              Explore service <Icon name="arrow" />
+                            </span>
+                          </div>
                         </Link>
                       </li>
                     );
@@ -550,18 +561,8 @@ export function HomeContent({ locale }: { locale: Locale }) {
         </section>
       )}
 
-      {sectionVisible("future") && <section style={sectionStyle("future")} className="storefront-future" aria-labelledby="storefront-future-title">
-        <div className="storefront-wrap storefront-future-grid" data-has-image={Boolean(future?.body.heroImage)}>
-          <div className="storefront-future-copy">
-            <h2 id="storefront-future-title">{homepage?.futureTheme?.heading || future?.title || "Our future theme"}</h2>
-            <p>{homepage?.futureTheme?.body || future?.seo.description || "We see architectural lighting and smart controls as part of the same design. The aim is a space that feels right at different times of day, with lighting that’s easy to adjust as the way you use it changes."}</p>
-            {homepage?.futureTheme?.cta&&<SectionLink href={homepage.futureTheme.cta.href} label={homepage.futureTheme.cta.label}/>}
-          </div>
-          {future?.body.heroImage && <div className="storefront-future-visual" aria-hidden="true">
-            <Image src={future.body.heroImage} fill alt="" sizes="(max-width: 760px) 100vw, 50vw" />
-          </div>}
-        </div>
-      </section>}
+      {sectionVisible("future") && <HomeBanner id="storefront-future" style={sectionStyle("future")} content={homepageFutureTheme(site)} />}
+      {homepage?.banners?.filter(banner => banner.content.visible).map((banner, index) => <HomeBanner key={banner.id} id={banner.id} label={`Banner carousel ${index + 2}`} style={sectionStyle(banner.id)} content={banner.content} />)}
 
       {sectionVisible("warranty") && <section style={sectionStyle("warranty")} className="storefront-section storefront-warranty" aria-labelledby="storefront-warranty-title">
         <div className="storefront-wrap">
@@ -767,6 +768,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
           </div>
         </section>
       )}
-    </main>
+    </HomepageSections>
   );
 }

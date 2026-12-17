@@ -984,6 +984,13 @@ model ContentTranslation {
   @@id([entryId, locale])
 }
 
+model HomepageSegment {
+  id        String @id
+  revision  Int    @default(1)
+  draft     Json
+  published Json?
+}
+
 // REVIEW SOURCE FRAGMENT. The offline helper combines this with Phase A into
 // phase-a1.prisma. Never use this fragment as an active Prisma schema.
 enum SaleState {

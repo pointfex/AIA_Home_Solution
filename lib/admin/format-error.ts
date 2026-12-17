@@ -43,6 +43,10 @@ export function validateSlugField(
 }
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  HOMEPAGE_BANNER_LIMIT_REACHED: "You can create up to 20 additional homepage carousels.",
+  HOMEPAGE_SEGMENTS_MANAGED: "Use Homepage Manager to change what appears on the homepage.",
+  HOMEPAGE_MIGRATION_REQUIRED: "Apply the homepage segments database migration to use Homepage Manager.",
+  HOMEPAGE_CLIENT_RESTART_REQUIRED: "Restart the app with the current Prisma client to use Homepage Manager.",
   ENGLISH_CONTENT_REQUIRED:
     "Enter website content in English.",
   LEGACY_TRANSLATIONS_REQUIRE_MIGRATION:
@@ -55,6 +59,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     "An item with this web page link already exists. Please choose a different link.",
   SKU_EXISTS:
     "A product with this product code (SKU) already exists. Please use a different code.",
+  PRODUCT_PRICE_REQUIRED:
+    "Set a unit price before showing this product's price.",
   DUPLICATE_ENTRY:
     "An item with this name or link already exists. Please choose a different one.",
   PERMISSION_DENIED:
@@ -129,7 +135,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   REPORT_EXPORT_TOO_LARGE: "This report exceeds 10,000 rows. Choose a shorter period before exporting.",
   DOCUMENT_REQUEST_IMMUTABLE: "This document is already linked to another request. Create a new document to change the request.",
   RECORDED_DOCUMENT_IMMUTABLE:
-    "This document is linked to a committed sale and cannot be modified or deleted.",
+    "This document is linked to a recorded order. Open its sales memo or invoice to delete the order, or create a new document to make changes.",
   RECIPIENT_EMAIL_REQUIRED:
     "Add a recipient email address to the quotation before granting customer portal access.",
   VERIFIED_CUSTOMER_ACCOUNT_REQUIRED:
