@@ -1,6 +1,6 @@
 # Issue 8 — Audit role badges in light mode
 
-Status: verified and reviewed; publishing pending. Baseline `5855aac` was pushed and remote-verified first.
+Status: complete; pushed `08fe5052f31c03431a439cd79ecbd5043f3b0bb4`, exact remote SHA verified. Baseline `5855aac` was pushed and remote-verified first.
 
 Report page 7 identifies unreadable dark blocks beneath names in Performed By. The real Root-only Audit Logs page reproduced this: SUPER_ADMIN badge text/background had **1.002:1** contrast in light mode (`bug-08-before.log` and `bug-08/before-light-1440.png`). The generic `.a-workspace .a-account-identity span` rule overrode the badge's own foreground.
 

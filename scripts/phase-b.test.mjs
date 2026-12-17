@@ -79,8 +79,8 @@ test('four tiers cap legacy scope grants and require MFA for both administrator 
  assert.equal(primaryRole(['CUSTOMER','STAFF','ADMIN']),'ADMIN');
  assert.deepEqual(['SUPER_ADMIN','ADMIN','STAFF','CUSTOMER'].map(requiresMfa),[true,true,false,false]);
  const actualStaff={...staff,kind:'STAFF'};
- for(const scope of ['sales.view','requests.view','email.view'])assert.equal(hasAccess(actualStaff,scope),true);
- for(const scope of ['sales.update','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
+ for(const scope of ['sales.view','requests.view'])assert.equal(hasAccess(actualStaff,scope),true);
+ for(const scope of ['sales.update','email.view','email.issue','products.view','users.view','company.view'])assert.equal(hasAccess(actualStaff,scope),false);
  for(const moduleId of ['orders','requests'])assert.equal(canOpenModule(actualStaff,moduleId),true);
  for(const moduleId of ['dashboard','users','products','email','templates','dispatch','settings'])assert.equal(canOpenModule(actualStaff,moduleId),false);
 });

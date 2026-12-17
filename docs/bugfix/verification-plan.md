@@ -23,8 +23,8 @@ The PDF's request to delete junk/test records is not authorization to delete exi
 | 5 | Customer contact editor scope and modal layout | Complete; pushed `cd5c6df`, exact remote SHA verified |
 | 6 | Shared pop-up sidebar layout | Complete; pushed `a645196`, exact remote SHA verified |
 | 7 | Remove Email Center surfaces | Complete; pushed `5855aac`, exact remote SHA verified |
-| 8 | Audit log light-theme readability | Verified and reviewed; publishing pending |
-| 9 | Remove staff Messages access | Pending |
+| 8 | Audit log light-theme readability | Complete; pushed `08fe505`, exact remote SHA verified |
+| 9 | Remove staff Messages access | Verified and reviewed; publishing pending |
 | 10 | Orders reach staff and update | Pending |
 | 11 | Authenticator confirmation button contrast | Pending |
 | 12 | Customer quotation dashboard updates | Pending |
