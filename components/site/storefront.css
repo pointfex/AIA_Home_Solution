@@ -207,7 +207,8 @@ html[data-theme="dark"] .public-storefront {
 
 .public-storefront :is(.product-price, .storefront-domain-count, .storefront-project-index, .customer-metrics dd) { font-family: var(--font-mono); }
 
-.storefront-wrap {
+.storefront-wrap,
+.storefront-home > .storefront-banner-carousel {
   width: min(1200px, calc(100% - 2 * var(--sf-inset)));
   margin-inline: auto;
 }
@@ -940,30 +941,16 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
 .storefront-domain-branches a:is(:hover, :focus-visible) small { color: var(--ui-secondary); }
 .storefront-catalog-note { margin-top: 16px; color: var(--ui-secondary); }
 
-.storefront-banner-carousel { --sf-focus-ink: var(--sf-dark-ink); position: relative; width: 100%; overflow: hidden; background: var(--ui-tint); isolation: isolate; }
-.storefront-banner-carousel:has(.storefront-banner-dots) { padding-bottom: 56px; }
-.storefront-banner-track { display: flex; width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.storefront-banner-carousel { --sf-focus-ink: var(--sf-dark-ink); position: relative; padding-block: 24px; overflow: hidden; isolation: isolate; }
+.storefront-banner-track { display: flex; width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x mandatory; scrollbar-width: none; background: var(--ui-tint); }
 .storefront-banner-track::-webkit-scrollbar { display: none; }
 .storefront-banner-track:focus-visible { outline-offset: -4px; }
 .storefront-banner-track:has(> :nth-child(2)) { cursor: grab; }
 .storefront-banner-track[data-dragging] { scroll-snap-type: none; cursor: grabbing; user-select: none; }
 .storefront-banner-slide { position: relative; flex: 0 0 100%; min-width: 0; aspect-ratio: 970 / 90; scroll-snap-align: start; scroll-snap-stop: always; }
 .storefront-banner-slide img { object-fit: cover; }
-.storefront-banner-arrow { position: absolute; bottom: 4px; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--sf-dark-border); background: var(--sf-dark); color: var(--sf-dark-ink); cursor: pointer; }
-.storefront-banner-arrow.is-previous { left: 12px; }
-.storefront-banner-arrow.is-previous svg { rotate: 180deg; }
-.storefront-banner-arrow.is-next { right: 12px; }
-.storefront-banner-arrow:hover { background: var(--sf-dark-hover); }
-.storefront-banner-arrow:focus-visible { outline-offset: -4px; }
-.storefront-banner-dots { position: absolute; bottom: 6px; left: 50%; translate: -50% 0; display: flex; width: max-content; max-width: calc(100% - 144px); overflow-x: auto; scrollbar-width: none; border-radius: 999px; background: var(--sf-dark); color: var(--sf-dark-ink); }
-.storefront-banner-dots::-webkit-scrollbar { display: none; }
-.storefront-banner-dots button { display: grid; place-items: center; flex: 0 0 44px; height: 44px; cursor: pointer; }
-.storefront-banner-dots button:focus-visible { outline-offset: -4px; }
-.storefront-banner-dots span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.45; }
-.storefront-banner-dots [aria-current="true"] span { width: 16px; border-radius: 4px; opacity: 1; }
-@media (width < 768px) {
-  .storefront-banner-arrow { width: 44px; height: 44px; bottom: 6px; }
-}
+.storefront-banner-slide a { position: relative; display: block; width: 100%; height: 100%; }
+.storefront-banner-slide a:focus-visible::after { position: absolute; inset: 3px; border: 2px solid var(--sf-dark-ink); box-shadow: 0 0 0 2px var(--sf-dark); pointer-events: none; content: ""; }
 
 .storefront-warranty { background: var(--ui-tint); }
 .storefront-warranty h2 { font-size: var(--text-h2); }

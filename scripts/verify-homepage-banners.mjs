@@ -94,11 +94,25 @@ try {
       await upload(section, i + 1, images[i]);
     }
     await section.getByLabel('Image description (accessibility only)', { exact: true }).nth(2).fill('Lighting banner QA');
+    const destination = section.locator('input[name$="-href"]');
+    await destination.first().fill('javascript:alert(1)');
+    await section.locator('input[aria-invalid="true"]').waitFor();
+    assert.equal(await destination.first().getAttribute('aria-invalid'), 'true');
+    assert.equal(await section.getByRole('button', { name: 'Save to Draft', exact: true }).isDisabled(), true);
+    assert.equal(await section.getByRole('button', { name: 'Publish', exact: true }).isDisabled(), true);
+    const preview = section.locator('details').filter({ has: page.locator('summary', { hasText: /^Preview banner carousel$/ }) });
+    await preview.locator('summary').click();
+    assert.equal(await preview.getByRole('link').count(), 0, 'Invalid draft URLs must not become preview links');
+    await preview.locator('summary').click();
+    await destination.first().fill('/products?banner=one');
+    await destination.nth(2).fill('https://example.com/offers');
     await section.getByRole('button', { name: 'Move banner 3 up', exact: true }).click();
     await save(section);
     section = await editor();
     assert.equal(await section.locator('[data-banner-slide]').count(), 3);
     assert.equal(await section.getByLabel('Image description (accessibility only)', { exact: true }).nth(1).inputValue(), 'Lighting banner QA');
+    assert.equal(await section.getByLabel('Destination link (optional)', { exact: true }).first().inputValue(), '/products?banner=one');
+    assert.equal(await section.getByLabel('Destination link (optional)', { exact: true }).nth(1).inputValue(), 'https://example.com/offers');
     await goto('/');
     assert.equal(await page.locator('#storefront-future:visible .storefront-banner-slide').count(), 1, 'Draft images must stay private');
     section = await editor();
@@ -110,39 +124,100 @@ try {
   async function active(number) {
     await page.waitForFunction(number => {
       const node = [...document.querySelectorAll('#storefront-future .storefront-banner-track')].find(node => node.clientWidth > 0);
-      return node && Math.abs(node.scrollLeft - (number - 1) * node.clientWidth) < 2 && node.closest('section').querySelector(`button[aria-label="Show banner ${number}"]`)?.getAttribute('aria-current') === 'true';
+      return node && Math.abs(node.scrollLeft - (number - 1) * node.clientWidth) < 2 && node.querySelector(`.storefront-banner-slide[aria-label="${number} of ${node.children.length}"]`)?.getAttribute('aria-hidden') === 'false';
     }, number);
   }
-  await check('970:90 full-width images and unobstructed controls at eight widths in both themes', async () => {
+  await check('970:90 banners align with neighboring content without arrows, dots or extra space at eight widths in both themes', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const theme of ['light', 'dark']) for (const width of [320, 390, 768, 970, 1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 960 });
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       await carousel.scrollIntoViewIfNeeded();
       const metrics = await carousel.evaluate(node => {
         const track = node.querySelector('.storefront-banner-track'), image = track.querySelector('img');
-        const trackBounds = track.getBoundingClientRect(), dots = node.querySelector('.storefront-banner-dots').getBoundingClientRect();
-        const arrows = [...node.querySelectorAll('.storefront-banner-arrow')].map(button => button.getBoundingClientRect());
-        return { left: node.getBoundingClientRect().left, width: node.getBoundingClientRect().width, imageHeight: trackBounds.height, overflow: document.documentElement.scrollWidth > innerWidth + 1, fit: getComputedStyle(image).objectFit, controls: [...node.querySelectorAll('button')].every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44 && button.getBoundingClientRect().top >= trackBounds.bottom), separated: arrows[0].right <= dots.left && dots.right <= arrows[1].left };
+        const trackBounds = track.getBoundingClientRect();
+        const bounds = node.getBoundingClientRect(), container = node.closest('main').querySelector('.storefront-warranty .storefront-wrap').getBoundingClientRect();
+        return { left: bounds.left, right: bounds.right, width: bounds.width, height: bounds.height, paddingTop: parseFloat(getComputedStyle(node).paddingTop), paddingBottom: parseFloat(getComputedStyle(node).paddingBottom), containerLeft: container.left, containerRight: container.right, imageHeight: trackBounds.height, overflow: document.documentElement.scrollWidth > innerWidth + 1, fit: getComputedStyle(image).objectFit, controls: node.querySelectorAll('button, .storefront-banner-dots, .storefront-banner-arrow').length };
       });
-      assert.equal(metrics.left, 0); assert.equal(metrics.width, width); assert.equal(metrics.overflow, false); assert.equal(metrics.fit, 'cover'); assert.equal(metrics.controls, true);
-      assert(Math.abs(metrics.imageHeight - width * 90 / 970) < 1, 'Image must preserve the leaderboard ratio');
-      assert.equal(metrics.separated, true, 'Dots and arrows must not overlap');
-      await carousel.getByRole('button', { name: 'Show banner 3', exact: true }).click(); await active(3);
-      await carousel.getByRole('button', { name: 'Next banner', exact: true }).click(); await active(1);
-      await carousel.getByRole('button', { name: 'Previous banner', exact: true }).click(); await active(3);
+      assert(metrics.left > 0 && metrics.width < width, 'Banner must keep the page gutters');
+      assert(Math.abs(metrics.left - metrics.containerLeft) < 1 && Math.abs(metrics.right - metrics.containerRight) < 1, 'Banner edges must match the neighboring section container');
+      assert.equal(metrics.overflow, false); assert.equal(metrics.fit, 'cover'); assert.equal(metrics.controls, 0);
+      assert(Math.abs(metrics.imageHeight - metrics.width * 90 / 970) < 1, 'Image must preserve the leaderboard ratio');
+      assert.equal(metrics.paddingTop, 24); assert.equal(metrics.paddingBottom, 24);
+      assert(Math.abs(metrics.height - metrics.imageHeight - 48) < 1, 'Only the requested top/bottom padding may surround the image');
       await carousel.locator('.storefront-banner-track').focus();
       await page.keyboard.press('Home'); await active(1);
+      await page.keyboard.press('ArrowLeft'); await active(3);
+      await page.keyboard.press('ArrowRight'); await active(1);
       await page.keyboard.press('ArrowRight'); await active(2);
       await page.keyboard.press('End'); await active(3);
       assert.equal(await carousel.getByRole('img').count(), 1, 'Only the current slide is exposed');
       assert.equal(await carousel.locator('img').evaluateAll(nodes => nodes.every(node => node.complete && node.naturalWidth > 0)), true);
-      const next = carousel.getByRole('button', { name: 'Next banner', exact: true });
-      await next.focus();
-      assert.equal(await next.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineOffset === '-4px' && parseFloat(getComputedStyle(node).outlineWidth) >= 2), true, 'Keyboard focus must remain visible inside the dark arrow button');
+      await page.keyboard.press('Home'); await active(1);
+      await page.keyboard.press('Tab');
+      const link = carousel.getByRole('link');
+      assert.equal(await link.count(), 1, 'Only the current banner link belongs in the tab order');
+      assert.equal(await link.getAttribute('href'), '/products?banner=one');
+      assert.equal(await link.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node, '::after').borderTopWidth === '2px'), true, 'Banner link must show keyboard focus');
       if ([390, 970, 1440].includes(width)) await carousel.screenshot({ path: `${out}/carousel-${theme}-${width}.png` });
+      if ([390, 1440].includes(width)) await page.screenshot({ path: `${out}/container-${theme}-${width}.png` });
     }
   });
+  await check('Autoplay wraps every five seconds, pauses on mouse hold and resumes without following the link', async () => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    const track = carousel.locator('.storefront-banner-track');
+    await track.focus(); await page.keyboard.press('End'); await active(3);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await carousel.scrollIntoViewIfNeeded();
+    await active(1);
+    const box = await track.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(5500); await active(1);
+    await page.mouse.up();
+    assert.equal(new URL(page.url()).pathname, '/', 'Releasing a hold must not follow its banner link');
+    await active(2);
+    assert.equal(await carousel.getByRole('link').getAttribute('href'), 'https://example.com/offers');
+  });
+  await check('Touch hold pauses and resumes; reduced motion, offscreen state and keyboard focus pause autoplay', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const track = carousel.locator('.storefront-banner-track');
+    await track.focus(); await page.keyboard.press('Home'); await active(1);
+    await page.evaluate(() => document.activeElement.blur());
+    await carousel.scrollIntoViewIfNeeded();
+    const box = await track.boundingBox(), cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+    await page.waitForTimeout(5500); await active(1);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert.equal(new URL(page.url()).pathname, '/');
+    await active(2); await cdp.detach();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForTimeout(5500); await active(2);
+    await track.focus(); await page.keyboard.press('Home'); await active(1);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForTimeout(5500); await active(1);
+    await page.evaluate(() => { document.activeElement.blur(); window.scrollTo({ top: 0, behavior: 'instant' }); });
+    await page.waitForTimeout(5500); await active(1);
+    await carousel.scrollIntoViewIfNeeded(); await active(2);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+  await check('Normal mouse clicks, touch taps and keyboard activation follow the saved internal destination', async () => {
+    const track = carousel.locator('.storefront-banner-track');
+    await track.focus(); await page.keyboard.press('Home'); await active(1);
+    await carousel.getByRole('link').click(); await page.waitForURL('**/products?banner=one');
+    await goto('/'); await carousel.scrollIntoViewIfNeeded();
+    await track.focus(); await page.keyboard.press('Home'); await active(1);
+    await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.waitForURL('**/products?banner=one');
+    await goto('/'); await carousel.scrollIntoViewIfNeeded();
+    const box = await track.boundingBox(), cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForURL('**/products?banner=one'); await cdp.detach();
+    await goto('/'); await carousel.scrollIntoViewIfNeeded();
+  });
   await check('Selected slide survives resize; mouse drag and reduced motion work', async () => {
+    await carousel.locator('.storefront-banner-track').focus(); await page.keyboard.press('End'); await active(3);
     await page.setViewportSize({ width: 1440, height: 960 }); await active(3);
     await page.setViewportSize({ width: 390, height: 960 }); await active(3);
     await page.setViewportSize({ width: 1440, height: 960 }); await active(3);
@@ -165,7 +240,7 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await active(2); await cdp.detach();
   });
-  await check('Twenty banners remain usable and the active dot stays visible on mobile', async () => {
+  await check('Twenty banners remain usable without showing navigation controls', async () => {
     const row = await db.homepageSegment.findUnique({ where: { id: 'future' } });
     const slides = Array.from({ length: 20 }, (_, i) => ({ ...row.draft.futureTheme.slides[i % 3], id: `maximum-${i}` }));
     const write = (revision, data) => context.request.post(new URL('/api/admin/homepage-segments', base).href, { headers: { origin: base.origin }, data: { id: 'future', revision, publish: true, data } });
@@ -173,10 +248,7 @@ try {
     await goto('/'); await carousel.scrollIntoViewIfNeeded();
     assert.equal(await carousel.locator('.storefront-banner-slide').count(), 20);
     await carousel.locator('.storefront-banner-track').focus(); await page.keyboard.press('End'); await active(20);
-    assert.equal(await carousel.locator('.storefront-banner-dots').evaluate(node => {
-      const dot = node.querySelector('[aria-current="true"]').getBoundingClientRect(), bounds = node.getBoundingClientRect();
-      return dot.left >= bounds.left - 1 && dot.right <= bounds.right + 1;
-    }), true);
+    assert.equal(await carousel.getByRole('button').count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await carousel.screenshot({ path: `${out}/carousel-20-mobile.png` });
     assert.equal((await write(row.revision + 1, row.draft)).status(), 200);
@@ -190,9 +262,11 @@ try {
     await save(section, true);
     assert.equal((await db.homepageSegment.findUnique({ where: { id: 'future' } })).published.futureTheme.slides.length, 3);
     for (let i = 0; i < 3; i++) await section.getByRole('button', { name: 'Delete banner', exact: true }).last().click();
+    await section.getByLabel('Destination link (optional)', { exact: true }).fill('');
     await save(section, true); await goto('/');
     assert.equal(await carousel.locator('.storefront-banner-slide').count(), 1);
     assert.equal(await carousel.getByRole('button').count(), 0);
+    assert.equal(await carousel.getByRole('link').count(), 0, 'Clearing a destination must remove its public link');
     section = await editor(); await section.getByRole('button', { name: 'Delete banner', exact: true }).click();
     await save(section, true); await goto('/');
     assert.equal(await carousel.count(), 0, 'Clearing slides must not restore the legacy image');
@@ -202,11 +276,14 @@ try {
     await page.getByRole('button', { name: 'Add carousel', exact: true }).click();
     const extra = page.locator('[data-home-banner]').last();
     await extra.getByRole('button', { name: 'Add banner', exact: true }).click(); await upload(extra, 1, images[1]);
+    await extra.getByLabel('Destination link (optional)', { exact: true }).fill('/contact');
     await save(extra); await page.reload();
     await page.getByRole('heading', { name: 'Homepage Manager', exact: true }).waitFor();
     assert.equal(await extra.locator('[data-banner-slide]').count(), 1);
+    assert.equal(await extra.getByLabel('Destination link (optional)', { exact: true }).inputValue(), '/contact');
     await save(extra, true); const id = await extra.getAttribute('data-home-banner');
     await goto('/'); assert.equal(await page.locator(`#${id}:visible`).count(), 1);
+    assert.equal(await page.locator(`#${id}:visible`).getByRole('link').getAttribute('href'), '/contact');
     await editor();
     const down = extra.getByRole('button', { name: 'Move Banner carousel 2 down', exact: true });
     while (!await down.isDisabled()) await down.click();
@@ -229,6 +306,7 @@ try {
     const request = (data, origin = base.origin) => context.request.post(new URL('/api/admin/homepage-segments', base).href, { headers: origin ? { origin } : {}, data });
     assert.equal((await request(payload)).status(), 409);
     assert.equal((await request({ ...payload, revision: row.revision, data: { futureTheme: { slides: [{ id: 'unsafe', image: 'https://external.invalid/image.webp', alt: '' }] } } })).status(), 422);
+    assert.equal((await request({ ...payload, revision: row.revision, data: { futureTheme: { slides: [{ id: 'unsafe-link', image: '/images/residential-concept.webp', alt: '', href: 'javascript:alert(1)' }] } } })).status(), 422);
     assert.equal((await request(payload, 'http://untrusted.invalid')).status(), 403);
     assert.equal((await request(payload, '')).status(), 403);
     const anonymous = await browser.newContext();

@@ -32,7 +32,7 @@ export type HomepageSegmentData = Omit<HomeFields, "sections"> & {
   setting?: NonNullable<HomeFields["sections"]>[typeof homepageSectionIds[number]];
 };
 type BannerContent = NonNullable<HomeFields["futureTheme"]>;
-export function readBannerSlides(content: Pick<BannerContent, "slides" | "image" | "imageAlt">) {
+export function readBannerSlides(content: Pick<BannerContent, "slides" | "image" | "imageAlt">): NonNullable<BannerContent["slides"]> {
   return content.slides ?? (content.image ? [{ id: "legacy-banner", image: content.image, alt: content.imageAlt ?? "" }] : []);
 }
 function publicBanner(content: BannerContent) {

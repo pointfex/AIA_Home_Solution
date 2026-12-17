@@ -13,7 +13,7 @@ import { AdminApiError, formatAdminError } from "@/lib/admin/format-error";
 import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { englishContent } from "@/lib/business/english-content";
 import { contentInput, homepageSectionIds, imagePath, officeLocationSchema, type HomepageSectionId } from "@/lib/business/validation";
-import { applyHomepageSegment, publicHomepageSegment, readHomepageSegment, readBannerSlides, resolvedHomepageSectionOrder, type HomepageEditorData, type HomepageSegmentData, type HomepageSegmentId, type HomepageSegmentVersion } from "@/lib/business/homepage-segments";
+import { applyHomepageSegment, homepageSegmentSchema, publicHomepageSegment, readHomepageSegment, readBannerSlides, resolvedHomepageSectionOrder, type HomepageEditorData, type HomepageSegmentData, type HomepageSegmentId, type HomepageSegmentVersion } from "@/lib/business/homepage-segments";
 import { href, type Locale } from "@/lib/i18n";
 import { flattenCategories } from "@/lib/category-tree";
 import { homepageCollections, homepageFutureTheme, homepagePresentation, officeMapLinks, parseGoogleMapsCoordinates, phoneHref, storefrontOffice } from "@/lib/storefront-content";
@@ -209,7 +209,8 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
     const publicData = publicHomepageSegment(id, data);
     const unpublished = JSON.stringify(publicData) !== JSON.stringify(publicHomepageSegment(id, readHomepageSegment(saved.published, id)));
     const error = errors[id];
-    const disabled = !canEdit || busy || imageUploading || error?.conflict;
+    const invalidBanner = (id === "future" || id.startsWith("banner-")) && !homepageSegmentSchema(id).safeParse(data).success;
+    const disabled = !canEdit || busy || imageUploading || error?.conflict || invalidBanner;
     async function reloadDraft() {
       if (saving.current) return;
       saving.current = true;

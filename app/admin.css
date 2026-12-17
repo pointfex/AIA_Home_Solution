@@ -6068,3 +6068,4 @@ html[data-theme="dark"] .a-workspace {
 
 .a-home-banner-slides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start; }
 .a-home-banner-slides > fieldset { min-width: 0; margin: 0; padding-block: 16px; border-bottom: 1px solid var(--a-border); }
+.a-home-banner-slides .a-media-thumbnail { width: 100%; aspect-ratio: 970 / 90; object-fit: cover; }

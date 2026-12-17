@@ -56,6 +56,22 @@ test('publishing an image carousel omits empty upload slots, old copy and obsole
   assert.equal(additional.banner.visible, true);
 });
 
+test('banner destinations validate safely and survive draft edits and publication', () => {
+  const slide = { id: 'linked-banner', image: '/api/media/one', alt: 'Browse our products' };
+  for (const href of ['/products?category=lighting#catalog', 'https://example.com/offers']) {
+    const data = homepageSegmentSchema('future').parse({ futureTheme: { slides: [{ ...slide, href }] } });
+    const body = applyHomepageSegment(contentBodySchema.parse({}), 'future', data);
+    assert.equal(readBannerSlides(readHomepageSegment(body, 'future').futureTheme)[0].href, href);
+    assert.equal(publicHomepageSegment('future', data).futureTheme.slides[0].href, href);
+    const extra = homepageSegmentSchema('banner-linked').parse({ banner: { slides: [{ ...slide, href }], visible: true } });
+    assert.equal(publicHomepageSegment('banner-linked', extra).banner.slides[0].href, href);
+  }
+  for (const href of ['javascript:alert(1)', 'data:text/html,unsafe', '//external.invalid', 'http://example.com', 'https://user:password@example.com', '/\\external.invalid', '/bad path', '']) {
+    assert(!homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [{ ...slide, href }] } }).success, href);
+  }
+  assert(homepageSegmentSchema('future').safeParse({ futureTheme: { slides: [slide] } }).success, 'Old banners without links remain valid');
+});
+
 test('homepage banners publish independently and keep their image when copy changes', () => {
   const banner = { heading: 'First banner', body: 'Description', image: '/api/media/banner-image', imageAlt: 'Banner image', visible: true };
   const first = 'banner-first', second = 'banner-second';
