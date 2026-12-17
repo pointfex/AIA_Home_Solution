@@ -905,6 +905,33 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
   const hasChildren = Boolean(editing?.id && rawAll.some((c) => c.parentId === editing.id && c.status !== "ARCHIVED"));
   const eligibleParents = activeRows.filter((c) => !c.parentId && c.id !== editing?.id);
 
+  async function moveCategory(row: CategoryRow, direction: "up" | "down") {
+    if (busy || records.loading) return;
+    setBusy(true);
+    try {
+      const changes = await api<{ id: string; sortOrder: number; revision: number }[]>("categories/reorder", "POST", { id: row.id, revision: row.revision, direction });
+      const order = new Map(changes.map(item => [item.id, item]));
+      records.setData(current => current?.map(item => ({ ...item, ...order.get(item.id) })) ?? null);
+      notify("Category order saved.");
+    } catch (e) {
+      notify(formatAdminError(e));
+      records.reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function orderButtons(row: CategoryRow) {
+    if (row.status === "ARCHIVED" || !hasAccess(actor, "categories.update")) return null;
+    const siblings = activeRows.filter(item => item.parentId === row.parentId).sort(byOrder);
+    const index = siblings.findIndex(item => item.id === row.id);
+    const disabled = busy || records.loading || Boolean(normalizedQuery) || Boolean(statusFilter);
+    return <>
+      <button type="button" className="a-button a-button-secondary" aria-label={`Move ${categoryName(row)} up`} disabled={disabled || index === 0} onClick={() => void moveCategory(row, "up")}>↑</button>
+      <button type="button" className="a-button a-button-secondary" aria-label={`Move ${categoryName(row)} down`} disabled={disabled || index === siblings.length - 1} onClick={() => void moveCategory(row, "down")}>↓</button>
+    </>;
+  }
+
   function open(row?: CategoryRow, presetParentId?: string | null) {
     const nextSortOrder =
       presetParentId && !row
@@ -1064,6 +1091,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
           {descEn && <p className="a-cat-desc">{descEn}</p>}
         </div>
         <div className="a-cat-actions">
+          {orderButtons(row)}
           <Button
             secondary
             disabled={row.status === "ARCHIVED" || !hasAccess(actor, "categories.update") || busy}
@@ -1209,6 +1237,7 @@ export function LiveCategories({ actor, notify }: { actor: AccessProfile; notify
                     {descEn && <p className="a-cat-desc">{descEn}</p>}
                   </div>
                   <div className="a-cat-actions">
+                    {orderButtons(parent)}
                     <Button
                       secondary
                       disabled={!hasAccess(actor, "categories.create") || parent.status === "ARCHIVED" || busy}

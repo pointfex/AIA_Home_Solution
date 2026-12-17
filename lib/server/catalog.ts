@@ -9,6 +9,38 @@ import {categoryHierarchyError,readShowPublicPrice,syncAvailabilityWithStock,typ
 import {productInput,categoryInput,productPublicSchema,priceVisibilitySettingsInput} from "@/lib/business/validation";
 import {HttpError,serializable,audit} from "./security";
 import {hasLegacyTranslations} from "@/lib/business/legacy-translations";
+import {z} from "zod";
+
+const catalogOrderInput=z.object({id:z.string().min(1).max(200),revision:z.number().int().nonnegative(),direction:z.enum(["up","down"])}).strict();
+export async function reorderCatalog(actor:AccessProfile,resource:"categories"|"services",raw:unknown) {
+  if(!hasAccess(actor,`${resource}.update`))throw new HttpError(403,"PERMISSION_DENIED");
+  const input=catalogOrderInput.parse(raw);
+  return serializable(async tx=>{
+    const category=resource==="categories";
+    const current=category
+      ?await tx.category.findUnique({where:{id:input.id},select:{id:true,revision:true,status:true,parentId:true}})
+      :await tx.service.findUnique({where:{id:input.id},select:{id:true,revision:true,status:true}});
+    if(!current||current.status==="ARCHIVED"||current.revision!==input.revision)throw new HttpError(409,"STALE_REVISION");
+    const rows=category
+      ?await tx.category.findMany({where:{status:{not:"ARCHIVED"},NOT:{slug:{startsWith:"local-qa-"}},parentId:"parentId" in current?current.parentId as string|null:null},select:{id:true,sortOrder:true,revision:true,slug:true}})
+      :await tx.service.findMany({where:{status:{not:"ARCHIVED"}},select:{id:true,sortOrder:true,revision:true}});
+    rows.sort((a,b)=>a.sortOrder-b.sortOrder||(category&&"slug" in a&&"slug" in b?String(a.slug).localeCompare(String(b.slug)):a.id.localeCompare(b.id)));
+    const index=rows.findIndex(row=>row.id===input.id),target=index+(input.direction==="up"?-1:1);
+    if(index<0||target<0||target>=rows.length)throw new HttpError(422,"ORDER_BOUNDARY");
+    [rows[index],rows[target]]=[rows[target],rows[index]];
+    const result=[];
+    for(const [sortOrder,row] of rows.entries()){
+      const revision=row.revision+(row.sortOrder===sortOrder?0:1);
+      if(row.sortOrder!==sortOrder){
+        const change={where:{id:row.id},data:{sortOrder,revision:{increment:1}}};
+        if(category)await tx.category.update(change);else await tx.service.update(change);
+      }
+      result.push({id:row.id,sortOrder,revision});
+    }
+    await audit(tx,actor.id,`${category?"category":"service"}.reorder`,category?"Category":"Service",input.id,{direction:input.direction});
+    return result;
+  });
+}
 async function hasActiveDocumentReservation(tx:Prisma.TransactionClient,productId:string){
   const movements=await tx.stockMovement.findMany({where:{productId,idempotencyKey:{startsWith:"doc:"}},select:{idempotencyKey:true,quantityDelta:true}});
   const netByDoc=new Map<string,Prisma.Decimal>();
