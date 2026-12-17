@@ -136,7 +136,7 @@ try {
       const metrics = await carousel.evaluate(node => {
         const track = node.querySelector('.storefront-banner-track'), image = track.querySelector('img');
         const trackBounds = track.getBoundingClientRect();
-        const bounds = node.getBoundingClientRect(), container = node.closest('main').querySelector('.storefront-warranty .storefront-wrap').getBoundingClientRect();
+        const bounds = node.getBoundingClientRect(), container = node.closest('main').querySelector('.storefront-section .storefront-wrap').getBoundingClientRect();
         return { left: bounds.left, right: bounds.right, width: bounds.width, height: bounds.height, paddingTop: parseFloat(getComputedStyle(node).paddingTop), paddingBottom: parseFloat(getComputedStyle(node).paddingBottom), containerLeft: container.left, containerRight: container.right, imageHeight: trackBounds.height, overflow: document.documentElement.scrollWidth > innerWidth + 1, fit: getComputedStyle(image).objectFit, controls: node.querySelectorAll('button, .storefront-banner-dots, .storefront-banner-arrow').length };
       });
       assert(metrics.left > 0 && metrics.width < width, 'Banner must keep the page gutters');

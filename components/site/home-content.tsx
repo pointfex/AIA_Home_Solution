@@ -4,7 +4,7 @@ import Image from "@/components/ui/image";
 import type { ImageProps } from "next/image";
 import Link from "next/link";
 import { Children, isValidElement, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { flattenCategories } from "@/lib/category-tree";
 import { type CatalogDomainId } from "@/lib/catalog-taxonomy";
 import { href, type Locale } from "@/lib/i18n";
@@ -225,12 +225,6 @@ export function CatalogDomainIcon({ domain }: { domain: string }) {
   );
 }
 
-const assurances = [
-  { icon: "clipboard", title: "Written coverage", description: "Ask for the warranty period, coverage, and any exclusions for your proposed products." },
-  { icon: "controls", title: "Installation details", description: "Confirm who will install your equipment and which installation terms apply before work starts." },
-  { icon: "shield", title: "After-sales support", description: "Keep your invoice and warranty documents so our team can identify the product and review your request." },
-] satisfies { icon: IconName; title: string; description: string }[];
-
 const defaultSpaces: {
   id: string;
   title: string;
@@ -311,20 +305,6 @@ function SectionLink({ href, label }: { href: string; label: string }) {
   return <Link className="storefront-section-link" href={href}>{label}<Icon name="arrow" /></Link>;
 }
 
-function HomeListing({ items, empty }: { items: { label: string; href: string }[]; empty: string }) {
-  return items.length ? (
-    <ul className="storefront-catalog-grid">
-      {items.map(item => (
-        <li key={item.href} className="storefront-domain-card">
-          <Link href={item.href} className="storefront-domain-link">
-            <span className="storefront-domain-name"><strong>{item.label}</strong><Icon name="arrow" /></span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  ) : <p className="storefront-empty">{empty}</p>;
-}
-
 function HomepageSections({ locale, children }: { locale: Locale; children: ReactNode }) {
   const order = (node: ReactNode) => isValidElement<{ style?: CSSProperties }>(node) ? Number(node.props.style?.order ?? 0) : 0;
   return <main id="main-content" className="storefront-home" data-page-path={href(locale)} lang="en">
@@ -335,7 +315,7 @@ function HomepageSections({ locale, children }: { locale: Locale; children: Reac
 export function HomeContent({ locale }: { locale: Locale }) {
   const site = usePublished();
   const { categories, connected, pages } = site;
-  const { domains, projects, partners, products, featured, services, reviews } = homepageCollections(site);
+  const { domains, projects, partners, products, services, reviews } = homepageCollections(site);
   const home = pages.home?.en?.body;
   const homepage = home?.homepage;
   const sectionSettings = homepage?.sections ?? {};
@@ -409,10 +389,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
       }
     });
   };
-  const warranty = pages.warranty?.en;
-  const warrantyPoints = warranty?.body.copy.approachItems;
-  const approvedAssurances = Array.isArray(warrantyPoints) ? warrantyPoints.filter((point) => point.trim()).slice(0, 3) : [];
-  const warrantyCards = homepage?.warrantyCards ?? assurances.map(({icon,title,description})=>({icon,title,description}));
   const certificates = entries.filter(({ slug }) => slug.startsWith("certificate-"));
 
   return (
@@ -492,15 +468,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
           {domains.length > 0 && !products.length && (
             <p className="storefront-catalog-note">No products are currently published.</p>
           )}
-          {featured.length > 0 && (
-            <div className="mt-8">
-              <h3 className="mb-4 text-2xl">Featured products</h3>
-              <HomeListing items={featured.slice(0, 4).map(product => ({
-                label: product.name.en,
-                href: `/products?${new URLSearchParams({ product: product.slug })}`,
-              }))} empty="No featured products are currently published." />
-            </div>
-          )}
         </div>
       </section>}
 
@@ -563,25 +530,6 @@ export function HomeContent({ locale }: { locale: Locale }) {
 
       {sectionVisible("future") && <HomeBanner id="storefront-future" style={sectionStyle("future")} content={homepageFutureTheme(site)} />}
       {homepage?.banners?.filter(banner => banner.content.visible).map((banner, index) => <HomeBanner key={banner.id} id={banner.id} label={`Banner carousel ${index + 2}`} style={sectionStyle(banner.id)} content={banner.content} />)}
-
-      {sectionVisible("warranty") && <section style={sectionStyle("warranty")} className="storefront-section storefront-warranty" aria-labelledby="storefront-warranty-title">
-        <div className="storefront-wrap">
-          <div className="storefront-section-head">
-            <div>
-              <h2 id="storefront-warranty-title">{sectionSettings.warranty?.heading||warranty?.title || "Warranty & support"}</h2>
-              <p>{sectionSettings.warranty?.subtitle||warranty?.seo.description || "Coverage depends on the product and the written terms supplied with it."}</p>
-            </div>
-            <SectionLink href={sectionSettings.warranty?.ctaHref||"/info/return-policy"} label={sectionSettings.warranty?.ctaLabel||"Read the return policy"} />
-          </div>
-          <ul className="storefront-assurances">
-            {homepage?.warrantyCards ? warrantyCards.map(({icon,title,description},index)=>(<li key={index}><span className="storefront-assurance-icon"><Icon name={icon}/></span><h3>{title}</h3><p>{description}</p></li>)) : approvedAssurances.length ? approvedAssurances.map((point, index) => (
-              <li key={index}><span className="storefront-assurance-icon"><Icon name={assurances[index]?.icon ?? "shield"} /></span><h3>{assurances[index]?.title ?? "Support guidance"}</h3><p>{point}</p></li>
-            )) : assurances.map(({ icon, title, description }) => (
-              <li key={title}><span className="storefront-assurance-icon"><Icon name={icon} /></span><h3>{title}</h3><p>{description}</p></li>
-            ))}
-          </ul>
-        </div>
-      </section>}
 
       {sectionVisible("certificates") && certificates.length>0 && <section style={sectionStyle("certificates")} className="storefront-section storefront-certificates-section" aria-labelledby="storefront-certificates-title">
         <div className="storefront-wrap">

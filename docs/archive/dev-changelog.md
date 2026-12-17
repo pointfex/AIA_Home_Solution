@@ -28,6 +28,13 @@ When modifying code, config, or workflows on `dev`, prepend an entry under **Cha
 
 ## Change Log
 
+### 2026-12-18 — Remove Featured products & Warranty & support segments from homepage (uncommitted on `dev`)
+
+- Removed the redundant "Featured products" sub-section and its unused `HomeListing` helper from the homepage Top catalogs section in `components/site/home-content.tsx`, and removed the unused `featured` projection from `homepageCollections` in `lib/storefront-content.ts`. Catalog filtering by the `featured` collection tag on `/products` and in Admin catalog management remains untouched.
+- Removed the "Warranty & support" homepage section (`assurances`, section JSX, and unused `.storefront-warranty`/`.storefront-assurances`/`.storefront-assurance-icon` styles), removed its Homepage Manager controls in `components/admin/homepage-editor.tsx`, excluded `"warranty"` from `resolvedHomepageSectionOrder` in `lib/business/homepage-segments.ts`, and updated the banner alignment selector in `scripts/verify-homepage-banners.mjs`. Kept `"warranty"` and `warrantyCards` in `lib/business/validation.ts` for strict-schema compatibility with existing CMS rows, and left `/info/return-policy` and `/info/warranty` untouched.
+- Touched: `components/site/home-content.tsx`, `components/site/storefront.css`, `components/admin/homepage-editor.tsx`, `lib/storefront-content.ts`, `lib/business/homepage-segments.ts`, `scripts/verify-homepage-banners.mjs`, `docs/archive/dev-changelog.md`.
+- Verification: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test` (`136/136` + `3/3` object-storage tests passed on Node `26.3.0`), and `pnpm build` (49/49 static pages + PDF asset packaging) passed.
+
 ### 2026-12-16 — CMS ordering, storefront, and admin layout audit (uncommitted on `dev`)
 
 - Updated the README, architecture notes, and design system to describe the current teal palette, CMS modules, stable media paths, responsive grids, and `ContentEntry.sortOrder` deployment migration. Refreshed the English-only baseline proposal and its migration-count assertion after the new migration entered the active chain.
