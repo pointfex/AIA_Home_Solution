@@ -7,6 +7,7 @@ import { Brand } from '@/components/site/brand';
 import { ConfirmDialog } from '@/components/admin/confirm-dialog';
 import { DocumentPreview } from '@/components/admin/ui';
 import { authClient } from '@/lib/auth-client';
+import { clearAdminApiCache } from '@/lib/admin/api-cache';
 import { dictionaries, href, type Locale } from '@/lib/i18n';
 import { ThemeToggle } from '@/components/site/theme-toggle';
 type Grant = { id: string; canAccept: boolean; quotationVersion: { id: string; status: string; total: string; validUntil: string|null; quotation: { number: string | null } } };
@@ -89,6 +90,7 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
     try {
       const result = await authClient.signOut();
       if (result.error) throw result.error;
+      clearAdminApiCache();
       location.replace(href(locale, 'login'));
     } catch {
       setError(('Sign out failed.'));

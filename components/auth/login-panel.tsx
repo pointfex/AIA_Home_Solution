@@ -20,6 +20,7 @@ import {
 } from "@/lib/business/auth-identity.mjs";
 import {href,type Locale} from "@/lib/i18n";
 import {ThemeToggle} from "@/components/site/theme-toggle";
+import {clearAdminApiCache} from "@/lib/admin/api-cache";
 
 type AuthMode="signin"|"register";
 type FieldErrors={
@@ -181,6 +182,7 @@ export function LoginPanel({
   }
 
   async function send(path:string,body:Record<string,string>) {
+    clearAdminApiCache();
     const response=await fetch(`/api/auth/${path}`,{
       method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -594,7 +596,7 @@ export function LoginPanel({
                   disabled={busy}
                   onClick={async()=>{
                     setBusy(true);
-                    try{await send("sign-out",{});location.replace(loginPath);}
+                    try{await send("sign-out",{});clearAdminApiCache();location.replace(loginPath);}
                     catch(error){
                       setMessage(error instanceof Error?error.message:"Sign-out failed.");
                       setMessageTone("error");

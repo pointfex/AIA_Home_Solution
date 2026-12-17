@@ -26,13 +26,14 @@ import { CommercialTabs } from "./commercial-tabs";
 import {type AccessProfile} from '@/lib/business/access';
 import {canAccessAdminProfile} from '@/lib/business/admin-profile';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
-import {reportModules} from '@/lib/business/reporting';
+import {reportModules,type BusinessReportOverview} from '@/lib/business/reporting';
 import {AdministrationConfirmationProvider} from "./administration-confirmation";
 import {ConfirmDialog, ConfirmDialogProvider} from "./confirm-dialog";
 import {notifyUrlTabChange} from "./administration-controls";
 import {AdministrationAvatar} from "./administration-avatar";
 import type {AccountAvatar} from "@/lib/business/administration";
 import {authClient} from '@/lib/auth-client';
+import {clearAdminApiCache} from '@/lib/admin/api-cache';
 import { AdminToast, type AdminToastItem } from "./admin-toast";
 import type { InfoPageKey } from "@/lib/info-routes";
 
@@ -128,6 +129,7 @@ export function Workspace({
   actor,
   avatar,
   initialDashboard,
+  initialReports,
   stamp,
 }: {
   locale: "en";
@@ -136,6 +138,7 @@ export function Workspace({
   actor?: AccessProfile;
   avatar?: AccountAvatar;
   initialDashboard?: LiveDashboardData;
+  initialReports?: BusinessReportOverview;
   stamp?: string;
 }) {
   const pathname = usePathname();
@@ -781,7 +784,7 @@ export function Workspace({
               )}
             </div>
             <AdminToast toast={notice} onDismiss={() => setNotice("")} />
-            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed} infoPage={infoPage}/> : active.state === "Planned" ? (
+            {actor ? <ConnectedContent locale={locale} actor={actor} section={section} notify={setNotice} initialDashboard={dashboardSeed} initialReports={initialReports} infoPage={infoPage}/> : active.state === "Planned" ? (
               <PlannedModule module={active} />
             ) : (
               <>
@@ -961,6 +964,7 @@ export function Workspace({
                   setSigningOut(false);
                   setSignOutConfirm(false);
                 } else {
+                  clearAdminApiCache();
                   location.replace(
                     new URL(`/login`, location.origin).href,
                   );

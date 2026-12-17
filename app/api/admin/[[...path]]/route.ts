@@ -92,12 +92,12 @@ async function handle(request:Request,{params}:Context) {
             try{range=reportRange({from:url.searchParams.get('from'),to:url.searchParams.get('to'),days:url.searchParams.get('days')});}catch{throw new HttpError(422,'INVALID_REPORT_RANGE');}
             if(kind==='overview'){
               if(exporting)await authorize('reports.export',request.headers);
-              const overview=await businessReportOverview(actor,range);
+              const overview=await businessReportOverview(actor,range,exporting);
               if(exporting)return new Response(reportCsv(overview),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-all-report-summaries.csv"'}});
               result=overview;break;
             }
             if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');
-            let filters:ReturnType<typeof validateReportFilters>;try{filters=validateReportFilters(kind,{q:url.searchParams.get('q'),availability:url.searchParams.get('availability'),sort:url.searchParams.get('sort'),dir:url.searchParams.get('dir')});}catch{throw new HttpError(422,'INVALID_REPORT_FILTER');}
+            let filters:ReturnType<typeof validateReportFilters>;try{filters=validateReportFilters(kind,{q:url.searchParams.get('q'),availability:url.searchParams.get('availability'),status:url.searchParams.get('status'),method:url.searchParams.get('method'),balanceState:url.searchParams.get('balanceState'),sort:url.searchParams.get('sort'),dir:url.searchParams.get('dir')});}catch{throw new HttpError(422,'INVALID_REPORT_FILTER');}
             const report=await businessReport(actor,kind,range,{page,exporting},filters);
             if(exporting){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}
             result=report;break;

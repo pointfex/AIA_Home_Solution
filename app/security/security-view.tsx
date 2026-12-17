@@ -23,7 +23,7 @@ async function Security({step}:Props){
   if(step==="verify"){
     if(!identity.phone||identity.kind!=="SUPER_ADMIN")redirect("/security");
     if(!enrolled)redirect("/security/mfa-setup");
-    if(await mfaProof(identity.sessionId,identity.id))redirect("/admin");
+    if(await mfaProof(identity.sessionId,identity.id))redirect("/admin/dashboard");
   }
   return <SecurityPanel locale={lang} signedIn enrolled={enrolled} mfaRequired={mfaRequired}
     customerOnly={identity.kind==="CUSTOMER"}

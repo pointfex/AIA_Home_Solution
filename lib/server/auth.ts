@@ -42,12 +42,15 @@ function createAuth() {
       const token=ctx.context.newSession?.session.token||result?.token;
       const userId=ctx.context.newSession?.user.id||result?.user?.id;
       if(!token||!userId)return;
-      const session=await prisma.session.findUnique({where:{token},include:{user:{select:{twoFactorEnabled:true,disabledAt:true}}}});
-      if(!session||session.userId!==userId||session.user.disabledAt||!session.user.twoFactorEnabled||
-        !await prisma.twoFactor.findFirst({where:{userId,verified:true},select:{id:true}}))return;
-      await prisma.verification.deleteMany({where:{identifier:`aia-mfa:${session.id}`}});
-      await prisma.verification.create({data:{identifier:`aia-mfa:${session.id}`,value:session.userId,expiresAt:session.expiresAt}});
-      await prisma.auditLog.create({data:{actorId:session.userId,action:"auth.mfa.verified",entityType:"Session",entityId:session.id,metadata:{method:ctx.path.endsWith("verify-totp")?"TOTP":"RECOVERY_CODE"}}});
+      const session=await prisma.session.findUnique({where:{token},include:{user:{select:{twoFactorEnabled:true,disabledAt:true,twoFactors:{where:{verified:true},select:{id:true},take:1}}}}});
+      if(!session||session.userId!==userId||session.user.disabledAt||!session.user.twoFactorEnabled||!session.user.twoFactors.length)return;
+      await Promise.all([
+        prisma.$transaction([
+          prisma.verification.deleteMany({where:{identifier:`aia-mfa:${session.id}`}}),
+          prisma.verification.create({data:{identifier:`aia-mfa:${session.id}`,value:session.userId,expiresAt:session.expiresAt}}),
+        ]),
+        prisma.auditLog.create({data:{actorId:session.userId,action:"auth.mfa.verified",entityType:"Session",entityId:session.id,metadata:{method:ctx.path.endsWith("verify-totp")?"TOTP":"RECOVERY_CODE"}}}),
+      ]);
     })},
     database:prismaAdapter(prisma,{provider:"postgresql",transaction:true}),
     trustedOrigins:[config.baseURL],

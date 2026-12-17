@@ -5,11 +5,11 @@ import type {AccessProfile} from '@/lib/business/access';
 import {aggregateReportBreakdowns,canReadReport,formatReportCurrency,permittedReportKinds,reportDefinitions,type ReportKind,type BusinessReport,type BusinessReportOverview,type ReportFilters,reportRange,type ReportMetric,validateReportFilters} from '@/lib/business/reporting';
 import {HttpError} from './security';
 
-function reportQuery(kind:ReportKind,since:Date,until:Date):{columns:string[];query:Prisma.Sql}{
+function reportQuery(kind:ReportKind,since:Date,until:Date,filters:ReportFilters={}):{columns:string[];query:Prisma.Sql}{
  let columns:string[],query:Prisma.Sql;
  switch(kind){
   case 'sales':columns=['Sale date','Committed sales','Gross sales BDT'];query=Prisma.sql`SELECT s."saleDate"::text AS day,COUNT(*)::text AS sales,SUM(s.total)::text AS total FROM "Sale" s WHERE s.state='COMMITTED' AND s."demoScope" IS NULL AND s."saleDate">=${since}::date AND s."saleDate"<${until}::date GROUP BY s."saleDate" ORDER BY s."saleDate" DESC`;break;
-  case 'payments':columns=['Received date','Payments','Allocated receipts BDT'];query=Prisma.sql`SELECT (p."receivedAt" AT TIME ZONE 'UTC')::date::text AS day,COUNT(DISTINCT p.id)::text AS payments,SUM(a.amount)::text AS total FROM "PaymentRecord" p JOIN "PaymentAllocation" a ON a."paymentId"=p.id JOIN "Sale" s ON s.id=a."saleId" WHERE p.state='POSTED' AND p."demoScope" IS NULL AND s.state='COMMITTED' AND s."demoScope" IS NULL AND p."receivedAt">=${since} AND p."receivedAt"<${until} GROUP BY 1 ORDER BY 1 DESC`;break;
+  case 'payments':columns=['Received date','Payments','Allocated receipts BDT'];query=Prisma.sql`SELECT (p."receivedAt" AT TIME ZONE 'UTC')::date::text AS day,COUNT(DISTINCT p.id)::text AS payments,SUM(a.amount)::text AS total FROM "PaymentRecord" p JOIN "PaymentMethod" m ON m.id=p."methodId" JOIN "PaymentAllocation" a ON a."paymentId"=p.id JOIN "Sale" s ON s.id=a."saleId" WHERE p.state='POSTED' AND p."demoScope" IS NULL AND s.state='COMMITTED' AND s."demoScope" IS NULL AND p."receivedAt">=${since} AND p."receivedAt"<${until} AND (${filters.method??null}::text IS NULL OR m.label=${filters.method??''}) GROUP BY 1 ORDER BY 1 DESC`;break;
   case 'balances':columns=['Sale','Customer','Sale date','Gross sales BDT','Return credits BDT','Allocated receipts BDT','Refunds BDT','Balance BDT'];query=Prisma.sql`WITH positions AS(SELECT s.id,s.reference,COALESCE(c.name,s."customerSnapshot"->>'client','Guest') AS customer,s."saleDate",s.total,COALESCE((SELECT SUM(r.credit) FROM "SaleReturn" r WHERE r."saleId"=s.id AND r.state='POSTED'),0) AS credits,COALESCE((SELECT SUM(a.amount) FROM "PaymentAllocation" a JOIN "PaymentRecord" p ON p.id=a."paymentId" WHERE a."saleId"=s.id AND p.state='POSTED' AND p."demoScope" IS NULL),0) AS receipts,COALESCE((SELECT SUM(f.amount) FROM "RefundRecord" f JOIN "SaleReturn" r ON r.id=f."returnId" JOIN "PaymentRecord" p ON p.id=f."paymentId" WHERE r."saleId"=s.id AND r.state='POSTED' AND p.state='POSTED' AND p."demoScope" IS NULL),0) AS refunds FROM "Sale" s LEFT JOIN "Customer" c ON c.id=s."customerId" WHERE s.state='COMMITTED' AND s."demoScope" IS NULL AND s."saleDate">=${since}::date AND s."saleDate"<${until}::date) SELECT reference,customer,"saleDate"::text AS day,total::text,credits::text,receipts::text,refunds::text,(total-credits-receipts+refunds)::text AS balance FROM positions WHERE total-credits-receipts+refunds<>0 ORDER BY "saleDate" DESC,id`;break;
   case 'requests':columns=['Request type','Current status','Requests'];query=Prisma.sql`SELECT r.kind::text AS kind,r.status::text AS status,COUNT(*)::text AS requests FROM "CustomerRequest" r WHERE r."archivedAt" IS NULL AND r."createdAt">=${since} AND r."createdAt"<${until} GROUP BY r.kind,r.status ORDER BY r.kind,r.status`;break;
   case 'products':columns=['SKU','Product','Unit','Quantity sold','Line value BDT'];query=Prisma.sql`SELECT COALESCE(p.sku,'') AS sku,p.slug AS product,COALESCE(i.snapshot->>'unit','') AS unit,SUM(i.quantity)::text AS quantity,SUM(i."lineTotal")::text AS value FROM "SaleItem" i JOIN "Sale" s ON s.id=i."saleId" JOIN "Product" p ON p.id=i."productId" WHERE s.state='COMMITTED' AND s."demoScope" IS NULL AND s."saleDate">=${since}::date AND s."saleDate"<${until}::date GROUP BY p.id,i.snapshot->>'unit' ORDER BY SUM(i."lineTotal") DESC,p.id`;break;
@@ -25,6 +25,8 @@ function filteredQuery(kind:ReportKind,query:Prisma.Sql,filters:ReportFilters){
  const conditions:Prisma.Sql[]=[];
  if(filters.q)conditions.push(Prisma.sql`to_jsonb(report_filtered)::text ILIKE ${`%${filters.q}%`}`);
  if(filters.availability)conditions.push(Prisma.sql`availability=${filters.availability==='low'?'At or below reorder point':'Stock available'}`);
+ if(filters.status)conditions.push(Prisma.sql`status=${filters.status}`);
+ if(filters.balanceState)conditions.push(Prisma.sql`balance::numeric ${filters.balanceState==='due'?Prisma.raw('>'):Prisma.raw('<')} 0`);
  let result=conditions.length?Prisma.sql`SELECT * FROM (${query}) AS report_filtered WHERE ${Prisma.join(conditions,' AND ')}`:query;
  if(filters.sort){const direction=filters.dir==='asc'?'ASC':'DESC';result=Prisma.sql`SELECT * FROM (${result}) AS report_sorted ORDER BY ${Prisma.raw(`"${filters.sort}"`)} ${Prisma.raw(direction)}`;}
  return result;
@@ -42,12 +44,12 @@ function summarySql(kind:ReportKind,query:Prisma.Sql){
   inventory:'COUNT(*)::text AS count,COALESCE(SUM(quantity::numeric),0)::text AS stock,COALESCE(SUM(reorder::numeric),0)::text AS reorder_point,COUNT(*) FILTER(WHERE availability=\'At or below reorder point\')::text AS reorder',
   staff:'COALESCE(SUM(events::numeric),0)::text AS events,COUNT(*)::text AS count',
  };
- return Prisma.sql`SELECT ${Prisma.raw(expr[kind])} FROM (${query}) report_rows`;
+ return Prisma.sql`SELECT COUNT(*)::text AS __total,${Prisma.raw(expr[kind])} FROM (${query}) report_rows`;
 }
-function breakdownQuery(kind:ReportKind,query:Prisma.Sql,since:Date,until:Date){
+function breakdownQuery(kind:ReportKind,query:Prisma.Sql,since:Date,until:Date,filters:ReportFilters={}){
  switch(kind){
-  case 'sales':return Prisma.sql`SELECT p.slug AS label,SUM(i."lineTotal")::text AS value,SUM(i.quantity)::text AS count,'currency'::text AS format FROM "SaleItem" i JOIN "Sale" s ON s.id=i."saleId" JOIN "Product" p ON p.id=i."productId" WHERE s.state='COMMITTED' AND s."demoScope" IS NULL AND s."saleDate">=${since}::date AND s."saleDate"<${until}::date AND s."saleDate" IN (SELECT day::date FROM (${query}) AS sales_days) GROUP BY p.id ORDER BY SUM(i."lineTotal") DESC,p.slug LIMIT 12`;
-  case 'payments':return Prisma.sql`SELECT m.label AS label,SUM(a.amount)::text AS value,COUNT(DISTINCT p.id)::text AS count,'currency'::text AS format FROM "PaymentRecord" p JOIN "PaymentMethod" m ON m.id=p."methodId" JOIN "PaymentAllocation" a ON a."paymentId"=p.id JOIN "Sale" s ON s.id=a."saleId" WHERE p.state='POSTED' AND p."demoScope" IS NULL AND s.state='COMMITTED' AND s."demoScope" IS NULL AND p."receivedAt">=${since} AND p."receivedAt"<${until} AND (p."receivedAt" AT TIME ZONE 'UTC')::date IN (SELECT day::date FROM (${query}) AS payment_days) GROUP BY m.id ORDER BY SUM(a.amount) DESC,m.label LIMIT 12`;
+  case 'sales':return Prisma.sql`SELECT CASE WHEN p.id IS NULL THEN 'Other sale lines' ELSE p.slug END AS label,SUM(i."lineTotal")::text AS value,SUM(i.quantity)::text AS count,'currency'::text AS format FROM "SaleItem" i JOIN "Sale" s ON s.id=i."saleId" LEFT JOIN "Product" p ON p.id=i."productId" WHERE s.state='COMMITTED' AND s."demoScope" IS NULL AND s."saleDate">=${since}::date AND s."saleDate"<${until}::date AND s."saleDate" IN (SELECT day::date FROM (${query}) AS sales_days) GROUP BY p.id,p.slug ORDER BY SUM(i."lineTotal") DESC,p.slug LIMIT 12`;
+  case 'payments':return Prisma.sql`SELECT m.label AS label,SUM(a.amount)::text AS value,COUNT(DISTINCT p.id)::text AS count,'currency'::text AS format FROM "PaymentRecord" p JOIN "PaymentMethod" m ON m.id=p."methodId" JOIN "PaymentAllocation" a ON a."paymentId"=p.id JOIN "Sale" s ON s.id=a."saleId" WHERE p.state='POSTED' AND p."demoScope" IS NULL AND s.state='COMMITTED' AND s."demoScope" IS NULL AND p."receivedAt">=${since} AND p."receivedAt"<${until} AND (p."receivedAt" AT TIME ZONE 'UTC')::date IN (SELECT day::date FROM (${query}) AS payment_days) AND (${filters.method??null}::text IS NULL OR m.label=${filters.method??''}) GROUP BY m.id ORDER BY SUM(a.amount) DESC,m.label LIMIT 12`;
   case 'balances':return Prisma.sql`SELECT customer AS label,SUM(balance::numeric)::text AS value,COUNT(*)::text AS count,'currency'::text AS format FROM (${query}) AS balances GROUP BY customer ORDER BY ABS(SUM(balance::numeric)) DESC,customer LIMIT 12`;
   case 'requests':return Prisma.sql`SELECT kind||' · '||status AS label,SUM(requests::numeric)::text AS value,SUM(requests::numeric)::text AS count,'number'::text AS format FROM (${query}) AS requests GROUP BY kind,status ORDER BY SUM(requests::numeric) DESC,kind,status LIMIT 12`;
   case 'products':return Prisma.sql`SELECT product||CASE WHEN unit='' THEN '' ELSE ' · '||unit END AS label,SUM(value::numeric)::text AS value,SUM(quantity::numeric)::text AS count,'currency'::text AS format FROM (${query}) AS products GROUP BY product,unit ORDER BY SUM(value::numeric) DESC,product LIMIT 12`;
@@ -57,6 +59,9 @@ function breakdownQuery(kind:ReportKind,query:Prisma.Sql,since:Date,until:Date){
   case 'inventory':return Prisma.sql`SELECT availability AS label,SUM(quantity::numeric)::text AS value,COUNT(*)::text AS count,'number'::text AS format FROM (${query}) AS inventory GROUP BY availability ORDER BY availability`;
   case 'staff':return Prisma.sql`SELECT name AS label,SUM(events::numeric)::text AS value,SUM(events::numeric)::text AS count,'number'::text AS format FROM (${query}) AS staff GROUP BY name ORDER BY SUM(events::numeric) DESC,name LIMIT 12`;
  }
+}
+function paymentMethodOptions(since:Date,until:Date){
+ return Prisma.sql`SELECT DISTINCT m.label AS method FROM "PaymentRecord" p JOIN "PaymentMethod" m ON m.id=p."methodId" JOIN "PaymentAllocation" a ON a."paymentId"=p.id JOIN "Sale" s ON s.id=a."saleId" WHERE p.state='POSTED' AND p."demoScope" IS NULL AND s.state='COMMITTED' AND s."demoScope" IS NULL AND p."receivedAt">=${since} AND p."receivedAt"<${until} ORDER BY m.label LIMIT 50`;
 }
 function metrics(kind:ReportKind,row:Record<string,string>):ReportMetric[]{
  const n=(key:string)=>row[key]??'0';
@@ -93,39 +98,35 @@ function tableTotals(kind:ReportKind,row:Record<string,string>):string[]{
   case 'staff':return ['Summary · full range',n('events'),''];
  }
 }
-export async function businessReport(actor:AccessProfile,kind:ReportKind,range:ReturnType<typeof reportRange>,options:{page:number;exporting:boolean},filters:ReportFilters={}):Promise<BusinessReport>{
+export async function businessReport(actor:AccessProfile,kind:ReportKind,range:ReturnType<typeof reportRange>,options:{page:number;exporting:boolean;summaryOnly?:boolean},filters:ReportFilters={}):Promise<BusinessReport>{
  if(!canReadReport(actor,kind))throw new HttpError(403,'REPORT_PERMISSION_REQUIRED');
  try{filters=validateReportFilters(kind,filters);}catch{throw new HttpError(422,'INVALID_REPORT_FILTER');}
  const {since,until,days,from,to}=range,limit=options.exporting?10000:100,offset=options.exporting?0:(options.page-1)*limit;
- const {columns,query:baseQuery}=reportQuery(kind,since,until),query=filteredQuery(kind,baseQuery,filters);
- const [records,countRows,summaryRows,breakdownRows]=await Promise.all([
-  prisma.$queryRaw<Record<string,string>[]>(Prisma.sql`${query} LIMIT ${limit+1} OFFSET ${offset}`),
-  prisma.$queryRaw<{total:string}[]>(Prisma.sql`SELECT COUNT(*)::text AS total FROM (${query}) AS report_count`),
+ const {columns,query:baseQuery}=reportQuery(kind,since,until,filters),query=filteredQuery(kind,baseQuery,filters);
+ const priorRange=kind!=='inventory'&&!options.exporting?(()=>{const priorUntil=new Date(since),priorSince=new Date(since);priorSince.setUTCDate(priorSince.getUTCDate()-days);return {priorSince,priorUntil};})():null;
+ const priorQuery=priorRange?filteredQuery(kind,reportQuery(kind,priorRange.priorSince,priorRange.priorUntil,filters).query,filters):null;
+ const seriesQuery=!options.exporting&&!options.summaryOnly&&(kind==='sales'||kind==='payments')?Prisma.sql`SELECT * FROM (${query}) AS report_series ORDER BY day ASC`:!options.exporting&&!options.summaryOnly&&kind==='balances'?Prisma.sql`SELECT day AS date,SUM(balance::numeric)::text AS value,COUNT(*)::text AS count FROM (${query}) report_balance_series GROUP BY day ORDER BY day`:null;
+ const [records,statsRows,breakdownRows,priorRows,seriesRows,methodRows]=await Promise.all([
+  options.summaryOnly?Promise.resolve([] as Record<string,string>[]):prisma.$queryRaw<Record<string,string>[]>(Prisma.sql`${query} LIMIT ${limit+1} OFFSET ${offset}`),
   options.exporting?Promise.resolve([] as Record<string,string>[]):prisma.$queryRaw<Record<string,string>[]>(summarySql(kind,query)),
-  options.exporting?Promise.resolve([] as Record<string,string>[]):prisma.$queryRaw<Record<string,string>[]>(breakdownQuery(kind,query,since,until)),
+  options.exporting||options.summaryOnly?Promise.resolve([] as Record<string,string>[]):prisma.$queryRaw<Record<string,string>[]>(breakdownQuery(kind,query,since,until,filters)),
+  priorQuery?prisma.$queryRaw<Record<string,string>[]>(summarySql(kind,priorQuery)):Promise.resolve([] as Record<string,string>[]),
+  seriesQuery?prisma.$queryRaw<Record<string,string>[]>(seriesQuery):Promise.resolve([] as Record<string,string>[]),
+  kind==='payments'&&!options.exporting&&!options.summaryOnly?prisma.$queryRaw<{method:string}[]>(paymentMethodOptions(since,until)):Promise.resolve([] as {method:string}[]),
  ]);
  if(options.exporting&&records.length>limit)throw new HttpError(422,'REPORT_EXPORT_TOO_LARGE');
- const summaryRow=summaryRows[0]??{};
- let prior:Record<string,string>|undefined;
- if(kind!=='inventory'&&!options.exporting){
-  const priorUntil=new Date(since),priorSince=new Date(since);priorSince.setUTCDate(priorSince.getUTCDate()-days);
-  const priorQuery=filteredQuery(kind,reportQuery(kind,priorSince,priorUntil).query,filters);
-  const priorRows=await prisma.$queryRaw<Record<string,string>[]>(summarySql(kind,priorQuery));
-  prior=priorRows[0]??{};
- }
+ const summaryRow=statsRows[0]??{};
+ const total=options.exporting?records.length:Number(summaryRow.__total??0);
+ delete summaryRow.__total;
+ const prior=priorQuery?priorRows[0]??{}:undefined;
  const series:BusinessReport['series']=[];
- if(!options.exporting&&(kind==='sales'||kind==='payments')){
-  const allDays=await prisma.$queryRaw<Record<string,string>[]>(Prisma.sql`SELECT * FROM (${query}) AS report_series ORDER BY day ASC`);
-  for(const row of allDays)series.push({date:row.day,value:Number(row.total),count:Number(kind==='sales'?row.sales:row.payments)});
- }else if(!options.exporting&&kind==='balances'){
-  const daily=await prisma.$queryRaw<{date:string;value:string;count:string}[]>(Prisma.sql`SELECT day AS date,SUM(balance::numeric)::text AS value,COUNT(*)::text AS count FROM (${query}) report_balance_series GROUP BY day ORDER BY day`);
-  for(const row of daily)series.push({date:row.date,value:Number(row.value),count:Number(row.count)});
- }
- return {kind,title:reportDefinitions[kind].title,description:reportDefinitions[kind].description,days,from,to,page:options.exporting?1:options.page,columns,rows:records.slice(0,limit).map(row=>Object.values(row).map(String)),limit,total:Number(countRows[0]?.total??0),totals:tableTotals(kind,summaryRow),hasNext:records.length>limit,summary:{metrics:metrics(kind,summaryRow),prior},series,breakdowns:aggregateReportBreakdowns(breakdownRows.map(row=>({label:String(row.label),value:String(row.value),count:String(row.count),format:row.format as 'currency'|'number'}))),breakdownTitle:breakdownTitle(kind),breakdownValueLabel:kind==='sales'?'Product line value':kind==='payments'?'Allocated receipts':kind==='balances'?'Outstanding balance':kind==='products'?'Line value':kind==='customers'?'Gross sales':kind==='quotations'?'Offered value':kind==='inventory'?'Units on hand':kind==='staff'?'Audit events':'Requests'};
+ if(kind==='sales'||kind==='payments')for(const row of seriesRows)series.push({date:String(row.day),value:Number(row.total),count:Number(kind==='sales'?row.sales:row.payments)});
+ else if(kind==='balances')for(const row of seriesRows)series.push({date:String(row.date),value:Number(row.value),count:Number(row.count)});
+ return {kind,title:reportDefinitions[kind].title,description:reportDefinitions[kind].description,days,from,to,page:options.exporting?1:options.page,columns,rows:records.slice(0,limit).map(row=>Object.values(row).map(String)),limit,total,totals:tableTotals(kind,summaryRow),hasNext:!options.summaryOnly&&records.length>limit,summaryOnly:options.summaryOnly,summary:{metrics:metrics(kind,summaryRow),prior},series,breakdowns:aggregateReportBreakdowns(breakdownRows.map(row=>({label:String(row.label),value:String(row.value),count:String(row.count),format:row.format as 'currency'|'number'}))),breakdownTitle:breakdownTitle(kind),breakdownValueLabel:kind==='sales'?'Product line value':kind==='payments'?'Allocated receipts':kind==='balances'?'Outstanding balance':kind==='products'?'Line value':kind==='customers'?'Gross sales':kind==='quotations'?'Offered value':kind==='inventory'?'Units on hand':kind==='staff'?'Audit events':'Requests',filterOptions:kind==='payments'?{methods:methodRows.map(row=>row.method)}:undefined};
 }
-export async function businessReportOverview(actor:AccessProfile,range:ReturnType<typeof reportRange>):Promise<BusinessReportOverview>{
- const kinds=permittedReportKinds(actor),segments=await Promise.all(kinds.map(kind=>businessReport(actor,kind,range,{page:1,exporting:false})));
+export async function businessReportOverview(actor:AccessProfile,range:ReturnType<typeof reportRange>,summaryOnly=false):Promise<BusinessReportOverview>{
+ const kinds=permittedReportKinds(actor),segments=await Promise.all(kinds.map(kind=>businessReport(actor,kind,range,{page:1,exporting:false,summaryOnly})));
  const metrics:ReportMetric[]=[],prior:Record<string,string>={},rows:string[][]=[];
  for(const segment of segments){for(const metric of segment.summary?.metrics||[]){const key=`${segment.kind}.${metric.key}`,copy={...metric,key,label:`${segment.title} · ${metric.label}`};metrics.push(copy);const baseline=segment.summary?.prior?.[metric.key];if(baseline!==undefined)prior[key]=baseline;rows.push([segment.title,metric.label,metric.format==='currency'?formatReportCurrency(metric.value):metric.value]);}}
- return {kind:'overview',title:'All Segments Overview',description:'Headline metrics from every report segment available to your role. Values use committed, non-demo records, BDT and the selected UTC boundaries.',days:range.days,from:range.from,to:range.to,columns:['Report segment','Metric','Value'],rows,segments,summary:{metrics,prior}};
+ return {kind:'overview',title:'All Segments Overview',description:'Headline metrics from every report segment available to your role. Values use committed, non-demo records, BDT and the selected UTC boundaries.',days:range.days,from:range.from,to:range.to,columns:['Report segment','Metric','Value'],rows,segments,summaryOnly,summary:{metrics,prior}};
 }

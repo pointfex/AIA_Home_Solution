@@ -2,7 +2,7 @@
 import {createContext,useContext,type ReactNode,useEffect,useState} from "react";
 import {usePathname} from "next/navigation";
 import {staticSnapshot,type PublicSnapshot} from "@/lib/public-snapshot";
-import type {PublicCatalogPrices} from "@/lib/business/public-pricing";
+import {fetchPublicCatalog} from "@/lib/public-catalog-client";
 import {dictionaries,type Locale} from "@/lib/i18n";
 const PublishedContext=createContext<PublicSnapshot>(staticSnapshot);
 export function PublishedProvider({value,children}:{value:PublicSnapshot;children:ReactNode}){
@@ -15,9 +15,7 @@ export function PublishedProvider({value,children}:{value:PublicSnapshot;childre
       if(document.visibilityState==='hidden'||controller)return;
       controller=new AbortController();
       try{
-        const response=await fetch('/api/catalog',{cache:'no-store',signal:controller.signal});
-        if(!response.ok)throw new Error('Catalog unavailable');
-        const next=await response.json() as PublicCatalogPrices;
+        const next=await fetchPublicCatalog({signal:controller.signal});
         const prices=new Map(next.products.map(product=>[product.slug,product]));
         const updated={products:value.products.filter(product=>prices.has(product.slug)).map(product=>({...product,publicPrice:prices.get(product.slug)?.publicPrice,availabilityStatus:prices.get(product.slug)?.availabilityStatus,availableStock:prices.get(product.slug)?.availableStock})),showPublicPrice:next.showPublicPrice};
         if(active)setCatalog(previous=>JSON.stringify(previous)===JSON.stringify(updated)?previous:updated);

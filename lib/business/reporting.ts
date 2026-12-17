@@ -14,17 +14,22 @@ export const reportDefinitions={
 export type ReportKind=keyof typeof reportDefinitions;
 export type ReportMetric={key:string;label:string;value:string;format:'currency'|'number';definition:string};
 export type ReportBreakdown={label:string;value:string;count:string;format:'currency'|'number'};
-export type BusinessReport={kind:ReportKind;title:string;description:string;days:number;columns:string[];rows:string[][];limit:number;total?:number;totals?:string[];from?:string;to?:string;page?:number;hasNext?:boolean;summary?:{metrics:ReportMetric[];prior?:Record<string,string>};series?:ReportPoint[];breakdowns?:ReportBreakdown[];breakdownTitle?:string;breakdownValueLabel?:string};
-export type BusinessReportOverview={kind:'overview';title:string;description:string;days:number;from:string;to:string;columns:string[];rows:string[][];segments:BusinessReport[];summary:{metrics:ReportMetric[];prior:Record<string,string>}};
+export type BusinessReport={kind:ReportKind;title:string;description:string;days:number;columns:string[];rows:string[][];limit:number;total?:number;totals?:string[];from?:string;to?:string;page?:number;hasNext?:boolean;summaryOnly?:boolean;summary?:{metrics:ReportMetric[];prior?:Record<string,string>};series?:ReportPoint[];breakdowns?:ReportBreakdown[];breakdownTitle?:string;breakdownValueLabel?:string;filterOptions?:{methods?:string[]}};
+export type BusinessReportOverview={kind:'overview';title:string;description:string;days:number;from:string;to:string;columns:string[];rows:string[][];segments:BusinessReport[];summaryOnly?:boolean;summary:{metrics:ReportMetric[];prior:Record<string,string>}};
 export type ReportData=BusinessReport|BusinessReportOverview;
-export type ReportFilters={q?:string;availability?:'low'|'available';sort?:string;dir?:'asc'|'desc'};
+export type ReportFilters={q?:string;availability?:'low'|'available';status?:string;method?:string;balanceState?:'due'|'credit';sort?:string;dir?:'asc'|'desc'};
+const requestStatuses=['PENDING_REVIEW','IN_REVIEW','AWAITING_CUSTOMER','SCHEDULED','COMPLETED','CANCELLED'];
+const quotationStatuses=['DRAFT','PENDING_APPROVAL','APPROVED','ISSUED','SENT','VIEWED','ACCEPTED','REJECTED','EXPIRED'];
 const reportSortFields:Record<ReportKind,string[]>={sales:['day','sales','total'],payments:['day','payments','total'],balances:['day','reference','customer','total','credits','receipts','refunds','balance'],requests:['kind','status','requests'],products:['sku','product','unit','quantity','value'],services:['service','requests','completed','cancelled'],customers:['id','name','requests','quotations','sales','total'],quotations:['kind','status','quotations','total'],inventory:['sku','product','unit','quantity','reorder','availability'],staff:['name','events','latest']};
 export function validateReportFilters(kind:ReportKind,input:Record<string,string|null|undefined>):ReportFilters{
  const q=input.q?.trim()||undefined;if(q&&q.length>120)throw Error('Search must be 120 characters or fewer.');
  const availability=input.availability||undefined;if(availability&&kind!=='inventory')throw Error('Availability filter is only available for inventory.');if(availability&&!['low','available'].includes(availability))throw Error('Choose a valid inventory availability.');
+ const status=input.status||undefined;if(status&&!(kind==='requests'?requestStatuses:kind==='quotations'?quotationStatuses:[]).includes(status))throw Error('Choose a valid report status.');
+ const method=input.method?.trim()||undefined;if(method&&(kind!=='payments'||method.length>80))throw Error('Choose a valid payment method.');
+ const balanceState=input.balanceState||undefined;if(balanceState&&(kind!=='balances'||!['due','credit'].includes(balanceState)))throw Error('Choose a valid balance type.');
  const sort=input.sort||undefined;if(sort&&!reportSortFields[kind].includes(sort))throw Error('Choose a valid report sort field.');
  const dir=input.dir||undefined;if(dir&&!['asc','desc'].includes(dir))throw Error('Choose ascending or descending sort order.');
- return {q,availability:availability as ReportFilters['availability'],sort,dir:dir as ReportFilters['dir']};
+ return {q,availability:availability as ReportFilters['availability'],status,method,balanceState:balanceState as ReportFilters['balanceState'],sort,dir:dir as ReportFilters['dir']};
 }
 export function permittedReportKinds(actor:AccessProfile){return (Object.keys(reportDefinitions) as ReportKind[]).filter(kind=>canReadReport(actor,kind));}
 export type ReportPoint={date:string;value:number;count:number};

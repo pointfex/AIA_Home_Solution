@@ -16,6 +16,7 @@ import { Icon } from "@/components/ui/icon";
 import { AdministrationAvatar } from "./administration-avatar";
 import { AdministrationError, RoleBadge } from "./administration-controls";
 import { useRemote } from "./live-api";
+import { clearAdminApiCache } from "@/lib/admin/api-cache";
 import { Field } from "./ui";
 
 const errorMessages: Record<string, string> = {
@@ -148,6 +149,7 @@ export function AdminProfileSecurity({
     }
 
     setProfileBusy(true);
+    clearAdminApiCache();
     try {
       const response = await fetch("/api/admin/profile", {
         method: "PATCH",
@@ -159,8 +161,12 @@ export function AdminProfileSecurity({
         setProfileError(readApiError(json, "Could not save profile details."));
         return;
       }
+      if (json && typeof json === "object" && typeof (json as { displayName?: unknown }).displayName === "string") {
+        profile.setData(json as AdminProfileSnapshot);
+      } else {
+        profile.reload();
+      }
       setNameDraft(null);
-      profile.reload();
       setProfileSuccess("Your administrator profile has been updated.");
       notify("Administrator profile updated.");
     } catch {
@@ -189,6 +195,7 @@ export function AdminProfileSecurity({
     }
 
     setPasswordBusy(true);
+    clearAdminApiCache();
     try {
       const response = await fetch("/api/admin/profile/password", {
         method: "POST",
@@ -232,6 +239,7 @@ export function AdminProfileSecurity({
     }
 
     setMfaBusy(true);
+    clearAdminApiCache();
     try {
       const response = await fetch("/api/security/rotate-mfa", {
         method: "POST",
@@ -281,6 +289,7 @@ export function AdminProfileSecurity({
     }
 
     setMfaBusy(true);
+    clearAdminApiCache();
     try {
       const response = await fetch("/api/security/rotate-mfa", {
         method: "POST",
@@ -307,6 +316,7 @@ export function AdminProfileSecurity({
   async function cancelMfaRotation() {
     if (mfaBusy) return;
     setMfaBusy(true);
+    clearAdminApiCache();
     setMfaError("");
     try {
       await fetch("/api/security/rotate-mfa", {
@@ -338,6 +348,20 @@ export function AdminProfileSecurity({
     } catch {
       // Ignore clipboard denials gracefully.
     }
+  }
+
+  if (profile.loading || !data) {
+    return (
+      <section className="a-panel a-panel-pad" role="status" aria-busy={profile.loading}>
+        {profile.error ? (
+          <AdministrationError retry={profile.reload}>
+            Your administrator profile could not be loaded.
+          </AdministrationError>
+        ) : (
+          <p>Loading account settings…</p>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -443,14 +467,14 @@ export function AdminProfileSecurity({
             Password sign-in is not configured on this account. Use your connected sign-in provider.
           </p>
         ) : (
-          <form onSubmit={submitPassword} noValidate>
+          <form onSubmit={submitPassword} noValidate autoComplete="off">
             <fieldset className="a-form-grid" disabled={passwordBusy || !data}>
               <Field label="Current password">
                 <input
                   name="currentPassword"
                   type={showPasswords ? "text" : "password"}
                   required
-                  autoComplete="current-password"
+                  autoComplete="off"
                   value={currentPassword}
                   onChange={(event) => setCurrentPassword(event.target.value)}
                 />

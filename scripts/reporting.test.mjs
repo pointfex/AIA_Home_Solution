@@ -33,9 +33,14 @@ test('Summary and breakdown decimal aggregations preserve precision',()=>{
 test('Overview exposes only report segments authorized by the active actor',()=>{
  assert.deepEqual(permittedReportKinds(actor),['sales','products']);
  assert.deepEqual(permittedReportKinds({...actor,allowed:['reports.view','sales.view']}),['sales']);
+ assert.deepEqual(permittedReportKinds({...actor,allowed:['reports.view']}),[]);
 });
 test('Report filters reject invalid enum and sort fields while preserving q as a bound value',()=>{
- assert.deepEqual(validateReportFilters('inventory',{q:"' OR 1=1 --",availability:'low',sort:'quantity',dir:'asc'}),{q:"' OR 1=1 --",availability:'low',sort:'quantity',dir:'asc'});
+ assert.deepEqual(validateReportFilters('inventory',{q:"' OR 1=1 --",availability:'low',sort:'quantity',dir:'asc'}),{q:"' OR 1=1 --",availability:'low',status:undefined,method:undefined,balanceState:undefined,sort:'quantity',dir:'asc'});
+ assert.equal(validateReportFilters('requests',{status:'COMPLETED',sort:'status'}).status,'COMPLETED');
+ assert.equal(validateReportFilters('payments',{method:'Cash',sort:'total'}).method,'Cash');
+ assert.equal(validateReportFilters('balances',{balanceState:'credit',sort:'balance'}).balanceState,'credit');
+ for(const [kind,input] of [['sales',{status:'COMPLETED'}],['sales',{method:'Cash'}],['payments',{balanceState:'due'}],['requests',{status:'UNKNOWN'}],['balances',{balanceState:'even'}]])assert.throws(()=>validateReportFilters(kind,input));
  for(const [kind,input] of [['inventory',{availability:'all'}],['sales',{availability:'low'}],['sales',{sort:'unknown'}],['sales',{dir:'sideways'}],['products',{q:'x'.repeat(121)}]])assert.throws(()=>validateReportFilters(kind,input));
 });
 test('Donut formatting handles one slice without seam and keeps currency exact',()=>{
@@ -45,4 +50,5 @@ test('Donut formatting handles one slice without seam and keeps currency exact',
 });
 test('Empty report state activates only when the real result count is zero',()=>{
  assert.equal(hasReportRows(0),false);assert.equal(hasReportRows(undefined),false);assert.equal(hasReportRows(1),true);
+ assert.deepEqual(aggregateReportBreakdowns([]),[]);
 });

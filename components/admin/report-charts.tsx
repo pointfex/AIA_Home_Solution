@@ -16,19 +16,19 @@ function ChartTooltip({active,payload,label}:{active?:boolean;payload?:Array<{va
 function BreakdownChart({items,title,valueLabel}:{items:ReportBreakdown[];title:string;valueLabel:string}){
  const [hidden,setHidden]=useState<string[]>([]),[active,setActive]=useState<ReportBreakdown|null>(null);
  const data=useMemo(()=>items.map((item,index)=>({...item,index,chartValue:Math.abs(Number(item.value))})).filter(item=>!hidden.includes(item.label)&&item.chartValue!==0),[items,hidden]);
- const total=items.reduce((sum,item)=>sum+Math.abs(Number(item.value)),0),visibleTotal=data.reduce((sum,item)=>sum+item.chartValue,0);
- const exactVisibleTotal=items[0]?.format==='currency'?formatReportCurrency(sumReportDecimals(data.map(item=>absoluteDecimal(item.value)))):countFormat.format(visibleTotal);
+ const total=items.reduce((sum,item)=>sum+Math.abs(Number(item.value)),0);
+ const exactTotal=items[0]?.format==='currency'?formatReportCurrency(sumReportDecimals(items.map(item=>absoluteDecimal(item.value)))):countFormat.format(total);
  return <article className="report-chart-card">
   <header><h3>{title}</h3><span className="a-support">{valueLabel}</span></header>
   {!items.length?<p className="report-empty">No categorical breakdown rows exist for this report range.</p>:<div className="report-composition">
    <div className="report-donut" role="img" aria-label={`Composition chart: ${title}`}>
     <ResponsiveContainer width="100%" height={250}><PieChart>
      <Pie data={data} dataKey="chartValue" nameKey="label" innerRadius={72} outerRadius={96} paddingAngle={reportDonutPadding(data.length)} stroke={reportDonutStroke(data.length)} isAnimationActive={false}>
-      {data.map(item=><Cell key={item.label} fill={palette[item.index%palette.length]} fillOpacity={active&&active.label!==item.label?0.42:1}/>) }
+      {data.map(item=><Cell key={item.label} fill={palette[item.index%palette.length]} fillOpacity={active&&active.label!==item.label?0.42:1} onMouseEnter={()=>setActive(item)} onMouseLeave={()=>setActive(null)}/>) }
      </Pie>
      <Tooltip content={({active:open,payload})=>{const item=payload?.[0]?.payload as ReportBreakdown|undefined;return open&&item?<div className="report-tooltip"><strong>{item.label}</strong><span>{exactDisplay(item)}</span><small>{total?`${(Math.abs(Number(item.value))/total*100).toFixed(1)}%`:''} · {item.count} rows</small></div>:null;}}/>
     </PieChart></ResponsiveContainer>
-    <div className="report-donut-center"><strong>{active?exactDisplay(active):exactVisibleTotal}</strong><span>{active?.label||`Top ${valueLabel}`}</span></div>
+    <div className="report-donut-center"><strong>{active?exactDisplay(active):exactTotal}</strong><span>{active?.label||`Total ${valueLabel}`}</span></div>
    </div>
    <ul className="report-legend">{items.map((item,index)=>{
     const isHidden=hidden.includes(item.label),percent=total?(Math.abs(Number(item.value))/total*100).toFixed(1):'0.0';
@@ -49,7 +49,7 @@ function RankingChart({items,title}:{items:ReportBreakdown[];title:string}){
   </BarChart></ResponsiveContainer>
  </div></article>;
 }
-export function ReportCharts({report,from,to,onExpand}:{report:BusinessReport;from:string;to:string;onExpand:()=>void}){
+export function ReportCharts({report,from,to,onExpand,onReset}:{report:BusinessReport;from:string;to:string;onExpand:()=>void;onReset:()=>void}){
  const series=useMemo(()=>report.series?.length?fillReportDates(from,to,report.series):[],[report.series,from,to]);
  const [chartType,setChartType]=useState<'area'|'bar'>('area'),[metric,setMetric]=useState<'amount'|'count'>('amount');
  const data=series.map(item=>({...item,chartValue:metric==='amount'?item.value:item.count,format:metric==='amount'?'currency' as const:'number' as const}));
@@ -67,7 +67,7 @@ export function ReportCharts({report,from,to,onExpand}:{report:BusinessReport;fr
   </article>}
   <BreakdownChart items={report.breakdowns||[]} title={report.breakdownTitle||'Report breakdown'} valueLabel={report.breakdownValueLabel||'Value'}/>
   <RankingChart items={report.breakdowns||[]} title={report.breakdownTitle||'Top matching rows'}/>
-  {!hasReportRows(report.total)&&<div className="report-empty-card"><h3>No activity in this period</h3><p>Choose a wider date range to see more results.</p><Button secondary onClick={onExpand}>View the last 90 days</Button></div>}
+  {!hasReportRows(report.total)&&<div className="report-empty-card"><h3>No activity in this period</h3><p>Choose a wider date range or clear the active filters.</p><div className="a-register-actions"><Button secondary onClick={onExpand}>Expand to last 90 days</Button><Button secondary onClick={onReset}>Reset filters</Button></div></div>}
  </section>;
 }
 export function ReportSkeleton(){return <div className="report-skeleton-grid" aria-label="Loading report analytics" role="status">{Array.from({length:7},(_,index)=><span key={index}/>)}</div>;}
