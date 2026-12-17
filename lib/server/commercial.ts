@@ -1,4 +1,5 @@
 import {saleAdjustments} from './returns';
+import {syncProductAvailability} from './catalog';
 import "server-only";
 import {createHash} from "node:crypto";
 import {Prisma} from "@prisma/client";
@@ -34,13 +35,26 @@ export async function recordDelivery(actor:AccessProfile,raw:unknown){
   const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{items:{include:{deliveries:true}},documents:{include:{documentVersion:true}}}});
   if(!sale||sale.state!=='COMMITTED'||sale.demoScope)throw new HttpError(422,'COMMITTED_SALE_REQUIRED');
   const source=sale.documents.find(d=>['MEMO','INVOICE'].includes(d.kind));if(!source)throw new HttpError(422,'SOURCE_DOCUMENT_REQUIRED');
+  const sourceDocIds=[...new Set(sale.documents.filter(d=>['MEMO','INVOICE'].includes(d.kind)).map(d=>d.documentVersion.documentId))];
+  const docMovements=sourceDocIds.length?await tx.stockMovement.findMany({where:{OR:sourceDocIds.map(docId=>({idempotencyKey:{startsWith:`doc:${docId}:`}}))},select:{productId:true,quantityDelta:true}}):[];
+  const docDeductedByProduct=new Map<string,Prisma.Decimal>();
+  for(const m of docMovements){docDeductedByProduct.set(m.productId,(docDeductedByProduct.get(m.productId)||new Prisma.Decimal(0)).sub(m.quantityDelta));}
+  const deliveredByProduct=new Map<string,Prisma.Decimal>();
+  for(const si of sale.items){if(!si.productId)continue;const prev=si.deliveries.reduce((sum,d)=>sum.add(d.quantity),new Prisma.Decimal(0));deliveredByProduct.set(si.productId,(deliveredByProduct.get(si.productId)||new Prisma.Decimal(0)).add(prev));}
   const delivery=await tx.deliveryRecord.create({data:{saleId:sale.id,reference:await reference(tx,'DLV'),idempotencyKey:input.idempotencyKey,deliveredAt:new Date(input.deliveredAt),evidence:{reference:input.evidenceRef,requestHash}}});
   const lines=[];
   for(const requested of input.items){
    const item=sale.items.find(i=>i.id===requested.saleItemId),quantity=new Prisma.Decimal(requested.quantity);
    if(!item||quantity.lte(0)||item.deliveries.reduce((sum,d)=>sum.add(d.quantity),new Prisma.Decimal(0)).add(quantity).gt(item.quantity))throw new HttpError(422,'DELIVERY_QUANTITY_EXCEEDED');
    const deliveredItem=await tx.deliveryItem.create({data:{deliveryId:delivery.id,saleItemId:item.id,quantity}});
-   if(item.productId){const inventory=await tx.inventory.findUnique({where:{productId:item.productId},include:{product:{select:{archivedAt:true}}}});if(!inventory||inventory.product.archivedAt||inventory.quantity.lt(quantity))throw new HttpError(422,'INSUFFICIENT_STOCK');await tx.stockMovement.create({data:{productId:item.productId,deliveryItemId:deliveredItem.id,idempotencyKey:input.idempotencyKey+':'+item.id,quantityDelta:quantity.negated(),reason:'Delivery '+delivery.reference}});await tx.inventory.update({where:{productId:item.productId},data:{quantity:{decrement:quantity}}});}
+   if(item.productId){
+    const docCredit=docDeductedByProduct.get(item.productId)||new Prisma.Decimal(0);
+    const alreadyDelivered=deliveredByProduct.get(item.productId)||new Prisma.Decimal(0);
+    const remainingCredit=Prisma.Decimal.max(new Prisma.Decimal(0),docCredit.sub(alreadyDelivered));
+    const toDeduct=Prisma.Decimal.max(new Prisma.Decimal(0),quantity.sub(remainingCredit));
+    deliveredByProduct.set(item.productId,alreadyDelivered.add(quantity));
+    if(toDeduct.gt(0)){const inventory=await tx.inventory.findUnique({where:{productId:item.productId},include:{product:{select:{archivedAt:true}}}});if(!inventory||inventory.product.archivedAt||inventory.quantity.lt(toDeduct))throw new HttpError(422,'INSUFFICIENT_STOCK');await tx.stockMovement.create({data:{productId:item.productId,deliveryItemId:deliveredItem.id,idempotencyKey:input.idempotencyKey+':'+item.id,quantityDelta:toDeduct.negated(),reason:'Delivery '+delivery.reference}});const updated=await tx.inventory.update({where:{productId:item.productId},data:{quantity:{decrement:toDeduct}}});await syncProductAvailability(tx,item.productId,updated.quantity);}
+   }
    lines.push({...item.snapshot as object,quantity:quantity.toString()});
   }
   const draft={...JSON.parse(source.documentVersion.body).draft,kind:'CHALLAN',date:new Date(input.deliveredAt).toISOString().slice(0,10),items:lines,payments:[],demo:false,notes:input.evidenceRef},body=JSON.stringify({draft}),company=sale.companySnapshot;
@@ -94,6 +108,46 @@ export async function quoteAction(actor:AccessProfile,id:string,action:'submit'|
     await tx.quotationStatusEvent.create({data:{versionId:id,status:next,auditId:event.id}});return row;
   });
 }
+async function aggregateCatalogQuantities(tx:Prisma.TransactionClient,items:readonly {code:string;unit:string;quantity:string}[]){
+  const codes=[...new Set(items.map(i=>i.code.trim()).filter(Boolean))];
+  const totals=new Map<string,Prisma.Decimal>();
+  if(!codes.length)return totals;
+  const products=await tx.product.findMany({where:{archivedAt:null,sku:{in:codes}},select:{id:true,sku:true,unit:true}});
+  for(const item of items){
+    const code=item.code.trim();
+    if(!code)continue;
+    const match=products.find(p=>p.sku===code&&p.unit===item.unit);
+    if(!match)continue;
+    totals.set(match.id,(totals.get(match.id)||new Prisma.Decimal(0)).add(new Prisma.Decimal(item.quantity)));
+  }
+  return totals;
+}
+async function reconcileDocumentStock(tx:Prisma.TransactionClient,actor:AccessProfile,docId:string,movementPrefix:string,reason:string,nextTotals:Map<string,Prisma.Decimal>){
+  const priorMovements=await tx.stockMovement.findMany({where:{idempotencyKey:{startsWith:`doc:${docId}:`}},select:{productId:true,quantityDelta:true}});
+  const deducted=new Map<string,Prisma.Decimal>();
+  for(const m of priorMovements){deducted.set(m.productId,(deducted.get(m.productId)||new Prisma.Decimal(0)).sub(m.quantityDelta));}
+  const productIds=new Set([...deducted.keys(),...nextTotals.keys()]);
+  for(const productId of productIds){
+    const prev=deducted.get(productId)||new Prisma.Decimal(0);
+    const next=nextTotals.get(productId)||new Prisma.Decimal(0);
+    const diff=next.sub(prev);
+    if(diff.isZero())continue;
+    if(!hasAccess(actor,'inventory.update'))throw new HttpError(403,'PERMISSION_DENIED');
+    const inventory=await tx.inventory.findUnique({where:{productId},include:{product:{select:{archivedAt:true}}}});
+    if(diff.gt(0)){
+      if(!inventory||inventory.product.archivedAt||inventory.quantity.lt(diff))throw new HttpError(422,'INSUFFICIENT_STOCK');
+      const updated=await tx.inventory.update({where:{productId},data:{quantity:{decrement:diff}}});
+      await tx.stockMovement.create({data:{productId,idempotencyKey:`doc:${docId}:${movementPrefix}:${productId}`,quantityDelta:diff.negated(),reason}});
+      await syncProductAvailability(tx,productId,updated.quantity);
+    }else{
+      if(!inventory)continue;
+      const restore=diff.abs();
+      const updated=await tx.inventory.update({where:{productId},data:{quantity:{increment:restore}}});
+      await tx.stockMovement.create({data:{productId,idempotencyKey:`doc:${docId}:${movementPrefix}:${productId}`,quantityDelta:restore,reason}});
+      await syncProductAvailability(tx,productId,updated.quantity);
+    }
+  }
+}
 const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:quotationSchema,issuer:z.string().max(160)}).strict();
 export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
   const input=memoInput.parse(raw);quoteTotals(input.draft);const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
@@ -111,8 +165,13 @@ export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
     if(input.id&&(!old||old.versions[0]?.revision!==input.expectedRevision))throw new HttpError(409,'STALE_REVISION');
     if(old&&await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:old.id}}}))throw new HttpError(409,'RECORDED_DOCUMENT_IMMUTABLE');
     const doc=old||await tx.businessDocument.create({data:{kind:input.kind,customerId:sourceCustomerId}});if(doc.kind!==input.kind)throw new HttpError(422,'DOCUMENT_KIND_IMMUTABLE');
+    const nextRev=(old?.versions[0]?.revision||0)+1;
+    if(input.kind==='MEMO'||input.kind==='INVOICE'){
+      const nextTotals=await aggregateCatalogQuantities(tx,input.draft.items);
+      await reconcileDocumentStock(tx,actor,doc.id,`rev:${nextRev}`,`${input.kind} rev ${nextRev} · ${input.draft.client}`.slice(0,500),nextTotals);
+    }
     const company=await companySnapshot(tx),body=JSON.stringify({draft:{...input.draft,kind:input.kind,sourceQuotation:input.sourceQuotationVersionId,payments:[],issuer:input.issuer,demo:false}});
-    const version=await tx.documentVersion.create({data:{documentId:doc.id,revision:(old?.versions[0]?.revision||0)+1,status:'DRAFT',authorId:actor.id,subject:`${input.kind} · ${input.draft.client}`,body,locale:'en',recipientSnapshot:{client:input.draft.client,phone:input.draft.phone||'',address:input.draft.address,email:input.draft.email},companySnapshot:company,senderSnapshot:{name:input.issuer},contentHash:hash({body,company})}});
+    const version=await tx.documentVersion.create({data:{documentId:doc.id,revision:nextRev,status:'DRAFT',authorId:actor.id,subject:`${input.kind} · ${input.draft.client}`,body,locale:'en',recipientSnapshot:{client:input.draft.client,phone:input.draft.phone||'',address:input.draft.address,email:input.draft.email},companySnapshot:company,senderSnapshot:{name:input.issuer},contentHash:hash({body,company})}});
     await audit(tx,actor.id,'document.draft.save','DocumentVersion',version.id,{documentId:doc.id,revision:version.revision,sourceRequestId:input.requestId||null});return {id:doc.id,versionId:version.id,revision:version.revision};
   });
 }
@@ -139,12 +198,14 @@ export async function commitSale(actor:AccessProfile,raw:unknown) {
   return serializable(async tx=>{
     const duplicate=await tx.sale.findUnique({where:{idempotencyKey:input.idempotencyKey}});if(duplicate){if(!await tx.commercialDocument.findFirst({where:{saleId:duplicate.id,documentVersionId:input.versionId}}))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
     const version=await tx.documentVersion.findUnique({where:{id:input.versionId},include:{document:true,commercial:true}});if(!version||version.status!=='APPROVED'||!['MEMO','INVOICE'].includes(version.document.kind))throw new HttpError(422,'APPROVED_MEMO_REQUIRED');
+    if(version.document.archivedAt)throw new HttpError(409,'DOCUMENT_ARCHIVED');
+    const latest=await tx.documentVersion.findFirst({where:{documentId:version.documentId},orderBy:{revision:'desc'},select:{id:true}});if(latest?.id!==version.id)throw new HttpError(409,'STALE_REVISION');
     if(!await tx.approvalRecord.findFirst({where:{documentVersionId:version.id,contentHash:version.contentHash,decision:'APPROVED'}}))throw new HttpError(409,'APPROVAL_REQUIRED');
     if(version.commercial)throw new HttpError(409,'SALE_ALREADY_RECORDED');
     if(await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:version.documentId}}}))throw new HttpError(409,'SALE_ALREADY_RECORDED');
     const {draft}=JSON.parse(version.body),parsed=quotationSchema.parse(Object.fromEntries(Object.keys(quotationSchema.shape).map(k=>[k,draft[k]]))),totals=calculateQuote(parsed);
-    const productRows=await tx.product.findMany({where:{archivedAt:null,sku:{in:parsed.items.map(i=>i.code).filter(Boolean)}},select:{id:true,sku:true,unit:true}});
-    const sale=await tx.sale.create({data:{reference:await reference(tx,'SALE'),idempotencyKey:input.idempotencyKey,saleDate:date(parsed.date),state:'DRAFT',customerId:version.document.customerId,sourceQuotationVersionId:draft.sourceQuotation||null,customerSnapshot:version.recipientSnapshot as Prisma.InputJsonValue,companySnapshot:version.companySnapshot as Prisma.InputJsonValue,...totals,taxPercent:parsed.taxPercent,items:{create:parsed.items.map((i,index)=>({position:index+1,productId:productRows.find(p=>p.sku===i.code&&p.unit===i.unit)?.id,snapshot:i,quantity:i.quantity,unitPrice:i.unitPrice,lineTotal:lineTotal(i)}))}}});
+    const productRows=await tx.product.findMany({where:{archivedAt:null,sku:{in:parsed.items.map(i=>i.code.trim()).filter(Boolean)}},select:{id:true,sku:true,unit:true}});
+    const sale=await tx.sale.create({data:{reference:await reference(tx,'SALE'),idempotencyKey:input.idempotencyKey,saleDate:date(parsed.date),state:'DRAFT',customerId:version.document.customerId,sourceQuotationVersionId:draft.sourceQuotation||null,customerSnapshot:version.recipientSnapshot as Prisma.InputJsonValue,companySnapshot:version.companySnapshot as Prisma.InputJsonValue,...totals,taxPercent:parsed.taxPercent,items:{create:parsed.items.map((i,index)=>({position:index+1,productId:productRows.find(p=>p.sku===i.code.trim()&&p.unit===i.unit)?.id,snapshot:i,quantity:i.quantity,unitPrice:i.unitPrice,lineTotal:lineTotal(i)}))}}});
     await tx.commercialDocument.create({data:{saleId:sale.id,documentVersionId:version.id,kind:version.document.kind as 'MEMO'|'INVOICE',financialSnapshot:{...totals,paid:'0.00',balance:totals.total}}});
     const committed=await tx.sale.update({where:{id:sale.id},data:{state:'COMMITTED',committedAt:new Date()}});
     await audit(tx,actor.id,'sale.commit','Sale',sale.id,{versionId:version.id,total:totals.total,inventoryChanged:false});return committed;
@@ -207,6 +268,9 @@ export async function archiveCommercialDocument(actor:AccessProfile,id:string,ra
   const old=await tx.businessDocument.findUnique({where:{id}});
   if(!old||old.archivedAt)throw new HttpError(404,'DOCUMENT_NOT_FOUND');
   if(await tx.commercialDocument.findFirst({where:{documentVersion:{documentId:id}}}))throw new HttpError(409,'RECORDED_DOCUMENT_IMMUTABLE');
+  if(old.kind==='MEMO'||old.kind==='INVOICE'){
+   await reconcileDocumentStock(tx,actor,id,'archive',`Restored from deleted ${old.kind}`,new Map());
+  }
   await tx.businessDocument.update({where:{id},data:{archivedAt:new Date()}});
   await audit(tx,actor.id,'document.archive','BusinessDocument',id,{kind:old.kind,reference:old.reference});
   return {id,archived:true};

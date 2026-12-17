@@ -19,7 +19,7 @@ export function PublishedProvider({value,children}:{value:PublicSnapshot;childre
         if(!response.ok)throw new Error('Catalog unavailable');
         const next=await response.json() as PublicCatalogPrices;
         const prices=new Map(next.products.map(product=>[product.slug,product]));
-        const updated={products:value.products.filter(product=>prices.has(product.slug)).map(product=>({...product,publicPrice:prices.get(product.slug)?.publicPrice,availabilityStatus:prices.get(product.slug)?.availabilityStatus})),showPublicPrice:next.showPublicPrice};
+        const updated={products:value.products.filter(product=>prices.has(product.slug)).map(product=>({...product,publicPrice:prices.get(product.slug)?.publicPrice,availabilityStatus:prices.get(product.slug)?.availabilityStatus,availableStock:prices.get(product.slug)?.availableStock})),showPublicPrice:next.showPublicPrice};
         if(active)setCatalog(previous=>JSON.stringify(previous)===JSON.stringify(updated)?previous:updated);
       }catch{
         // Fail closed: stale public prices should not survive a failed refresh.

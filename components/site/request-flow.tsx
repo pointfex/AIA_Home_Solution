@@ -1,7 +1,7 @@
 "use client";
 import { publicLinePrice } from "@/lib/business/public-pricing";
 import type { PublicCatalogPrices, PublicCatalogProduct } from "@/lib/business/public-pricing";
-import { formatPublicPrice } from "@/lib/business/policy";
+import { formatPublicPrice, maxOrderQuantity } from "@/lib/business/policy";
 import { flattenCategories } from "@/lib/category-tree";
 import { usePublished } from "./published-provider";
 import {
@@ -177,11 +177,20 @@ function RequestForm({
     () => new Map(flattenCategories(categories).map((cat) => [cat.id, cat.name[locale]])),
     [categories, locale],
   );
-  const hasUnavailable = draft.lines.some(
-    (line) =>
-      products.find((product) => product.slug === line.id)?.availabilityStatus ===
-      "out-of-stock",
-  );
+  const hasUnavailable = draft.lines.some((line) => {
+    const product = products.find((p) => p.slug === line.id);
+    return (
+      !product ||
+      product.availabilityStatus === "out-of-stock" ||
+      maxOrderQuantity(product.availabilityStatus, product.availableStock) <= 0
+    );
+  });
+  const hasExcessStock = draft.lines.some((line) => {
+    const product = products.find((p) => p.slug === line.id);
+    if (!product) return false;
+    const maxQty = maxOrderQuantity(product.availabilityStatus, product.availableStock);
+    return maxQty > 0 && line.quantity > maxQty;
+  });
   const [preferredCommunication, setPreferredCommunication] = useState("phone");
   const [error, setError] = useState(false),
     [downloaded, setDownloaded] = useState(false);
@@ -308,15 +317,15 @@ function RequestForm({
   }
 
   function validate() {
-    if (
-      draft.lines.some(
-        (line) =>
-          products.find((product) => product.slug === line.id)
-            ?.availabilityStatus === "out-of-stock",
-      )
-    ) {
+    if (hasUnavailable) {
       setResult(
         "Remove out-of-stock products before submitting or downloading this request.",
+      );
+      return false;
+    }
+    if (hasExcessStock) {
+      setResult(
+        "Reduce quantities that exceed available stock before submitting or downloading this request.",
       );
       return false;
     }
@@ -427,21 +436,23 @@ function RequestForm({
       if (!Array.isArray(latestCatalog.products))
         throw new Error("Catalog unavailable");
       if (
-        draft.lines.some(
-          (line) =>
-            !latestCatalog.products.some(
-              (product) =>
-                product.slug === line.id &&
-                product.availabilityStatus !== "out-of-stock",
-            ),
-        )
+        draft.lines.some((line) => {
+          const match = latestCatalog.products.find(
+            (product) => product.slug === line.id,
+          );
+          if (!match) return true;
+          const maxQty = maxOrderQuantity(match.availabilityStatus, match.availableStock);
+          return maxQty < line.quantity;
+        })
       )
-        throw new Error("Product unavailable");
+        throw new Error("STOCK_UNAVAILABLE");
       setDocumentData(documentSnapshot(latestCatalog.products));
-    } catch {
+    } catch (err) {
       setPrinting(false);
       setResult(
-        "Could not verify the latest public prices. Please retry the PDF download.",
+        err instanceof Error && err.message === "STOCK_UNAVAILABLE"
+          ? "One or more selected products are out of stock or exceed available quantity. Update your selection and retry."
+          : "Could not verify the latest public prices. Please retry the PDF download.",
       );
       return;
     }
@@ -563,6 +574,8 @@ function RequestForm({
               <ul className="request-selected">
                 {selectedProductRows.map(({ line, product }) => {
                   const availability = product.availabilityStatus || "in-stock";
+                  const maxQty = maxOrderQuantity(product.availabilityStatus, product.availableStock);
+                  const overStock = maxQty > 0 && line.quantity > maxQty;
                   const categoryLabel = categoryNames.get(product.category);
                   const productUrl = `${href(locale, "products")}?product=${encodeURIComponent(line.id)}`;
                   const linePrice = publicLinePrice(product.publicPrice, line.quantity);
@@ -575,7 +588,7 @@ function RequestForm({
                                 ...item,
                                 quantity: Math.max(
                                   1,
-                                  Math.min(99, Math.trunc(nextQty) || 1),
+                                  Math.min(Math.max(1, maxQty), Math.trunc(nextQty) || 1),
                                 ),
                               }
                             : item,
@@ -619,7 +632,9 @@ function RequestForm({
                               ? "Out of stock"
                               : availability === "pre-order"
                                 ? "Pre Order"
-                                : "In Stock"}
+                                : typeof product.availableStock === "number"
+                                  ? `In Stock (${product.availableStock})`
+                                  : "In Stock"}
                           </span>
                         </div>
                         <Link
@@ -628,6 +643,11 @@ function RequestForm({
                         >
                           {product.name[locale]}
                         </Link>
+                        {overStock && (
+                          <p className="request-selected-price" role="alert">
+                            Only {maxQty} available in stock. Reduce quantity to continue.
+                          </p>
+                        )}
                         {product.publicPrice && (
                           <p className="request-selected-price">
                             {formatPublicPrice(
@@ -663,7 +683,8 @@ function RequestForm({
                             type="number"
                             inputMode="numeric"
                             min="1"
-                            max="99"
+                            max={maxQty || 1}
+                            disabled={maxQty <= 0}
                             required
                             value={line.quantity}
                             onChange={(e) =>
@@ -674,7 +695,7 @@ function RequestForm({
                             type="button"
                             className="qty-step-btn"
                             aria-label="Increase quantity"
-                            disabled={line.quantity >= 99}
+                            disabled={maxQty <= 0 || line.quantity >= maxQty}
                             onClick={() => updateLineQty(line.quantity + 1)}
                           >
                             <Icon name="plus" />
@@ -709,11 +730,15 @@ function RequestForm({
                 </span>
               </summary>
               <div className="selection-options selection-options-scroll">
-                {optionalProducts.map((product) => (
+                {optionalProducts.map((product) => {
+                  const optUnavailable =
+                    product.availabilityStatus === "out-of-stock" ||
+                    maxOrderQuantity(product.availabilityStatus, product.availableStock) <= 0;
+                  return (
                   <label key={product.slug} className="selection-option-tile">
                     <input
                       name="optionalProducts"
-                      disabled={product.availabilityStatus === "out-of-stock"}
+                      disabled={optUnavailable}
                       type="checkbox"
                       checked={draft.lines.some(
                         (line) => line.id === product.slug,
@@ -733,7 +758,7 @@ function RequestForm({
                     />
                     <span>
                       {product.name[locale]}
-                      {product.availabilityStatus === "out-of-stock"
+                      {optUnavailable
                         ? " · Out of stock"
                         : ""}
                       {product.contentKind === "concept" && (
@@ -741,7 +766,8 @@ function RequestForm({
                       )}
                     </span>
                   </label>
-                ))}
+                  );
+                })}
               </div>
             </details>
 
@@ -1152,13 +1178,15 @@ function RequestForm({
               </label>
             )}
 
-            {hasUnavailable && (
+            {(hasUnavailable || hasExcessStock) && (
               <p
                 role="alert"
                 className="request-result-notice"
                 data-tone="error"
               >
-                Remove out-of-stock products to continue.
+                {hasUnavailable
+                  ? "Remove out-of-stock products to continue."
+                  : "Reduce quantities that exceed available stock to continue."}
               </p>
             )}
             {result && (
@@ -1186,7 +1214,7 @@ function RequestForm({
               <div className="request-actions-row">
                 <button
                   type="submit"
-                  disabled={sending || hasUnavailable}
+                  disabled={sending || hasUnavailable || hasExcessStock}
                   className="button button-gold"
                   aria-describedby={connected ? undefined : "request-boundary"}
                 >
@@ -1196,7 +1224,7 @@ function RequestForm({
                   type="button"
                   className="button button-outline"
                   onClick={printPdf}
-                  disabled={printing || hasUnavailable}
+                  disabled={printing || hasUnavailable || hasExcessStock}
                   aria-describedby="pdf-instructions"
                 >
                   {printing ? "Preparing PDF…" : c.printPdf}
