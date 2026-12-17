@@ -27,3 +27,4 @@ export type PasswordStrength = {
 
 export function evaluatePasswordStrength(raw: unknown): PasswordStrength;
 export function validateStrongPassword(raw: unknown): ValidationResult<string>;
+export function passwordMatchesIdentity(raw: unknown, identity: { name?: unknown; phone?: unknown; email?: unknown }): boolean;

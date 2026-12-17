@@ -435,13 +435,13 @@ test('commercial draft PDFs omit draft/demo badges and share branded print heade
 
 test('Customer contact requires name and a valid Bangladesh mobile; email stays optional',async()=>{const {customerContactSchema}=await import('../lib/business/validation.ts');const contact={name:'Customer',email:'',phone:'01711000000'};assert.equal(customerContactSchema.parse(contact).phone,'+8801711000000');for(const phone of ['', '01211000000','0171100000','+919876543210'])assert(!customerContactSchema.safeParse({...contact,phone}).success);assert(!customerContactSchema.safeParse({...contact,email:'invalid'}).success);assert(!customerContactSchema.safeParse({...contact,name:' '}).success);assert(!customerContactSchema.safeParse({...contact,archive:true}).success);});
 
-test('Customer self profile normalizes identity and rejects injected ownership and invalid contact fields',async()=>{
+test('Customer self profile requires a valid email and normalizes immutable sign-in identity',async()=>{
  const {customerProfileSchema}=await import('../lib/business/customer-profile.ts');
  const profile={name:'  Customer   Name ',email:'  CUSTOMER@example.com ',phone:'01712-345678',address:'  Dhaka  ',revision:'version'};
  const parsed=customerProfileSchema.parse(profile);
  assert.equal(parsed.name,'Customer Name');assert.equal(parsed.email,'customer@example.com');assert.equal(parsed.phone,'+8801712345678');assert.equal(parsed.address,'Dhaka');
  for(const change of [{name:' '},{name:'<script>'},{email:'bad'},{email:'private@phone.aia.invalid'},{phone:''},{phone:'01212345678'},{address:'x'.repeat(2001)},{userId:'someone-else'},{role:'ADMIN'},{revision:''}])assert(!customerProfileSchema.safeParse({...profile,...change}).success,JSON.stringify(change));
- assert(customerProfileSchema.safeParse({...profile,email:'',address:''}).success);
+ assert(!customerProfileSchema.safeParse({...profile,email:'',address:''}).success);
 });
 
 

@@ -7,8 +7,10 @@ export const customerProfileSchema=z.object({
   ctx.addIssue({code:'custom',message:result.error});return z.NEVER;
  }),
  email:z.string().max(254).transform((value,ctx)=>{
-  const result=validateOptionalEmail(value);if(result.ok)return result.value||'';
-  ctx.addIssue({code:'custom',message:result.error});return z.NEVER;
+  const result=validateOptionalEmail(value);if(result.ok&&result.value)return result.value;
+  if(result.ok)ctx.addIssue({code:'custom',message:'Enter your email address.'});
+  else ctx.addIssue({code:'custom',message:result.error});
+  return z.NEVER;
  }),
  phone:z.string().max(40).transform((value,ctx)=>{
   const phone=normalizePhone(value);if(phone)return phone;

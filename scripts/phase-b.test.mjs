@@ -7,6 +7,7 @@ import {
   evaluatePasswordStrength,
   FULL_NAME_MAX,
   normalizePhone,
+  passwordMatchesIdentity,
   PASSWORD_MAX,
   validateFullName,
   validateOptionalEmail,
@@ -136,7 +137,7 @@ test('phone identifiers normalize local and international input to one identity'
   assert.equal(normalizePhone(invalid),null,invalid);
  }
 });
-test('registration full name, optional email, and strong password validation enforce length and format limits',()=>{
+test('registration identity and strong-password validation enforce format and identity separation',()=>{
  const cleanName=validateFullName('  Tariqul   Islam  ');
  assert.equal(cleanName.ok,true);
  if(cleanName.ok)assert.equal(cleanName.value,'Tariqul Islam');
@@ -159,6 +160,9 @@ test('registration full name, optional email, and strong password validation enf
  assert.equal(validateStrongPassword(`${'Aa1!'.repeat(18)}x`).ok,false);
  assert.equal(PASSWORD_MAX,72);
  assert.equal(validateStrongPassword('StrongPass1!').ok,true);
+ assert.equal(passwordMatchesIdentity('Tariqul Islam',{name:'Tariqul Islam',phone:'01712345678',email:'tariqul@example.com'}),true);
+ assert.equal(passwordMatchesIdentity('TARIQUL@EXAMPLE.COM',{name:'Tariqul Islam',phone:'01712345678',email:'tariqul@example.com'}),true);
+ assert.equal(passwordMatchesIdentity('StrongPass1!',{name:'Tariqul Islam',phone:'01712345678',email:'tariqul@example.com'}),false);
  assert.equal(evaluatePasswordStrength('StrongPass1!').label,'Strong');
  assert.equal(evaluatePasswordStrength('weak').label,'Weak');
 });

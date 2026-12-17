@@ -14,7 +14,7 @@ const select={id:true,displayName:true,email:true,phone:true,updatedAt:true,
 } satisfies Prisma.UserSelect;
 type ProfileRow=Prisma.UserGetPayload<{select:typeof select}>;
 function publicProfile(user:ProfileRow){return {
- name:user.displayName,email:user.email.endsWith(internalEmailSuffix)?'':user.email,phone:user.phone||'',
+ name:user.displayName,email:user.email.toLowerCase().endsWith(internalEmailSuffix)?'':user.email.toLowerCase(),phone:user.phone||'',
  address:user.customer?.addresses[0]?.address||'',
  revision:user.updatedAt.toISOString()+'|'+(user.customer?.updatedAt.toISOString()||''),hasPassword:!!user.accounts[0]?.password,
 };}
@@ -28,7 +28,12 @@ export async function saveCustomerProfile(userId:string,sessionId:string,raw:unk
  await serializable(tx=>enforceRateLimit(tx,`customer-profile:${userId}`,10,15*60_000));
  const initial=await prisma.user.findUnique({where:{id:userId},select});
  if(!initial)throw new HttpError(401,'AUTHENTICATION_REQUIRED');
- const identityChanged=input.email!==publicProfile(initial).email||input.phone!==initial.phone;
+ const current=publicProfile(initial);
+ const emailChanged=input.email!==current.email;
+ const phoneChanged=input.phone!==current.phone;
+ if(emailChanged&&current.email)throw new HttpError(409,'EMAIL_IMMUTABLE');
+ if(phoneChanged&&current.phone)throw new HttpError(409,'PHONE_IMMUTABLE');
+ const identityChanged=emailChanged||phoneChanged;
  const password=initial.accounts[0]?.password;
  if(identityChanged&&password&&(!input.currentPassword||!await verifyPassword({hash:password,password:input.currentPassword})))throw new HttpError(403,'CURRENT_PASSWORD_REQUIRED');
  try{return await serializable(async tx=>{
