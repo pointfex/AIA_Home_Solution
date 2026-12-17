@@ -64,6 +64,8 @@ export function MemoStudio({
       methodId: string;
       fullPayment: boolean;
       methods: {id:string;code:string;label:string;active:boolean}[];
+      methodsLoading: boolean;
+      methodsError: string;
       change: (value:{amount:string;methodId:string;fullPayment:boolean}) => void;
     };
     save: () => void;
@@ -749,9 +751,11 @@ export function MemoStudio({
             </div>
             <div className="a-form-grid">
               <Field label="Amount received" error={enteredPaymentError}><input name="initialPaymentAmount" inputMode="decimal" aria-invalid={Boolean(enteredPaymentError)} value={connected.payment.fullPayment&&total?total.total:connected.payment.amount} disabled={connected.payment.fullPayment} onChange={event=>connected.payment!.change({...connected.payment!,amount:event.target.value,fullPayment:false})} /></Field>
-              <Field label="Payment method" error={enteredPayment&&Number(enteredPayment)>0&&!connected.payment.methodId?'Select a method for this payment.':undefined}><select name="initialPaymentMethod" aria-invalid={Boolean(enteredPayment&&Number(enteredPayment)>0&&!connected.payment.methodId)} value={connected.payment.methodId} onChange={event=>connected.payment!.change({...connected.payment!,methodId:event.target.value})}><option value="">Select method</option>{connected.payment.methods.filter(method=>method.active).map(method=><option key={method.id} value={method.id}>{method.label}</option>)}</select></Field>
+              <Field label="Payment method" error={enteredPayment&&Number(enteredPayment)>0&&!connected.payment.methodId?'Select a method for this payment.':undefined}><select name="initialPaymentMethod" aria-invalid={Boolean(enteredPayment&&Number(enteredPayment)>0&&!connected.payment.methodId)} disabled={connected.payment.methodsLoading||Boolean(connected.payment.methodsError)} value={connected.payment.methodId} onChange={event=>connected.payment!.change({...connected.payment!,methodId:event.target.value})}><option value="">{connected.payment.methodsLoading?'Loading methods…':'Select method'}</option>{connected.payment.methods.filter(method=>method.active).map(method=><option key={method.id} value={method.id}>{method.label}</option>)}</select></Field>
               <label className="a-inline-note"><input name="initialFullPayment" type="checkbox" checked={connected.payment.fullPayment} onChange={event=>connected.payment!.change({...connected.payment!,fullPayment:event.target.checked})} /> Full payment</label>
             </div>
+            {connected.payment.methodsError&&<p className="a-validation" role="alert">Payment methods could not load: {connected.payment.methodsError}</p>}
+            {!connected.payment.methodsLoading&&!connected.payment.methodsError&&!connected.payment.methods.some(method=>method.active)&&<p className="a-validation" role="alert">No payment method is active. Ask an administrator to enable one.</p>}
             <p className="a-inline-note">Leave the amount empty for an unpaid order. Saving records a manual payment and updates the PDF.</p>
           </section>}
           <section className="a-panel">

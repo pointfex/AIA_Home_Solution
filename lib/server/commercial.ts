@@ -14,6 +14,7 @@ import {documentStamp,renderQuotation,renderSalesDocument,type QuotationDraft} f
 import type {SalesDraft} from '@/lib/business/sales';
 import {serializable,HttpError,audit} from "./security";
 import {hasAccess,type AccessProfile} from "@/lib/business/access";
+import {findPaymentMethodId,resolvePaymentMethod} from './payment-methods';
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function quoteTotals(draft:Parameters<typeof calculateQuote>[0]){try{return calculateQuote(draft);}catch{throw new HttpError(422,'INVALID_QUOTATION_TOTALS');}}
 const date=(value:string)=>{const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)throw new HttpError(422,'INVALID_DOCUMENT_DATE');return d;};
@@ -198,7 +199,7 @@ export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
       if(input.initialPayment){
         const paid=input.initialPayment.fullPayment?amount(totals.total):amount(input.initialPayment.amount);
         if(paid<=BigInt(0)||paid>amount(totals.total))throw new HttpError(422,'INVALID_INITIAL_PAYMENT');
-        const method=await tx.paymentMethod.findUnique({where:{id:input.initialPayment.methodId}});
+        const method=await resolvePaymentMethod(tx,actor.id,input.initialPayment.methodId);
         if(!method?.active)throw new HttpError(422,'ACTIVE_PAYMENT_METHOD_REQUIRED');
         const payment=await tx.paymentRecord.create({data:{reference:await reference(tx,'PAY'),idempotencyKey:`document:${version.id}:payment`,methodId:method.id,receivedAt:new Date(),amount:decimal(paid),state:'POSTED',evidence:{recordedBy:actor.id,manualRecord:true,noGatewayTransaction:true,sourceDocumentId:doc.id},allocations:{create:{saleId:sale.id,amount:decimal(paid)}}}});
         const paymentEntry={id:payment.id,amount:decimal(paid),method:method.code,state:'POSTED',date:payment.receivedAt.toISOString().slice(0,10),reference:payment.reference,demo:false};
@@ -251,8 +252,14 @@ export async function recordPayment(actor:AccessProfile,raw:unknown) {
   const input=z.object({saleId:z.string(),methodId:z.string(),amount:moneyInput,externalRef:z.string().trim().min(1).max(200).optional(),receivedAt:z.iso.datetime(),idempotencyKey:z.uuid(),confirm:z.literal(true)}).strict().parse(raw);
   if(amount(input.amount)<=BigInt(0))throw new HttpError(422,'POSITIVE_AMOUNT_REQUIRED');
   return serializable(async tx=>{
-    const duplicate=await tx.paymentRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{allocations:true}});if(duplicate){if(!duplicate.amount.equals(input.amount)||duplicate.methodId!==input.methodId||duplicate.externalRef!==(input.externalRef||null)||!duplicate.allocations.some(a=>a.saleId===input.saleId))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');return duplicate;}
-    const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{allocations:{where:{payment:{state:'POSTED'}}}}}),method=await tx.paymentMethod.findUnique({where:{id:input.methodId}});
+    const duplicate=await tx.paymentRecord.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{allocations:true}});
+    if(duplicate){
+      const expectedMethodId=await findPaymentMethodId(tx,input.methodId);
+      if(!duplicate.amount.equals(input.amount)||duplicate.methodId!==expectedMethodId||duplicate.externalRef!==(input.externalRef||null)||!duplicate.allocations.some(a=>a.saleId===input.saleId))throw new HttpError(409,'IDEMPOTENCY_CONFLICT');
+      return duplicate;
+    }
+    const method=await resolvePaymentMethod(tx,actor.id,input.methodId);
+    const sale=await tx.sale.findUnique({where:{id:input.saleId},include:{allocations:{where:{payment:{state:'POSTED'}}}}});
     if(!sale||sale.state!=='COMMITTED'||sale.demoScope||!method?.active)throw new HttpError(422,'COMMITTED_SALE_AND_ACTIVE_METHOD_REQUIRED');
     const adjustments=await saleAdjustments(tx,sale.id);const paid=sale.allocations.reduce((sum,a)=>sum+amount(a.amount.toFixed(2)),BigInt(0));if(paid+amount(input.amount)>amount(sale.total.sub(adjustments.credit).add(adjustments.refunded).toFixed(2)))throw new HttpError(422,'OVERPAYMENT_REJECTED');
     const payment=await tx.paymentRecord.create({data:{reference:await reference(tx,'PAY'),idempotencyKey:input.idempotencyKey,methodId:method.id,externalRef:input.externalRef||null,receivedAt:new Date(input.receivedAt),amount:input.amount,state:'POSTED',evidence:{recordedBy:actor.id,manualRecord:true,noGatewayTransaction:true},allocations:{create:{saleId:sale.id,amount:input.amount}}}});

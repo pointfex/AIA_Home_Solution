@@ -2,6 +2,7 @@
 import {useEffect,useId,useState} from 'react';
 import {amount as cents,decimal} from '@/lib/business/finance';
 import {paymentFormErrors} from '@/lib/business/sales';
+import {standardPaymentMethods} from '@/lib/business/payment-methods';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatAdminError} from '@/lib/admin/format-error';
 import {LiveDelivery,type FulfilmentSale} from './live-delivery';
@@ -114,19 +115,19 @@ export function LiveOperations({actor,section,notify}:Props){
   </div>
   <div className="a-form-grid">
    <Field label="Committed sale ID" error={paymentError('saleId')}><input name="paymentSaleId" value={saleId} aria-invalid={Boolean(paymentError('saleId'))} maxLength={200} onChange={e=>{setSaleId(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
-   <Field label="Payment method" error={paymentError('methodId')}><select name="paymentMethodId" value={methodId} aria-invalid={Boolean(paymentError('methodId'))} onChange={e=>{setMethodId(e.target.value);setPaymentKey(crypto.randomUUID());}}><option value="">Select active method</option>{methods.data?.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></Field>
+   <Field label="Payment method" error={paymentError('methodId')}><select name="paymentMethodId" value={methodId} disabled={busy||methods.loading||Boolean(methods.error)} aria-invalid={Boolean(paymentError('methodId'))} onChange={e=>{setMethodId(e.target.value);setPaymentKey(crypto.randomUUID());}}><option value="">{methods.loading?'Loading methods…':'Select active method'}</option>{methods.data?.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></Field>
    <Field label="Amount · BDT" error={paymentError('amount')}><input name="paymentAmount" inputMode="decimal" aria-invalid={Boolean(paymentError('amount'))} placeholder="0.00" value={amount} onChange={e=>{setAmount(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
    <Field label="External transaction / evidence reference" error={paymentError('externalRef')}><input name="paymentExternalRef" value={externalRef} aria-invalid={Boolean(paymentError('externalRef'))} maxLength={200} onChange={e=>{setExternalRef(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
   </div>
   {paymentAttempted&&Object.values(paymentErrors).some(Boolean)&&<p className="a-validation a-payment-validation" role="alert">Review the highlighted payment fields before saving.</p>}
   <div className="a-payment-entry-foot"><p>Records an allocation against a committed sale. No money is collected or transferred here; overpayments are rejected.</p><Button disabled={busy} onClick={()=>void submitPayment()}>{busy?'Saving payment…':'Record received payment'}</Button></div>
-  {methods.error&&<p role="alert">{methods.error}</p>}{!methods.loading&&!methods.data?.some(m=>m.active)&&<p className="a-support">No active payment method is configured. Root Admin must configure one before recording payments.</p>}
+  {methods.error&&<p className="a-validation" role="alert">Payment methods could not load: {methods.error}</p>}{!methods.loading&&!methods.error&&!methods.data?.some(m=>m.active)&&<p className="a-support">No active payment method is available. Enable one below before recording payments.</p>}
  </section>}
  {resource==='payments'&&hasAccess(actor,'payments.manage')&&<section className="a-panel a-panel-pad a-payment-methods" aria-labelledby="payment-methods-title">
   <h2 id="payment-methods-title">Manual payment methods</h2>
   <p className="a-support">Keep the methods available for new payment records up to date.</p>
   <div className="a-form-grid">
-   <Field label="Method"><select name="methodCode" disabled={!!methodEditing} value={methodCode} onChange={e=>setMethodCode(e.target.value)}><option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank transfer</option><option value="MOBILE_FINANCE">Mobile finance</option></select></Field>
+   <Field label="Method"><select name="methodCode" disabled={!!methodEditing} value={methodCode} onChange={e=>setMethodCode(e.target.value)}>{standardPaymentMethods.map(m=><option key={m.code} value={m.code}>{m.label}</option>)}</select></Field>
    <Field label="Display label" error={methodAttempted||methodLabel?methodLabelError:undefined}><input name="methodLabel" value={methodLabel} aria-invalid={Boolean((methodAttempted||methodLabel)&&methodLabelError)} onChange={e=>setMethodLabel(e.target.value)} maxLength={80}/></Field>
    <label className="a-wide"><input name="methodActive" type="checkbox" checked={methodActive} onChange={e=>setMethodActive(e.target.checked)}/>Method active for new payments</label>
   </div>

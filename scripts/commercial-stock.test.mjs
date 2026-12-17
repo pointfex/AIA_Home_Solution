@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {Prisma} from '@prisma/client';
 import {emptyQuotation} from '../lib/business/quotation-draft.ts';
 import {renderSalesDocument} from '../lib/business/documents.ts';
+import {paymentMethodOptions} from '../lib/business/payment-methods.ts';
 
 const root=new URL('../',import.meta.url);
 const mocks=new Map([
@@ -33,7 +34,7 @@ try{commercial=await import('../lib/server/commercial.ts');}finally{hooks.deregi
 const actor={id:'qa-admin',kind:'ADMIN',active:true,root:false,customerOnly:false,roles:['Admin'],allowed:[],denied:[]};
 const dec=value=>new Prisma.Decimal(value);
 function fixture(){
- const state={stock:dec(10),documents:[],movements:[],audits:[],availability:[],completed:[],sales:[],links:[],deliveries:[],allocations:[],returns:[],payments:[],adjustments:{credit:dec(0),refunded:dec(0)}};
+ const state={stock:dec(10),documents:[],movements:[],audits:[],availability:[],completed:[],sales:[],links:[],deliveries:[],allocations:[],returns:[],payments:[],methods:[{id:'cash-method',code:'CASH',label:'Cash',active:true}],adjustments:{credit:dec(0),refunded:dec(0)}};
  const latest=id=>state.documents.find(row=>row.id===id)?.versions[0];
  const tx={
   $queryRaw:async()=>[{value:BigInt(1)}],
@@ -72,7 +73,10 @@ function fixture(){
    findMany:async({where})=>state.links.filter(row=>row.saleId===where.saleId).map(row=>({...row,documentVersion:(()=>{const doc=state.documents.find(doc=>doc.versions.some(version=>version.id===row.documentVersionId));return {...doc.versions.find(version=>version.id===row.documentVersionId),document:doc};})()})),
    update:async({where,data})=>Object.assign(state.links.find(row=>where.id?row.id===where.id:row.documentVersionId===where.documentVersionId),data),
   },
-  paymentMethod:{findUnique:async({where})=>where.id==='cash-method'?{id:'cash-method',code:'CASH',active:true}:null},
+  paymentMethod:{
+   findUnique:async({where})=>state.methods.find(row=>where.id?row.id===where.id:row.code===where.code)||null,
+   upsert:async({where,create})=>{let row=state.methods.find(row=>row.code===where.code);if(!row){row={...create,id:'method-'+where.code};state.methods.push(row);}return row;},
+  },
   paymentRecord:{findUnique:async({where})=>state.payments.find(row=>row.idempotencyKey===where.idempotencyKey)||null,create:async({data})=>{const row={...data,id:'payment-'+state.payments.length,amount:dec(data.amount),receivedAt:data.receivedAt,allocations:[data.allocations.create]};state.payments.push(row);state.allocations.push({...data.allocations.create,paymentId:row.id});return row;}},
   sale:{
    create:async({data})=>{const row={...data,id:'sale',demoScope:null,total:dec(data.total),items:data.items.create.map((item,i)=>({...item,id:'item-'+i,quantity:dec(item.quantity),deliveries:[]}))};state.sales.push(row);return row;},
@@ -93,6 +97,24 @@ function fixture(){
 function input(kind='MEMO',quantity='2'){
  return {kind,expectedRevision:0,requestId:'request-1',sourceQuotationVersionId:null,issuer:'QA',draft:{...emptyQuotation(),date:'2026-12-17',client:'Synthetic client',phone:'01712345678',items:[{id:'line',code:' QA-1 ',description:'Test product',unit:'pcs',quantity,unitPrice:'100'}]}};
 }
+test('standard payment choices work without prior payment method setup',async()=>{
+ const choices=paymentMethodOptions([]);
+ assert.deepEqual(choices.map(row=>[row.id,row.label]),[['CASH','Cash'],['MOBILE_FINANCE','bKash'],['BANK_TRANSFER','Bank transfer']]);
+ assert.equal(paymentMethodOptions([{id:'saved',code:'CASH',label:'Cash register',active:false}])[0].active,false);
+ assert.deepEqual(paymentMethodOptions([{id:'custom-1',code:'CARD',label:'Card',active:true}]).map(row=>row.code),['CASH','MOBILE_FINANCE','BANK_TRANSFER','CARD']);
+ const state=fixture();state.methods=[];
+ await commercial.saveCommercialDraft(actor,{...input('INVOICE','10'),initialPayment:{amount:'500.00',methodId:'CASH',fullPayment:false}});
+ assert.deepEqual(state.methods.map(row=>row.code),['CASH']);
+ const payment={saleId:state.sales[0].id,methodId:'MOBILE_FINANCE',amount:'250.00',receivedAt:'2026-12-18T10:00:00.000Z',idempotencyKey:crypto.randomUUID(),confirm:true};
+ const first=await commercial.recordPayment(actor,payment);
+ const auditsBeforeReplay=state.audits.length;
+ assert.equal((await commercial.recordPayment(actor,payment)).id,first.id);
+ assert.equal(state.audits.length,auditsBeforeReplay);
+ await commercial.recordPayment(actor,{...payment,methodId:'BANK_TRANSFER',amount:'250.00',idempotencyKey:crypto.randomUUID()});
+ assert.deepEqual(state.methods.map(row=>row.code),['CASH','MOBILE_FINANCE','BANK_TRANSFER']);
+ assert.equal(state.audits.filter(row=>row.action==='payment_method.save').length,3);
+ assert.equal(state.links[0].financialSnapshot.balance,'0.00');
+});
 test('memo and invoice saves record one committed order and can void the recorded document',async()=>{
  for(const kind of ['MEMO','INVOICE']){
   const state=fixture(),payload=input(kind);

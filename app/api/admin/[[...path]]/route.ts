@@ -26,6 +26,7 @@ import {orderStatus} from '@/lib/business/order-status';
 import {businessReport} from '@/lib/server/reports';
 import {isReportKind,reportCsv,reportRange,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
+import {paymentMethodOptions} from '@/lib/business/payment-methods';
 import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
 const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
 const operationalCategory={NOT:{slug:{startsWith:'local-qa-'}}};
@@ -145,7 +146,7 @@ async function handle(request:Request,{params}:Context) {
           break;
         }
         case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,allocations:{some:{sale:{state:'COMMITTED',demoScope:null}}},...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:{where:{sale:{state:'COMMITTED'}},select:{saleId:true,amount:true}}},orderBy:{receivedAt:"desc"},skip,take:20});break;
-        case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
+        case "payment-methods":result=paymentMethodOptions(await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30}));break;
         case "documents":{
           const kind=url.searchParams.get('kind');
           if(kind&&!['SALE','MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
