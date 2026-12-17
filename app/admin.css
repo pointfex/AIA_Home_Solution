@@ -5718,7 +5718,7 @@ html[data-theme="dark"] .a-workspace {
 .a-workspace .a-account-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .a-workspace .a-account-identity > div:last-child { display: grid; gap: 2px; min-width: 0; }
 .a-workspace .a-account-identity strong { color: var(--ui-ink); font-size: 14px; }
-.a-workspace .a-account-identity span { color: var(--ui-muted); font-size: 12px; }
+.a-workspace .a-account-identity span:not(.a-administration-badge, .a-account-avatar) { color: var(--ui-muted); font-size: 12px; }
 .a-workspace .a-popover-role { width: fit-content; padding: 3px 8px; border-radius: 999px; background: var(--ui-primary-tint); color: var(--ui-primary); font-size: 11px; font-weight: 700; }
 .a-workspace .a-popover > p { line-height: 1.5; }
 .a-workspace .a-popover .a-popover-link { min-height: 42px; padding: 8px 10px; border-radius: 8px; color: var(--ui-ink); }

@@ -1,6 +1,6 @@
 # Issue 7 — Retire Email Center pages
 
-Status: verified and reviewed; publishing pending. Baseline `a645196` was pushed and remote-verified first.
+Status: complete; pushed `5855aac4b80deb76b545c40c894cd2a1480b956b`, exact remote SHA verified. Baseline `a645196` was pushed and remote-verified first.
 
 Report page 6 asks to remove Email Center, its sidebar link and route. The baseline real browser resolved both its page heading and panel heading at `/admin/email`; the initial assertion was too broad and reported those two matching elements (`bug-07-before.log`). This confirms the unwanted page was active; it was not an application failure.
 
