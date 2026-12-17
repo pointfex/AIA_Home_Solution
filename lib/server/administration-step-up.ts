@@ -4,7 +4,7 @@ import {symmetricDecrypt} from "better-auth/crypto";
 import {primaryRole,requiresMfa,type AccessProfile,type RoleKind} from "@/lib/business/access";
 import {authenticatorStep} from "@/lib/business/totp";
 import {getAuth} from "./auth";
-import {enforceRateLimit,HttpError,serializable} from "./security";
+import {enforceRateLimit,HttpError,readSession,serializable} from "./security";
 
 export const MFA_SETUP_PATH="/security/mfa-setup";
 
@@ -53,7 +53,7 @@ export async function administrationMutation<T>(
   if(!actor.kind||!requiresMfa(actor.kind))throw new HttpError(403,"PERMISSION_DENIED");
   const {mfaCode,...body}=raw as Record<string,unknown>;
   const auth=getAuth();
-  const session=await auth.api.getSession({headers,query:{disableCookieCache:true}});
+  const session=await readSession(headers);
   if(!session||session.user.id!==actor.id)throw new HttpError(401,"AUTHENTICATION_REQUIRED");
   const secretKey=(await auth.$context).secretConfig;
   await serializable(tx=>enforceRateLimit(tx,`administration-step-up:${actor.id}`,10,5*60_000));

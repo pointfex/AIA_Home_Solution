@@ -20,6 +20,7 @@ import Link from "next/link";
 import Image from "@/components/ui/image";
 import { Icon } from "@/components/ui/icon";
 import { clearCart, useCart, validateCart, type CartLine } from "@/lib/cart";
+import { authClient } from "@/lib/auth-client";
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import { phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import {
@@ -163,6 +164,8 @@ function RequestForm({
   const router = useRouter();
   const site = usePublished();
   const { products, categories, services, company, connected } = site;
+  const { data: sessionData } = authClient.useSession();
+  const sessionUserId = sessionData?.user?.id || "";
   const office = storefrontOffice(site, locale);
   const officeTel = phoneHref(office.phone);
   const c = requestCopy(locale),
@@ -256,6 +259,30 @@ function RequestForm({
   useEffect(() => {
     latest.current = draft;
   }, [draft]);
+  useEffect(() => {
+    if (!connected || !sessionUserId) return;
+    const controller = new AbortController();
+    fetch("/api/requests", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const data = (await response.json()) as {
+          profile?: { name?: string; email?: string; phone?: string; address?: string } | null;
+        };
+        return data.profile ?? null;
+      })
+      .then((profile) => {
+        if (!profile) return;
+        setDraft((previous) => ({
+          ...previous,
+          name: previous.name.trim() ? previous.name : profile.name || previous.name,
+          phone: previous.phone.trim() ? previous.phone : profile.phone || previous.phone,
+          email: previous.email.trim() ? previous.email : profile.email || previous.email,
+          address: previous.address.trim() ? previous.address : profile.address || previous.address,
+        }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [connected, sessionUserId]);
   useEffect(() => {
     clearLanguageDraft(latest.current);
     const preserve = (event: Event) => {

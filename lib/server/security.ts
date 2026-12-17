@@ -11,7 +11,24 @@ import {businessEnabled,authConfiguration} from "./config";
 import {getAuth} from "./auth";
 import {mfaProof} from "./mfa-policy";
 export class HttpError extends Error {constructor(public status:number,public code:string){super(code);}}
-const loadSessionByHeaders=cache(async(requestHeaders:Headers)=>getAuth().api.getSession({headers:requestHeaders,query:{disableCookieCache:true}}));
+function isFailedSessionLookup(error:unknown) {
+  if(!(error instanceof Error))return false;
+  const cause=(error as {cause?:unknown}).cause;
+  if(cause instanceof Prisma.PrismaClientInitializationError)return false;
+  const code=(error as {body?:{code?:unknown}}).body?.code;
+  return error.name==="APIError"||code==="FAILED_TO_GET_SESSION"||error.message==="Failed to get session";
+}
+const loadSessionByHeaders=cache(async(requestHeaders:Headers)=>{
+  try {
+    return await getAuth().api.getSession({headers:requestHeaders,query:{disableCookieCache:true,disableRefresh:true}});
+  } catch(error) {
+    if(isFailedSessionLookup(error))return null;
+    throw error;
+  }
+});
+export function readSession(requestHeaders:Headers) {
+  return loadSessionByHeaders(requestHeaders);
+}
 const loadDefaultSession=cache(async()=>loadSessionByHeaders(await headers()));
 const loadUserProfile=cache(async(userId:string)=>prisma.user.findUnique({where:{id:userId},select:{
   id:true,phone:true,disabledAt:true,twoFactorEnabled:true,
