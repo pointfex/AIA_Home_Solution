@@ -159,14 +159,14 @@ function itemTable(items: QuoteLine[], prices = true) {
     .join("");
   return `<table><colgroup><col style="width:5%"><col style="width:${prices ? 41 : 67}%"><col style="width:8%"><col style="width:${prices ? 8 : 20}%">${prices ? '<col style="width:18%"><col style="width:20%">' : ""}</colgroup><thead><tr><th>#</th><th>${("Product / service description")}</th><th>${("Unit")}</th><th class="num">${("Qty")}</th>${prices ? `<th class="num">${("Unit price")}</th><th class="num">${("Amount (BDT)")}</th>` : ""}</tr></thead><tbody>${rows || `<tr><td colspan="${prices ? 6 : 4}">${("Add items to this document.")}</td></tr>`}</tbody></table>`;
 }
-function totalsBlock(draft: QuotationDraft, includeBreakdown = true) {
+function totalsBlock(draft: QuotationDraft) {
   const t = calculateQuote(draft);
-  const breakdown = includeBreakdown ? [
+  const breakdown = [
     ["Subtotal", t.subtotal],
     ...(t.discount !== "0.00" ? [["Discount", t.discount]] : []),
     ...(t.tax !== "0.00" ? [[`Tax (${draft.taxPercent}%)`, t.tax]] : []),
     ...(t.charges !== "0.00" ? [["Service / delivery", t.charges]] : []),
-  ] : [];
+  ];
   return `<section class="totals">${breakdown.map(([label, value]) => `<div><span>${e(label)}</span><span>${money(value)}</span></div>`).join("")}<div class="grand"><span>Grand total</span><span>BDT ${money(t.total)}</span></div></section>`;
 }
 function termsBlock(draft: QuotationDraft, asList = false) {
@@ -186,7 +186,7 @@ function termsBlock(draft: QuotationDraft, asList = false) {
 function summaryBlock(draft: QuotationDraft, company: CompanySnapshot) {
   const words = amountInWords(calculateQuote(draft).total);
   const note = company.quote?.note?.en?.trim() || "";
-  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}${note ? `<p class="note">${e(note)}</p>` : ""}</div>${totalsBlock(draft, false)}</section>`;
+  return `<section class="sum"><div class="words">${words ? `<h2>Amount in words</h2><p>${e(words)}</p>` : ""}${note ? `<p class="note">${e(note)}</p>` : ""}</div>${totalsBlock(draft)}</section>`;
 }
 export function renderQuotation(
   draft: QuotationDraft,
