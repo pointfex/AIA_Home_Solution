@@ -37,6 +37,7 @@ export const moduleGroups: Group[] = [
     icon: "dashboard",
     modules: [
       m("dashboard", "Dashboard", "dashboard", "Demo view", "A.1"),
+      m("profile", "My Profile", "user", "Demo view", "A.1", true),
       m("notifications", "Notifications", "bell", "Planned", "D", true),
       m("activities", "Activities", "activity", "Planned", "D", true),
     ],

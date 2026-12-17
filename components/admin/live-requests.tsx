@@ -66,8 +66,6 @@ const inboxFilters: readonly { id: string; label: string }[] = [
   { id: "ENQUIRY", label: "Contact Messages" },
   { id: "QUOTATION", label: "Quotations" },
   { id: "CONSULTATION", label: "Consultations" },
-  { id: "BOOKING", label: "Bookings" },
-  { id: "VISIT", label: "Visits" },
 ];
 
 function statusClass(status: string) {

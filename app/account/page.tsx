@@ -3,6 +3,7 @@ import {connection} from 'next/server';
 import {redirect} from 'next/navigation';
 import {prisma} from '@/lib/prisma';
 import {principal,HttpError} from '@/lib/server/security';
+import {RouteLoading} from '@/components/site/branded-loading';
 import {CustomerAccount} from '@/components/auth/customer-account';
 import '../admin.css';
 export const metadata={title:'Customer dashboard',robots:{index:false,follow:false}};
@@ -27,7 +28,7 @@ async function Account() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main id="main-content" className="shell section-space security-panel"><p role="status">Loading account…</p></main>}>
+    <Suspense fallback={<RouteLoading/>}>
       <Account/>
     </Suspense>
   );

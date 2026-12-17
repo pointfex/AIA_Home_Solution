@@ -13,10 +13,11 @@ import {
 } from "@/lib/business/admin-profile";
 import { evaluatePasswordStrength } from "@/lib/business/auth-identity.mjs";
 import { Icon } from "@/components/ui/icon";
-import { AdministrationAvatar } from "./administration-avatar";
 import { AdministrationError, RoleBadge } from "./administration-controls";
+import { ProfilePhotoControl } from "./staff-profile";
 import { useRemote } from "./live-api";
 import { Field } from "./ui";
+import type { AccountAvatar } from "@/lib/business/administration";
 
 const errorMessages: Record<string, string> = {
   AUTHENTICATION_REQUIRED: "Your session expired. Sign in again to continue.",
@@ -90,10 +91,12 @@ function TotpQrSvg({ uri }: { uri: string }) {
 export function AdminProfileSecurity({
   actor,
   notify,
+  onAvatarChange,
 }: {
   actor: AccessProfile;
   notify: (message: string) => void;
   locale?: "en" | "bn";
+  onAvatarChange?: (avatar: AccountAvatar) => void;
 }) {
   const profile = useRemote<AdminProfileSnapshot>("profile");
 
@@ -161,6 +164,12 @@ export function AdminProfileSecurity({
       }
       setNameDraft(null);
       profile.reload();
+      if (json && typeof json === "object" && typeof (json as { displayName?: unknown }).displayName === "string") {
+        onAvatarChange?.({
+          displayName: (json as { displayName: string }).displayName,
+          image: typeof (json as { image?: unknown }).image === "string" ? (json as { image: string }).image : null,
+        });
+      }
       setProfileSuccess("Your administrator profile has been updated.");
       notify("Administrator profile updated.");
     } catch {
@@ -360,13 +369,15 @@ export function AdminProfileSecurity({
           <p role="status">Loading profile details…</p>
         ) : (
           <>
-            <div className="a-profile-identity">
-              <AdministrationAvatar person={{ displayName: data.displayName, image: data.image }} />
-              <div>
-                <strong>{data.displayName}</strong>
-                <span>{data.email ?? "No email address on file"}</span>
-              </div>
-            </div>
+            <ProfilePhotoControl
+              displayName={data.displayName}
+              image={data.image}
+              notify={notify}
+              onUploaded={(nextImage) => {
+                profile.reload();
+                onAvatarChange?.({ displayName: data.displayName, image: nextImage });
+              }}
+            />
 
             <form onSubmit={submitProfile} noValidate>
               <fieldset className="a-form-grid" disabled={profileBusy}>

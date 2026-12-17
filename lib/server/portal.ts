@@ -1,6 +1,8 @@
 import 'server-only';
+import {Prisma} from '@prisma/client';
 import {prisma} from '@/lib/prisma';
 import type {AccessProfile} from '@/lib/business/access';
+import {orderStatus} from '@/lib/business/order-status';
 import {issuedPreview} from './commercial';
 import {privateIdentityEmails,containsPrivateIdentity} from './identity-privacy';
 import {bangladeshMobileNumber} from '@/lib/business/phone';
@@ -41,4 +43,111 @@ export async function acceptQuotation(actor:AccessProfile,versionId:string){
   const event=await audit(tx,actor.id,'quotation.portal.accept','QuotationVersion',version.id,{contentHash:version.contentHash});
   await tx.quotationStatusEvent.create({data:{versionId:version.id,status:'ACCEPTED',auditId:event.id}});return {accepted:true};
  });
+}
+
+function itemLabel(snapshot: unknown): string {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return 'Requested item';
+  const rec = snapshot as Record<string, unknown>;
+  for (const key of ['name', 'title', 'description', 'slug']) {
+    const val = rec[key];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const en = (val as Record<string, unknown>).en;
+      if (typeof en === 'string' && en.trim()) return en.trim();
+    }
+  }
+  return 'Requested item';
+}
+
+export async function portalHistory(actor: AccessProfile) {
+  const customer = await prisma.customer.findUnique({
+    where: { userId: actor.id },
+    select: { id: true, archivedAt: true },
+  });
+  if (!customer || customer.archivedAt) {
+    return { orders: [], requests: [] };
+  }
+  const [sales, requests] = await Promise.all([
+    prisma.sale.findMany({
+      where: { OR:[{customerId:customer.id},{AND:[{sourceQuotationVersion:{quotation:{request:{customerId:customer.id}}}},{OR:[{customerId:null},{customer:{userId:null,archivedAt:null}}]}]}], demoScope: null, state: { in: ['COMMITTED', 'VOIDED'] } },
+      orderBy: [{ saleDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        reference: true,
+        state: true,
+        saleDate: true,
+        currency: true,
+        total: true,
+        items: {
+          orderBy: { position: 'asc' },
+          select: {
+            id: true,
+            snapshot: true,
+            quantity: true,
+            unitPrice: true,
+            lineTotal: true,
+            deliveries: { select: { quantity: true } },
+          },
+        },
+      },
+    }),
+    prisma.customerRequest.findMany({
+      where: { customerId: customer.id, archivedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        reference: true,
+        kind: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        preferredAt: true,
+        requirements: true,
+        items: { select: { id: true, quantity: true, descriptionSnapshot: true } },
+      },
+    }),
+  ]);
+
+  return {
+    orders: sales.map((sale) => ({
+      id: sale.id,
+      reference: sale.reference,
+      state: sale.state,
+      fulfilmentStatus: orderStatus(sale.state, sale.items),
+      saleDate: sale.saleDate.toISOString(),
+      currency: sale.currency,
+      total: sale.total.toFixed(2),
+      items: sale.items.map((item) => {
+        const snap = (item.snapshot && typeof item.snapshot === 'object' && !Array.isArray(item.snapshot)
+          ? item.snapshot
+          : {}) as Record<string, unknown>;
+        const delivered = item.deliveries.reduce((sum, d) => sum.add(d.quantity), new Prisma.Decimal(0));
+        return {
+          id: item.id,
+          code: typeof snap.code === 'string' && snap.code.trim() ? snap.code.trim() : null,
+          description: typeof snap.description === 'string' && snap.description.trim() ? snap.description.trim() : 'Order item',
+          unit: typeof snap.unit === 'string' && snap.unit.trim() ? snap.unit.trim() : 'pcs',
+          quantity: item.quantity.toString(),
+          deliveredQuantity: delivered.toString(),
+          unitPrice: item.unitPrice.toFixed(2),
+          lineTotal: item.lineTotal.toFixed(2),
+        };
+      }),
+    })),
+    requests: requests.map((req) => ({
+      id: req.id,
+      reference: req.reference,
+      kind: req.kind,
+      status: req.status,
+      createdAt: req.createdAt.toISOString(),
+      updatedAt: req.updatedAt.toISOString(),
+      preferredAt: req.preferredAt ? req.preferredAt.toISOString() : null,
+      requirements: req.requirements,
+      items: req.items.map((item) => ({
+        id: item.id,
+        name: itemLabel(item.descriptionSnapshot),
+        quantity: item.quantity,
+      })),
+    })),
+  };
 }

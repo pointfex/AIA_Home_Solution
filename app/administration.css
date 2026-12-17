@@ -873,3 +873,55 @@
 .a-workspace .a-inbox-card .a-request-items td:last-child { width:80px; }
 .a-workspace .a-inbox-card .a-request-items th,
 .a-workspace .a-inbox-card .a-request-items td { overflow-wrap:anywhere; }
+
+/* Profile photo upload card (Staff & Admin) */
+.a-profile-photo-card {
+  display: grid;
+  gap: 14px;
+  margin-block: 14px 20px;
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--sf-radius-control);
+  background: var(--ui-surface-subtle, var(--ui-tint));
+}
+.a-profile-photo-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.a-profile-avatar-lg .a-account-avatar {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  font-size: 22px;
+  border: 2px solid var(--ui-border);
+}
+.a-profile-photo-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.a-profile-photo-copy strong {
+  color: var(--ui-ink);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.a-profile-photo-copy span {
+  color: var(--ui-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.a-profile-photo-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.a-workspace .a-profile-photo-actions input.a-sr {
+  width: 1px;
+  height: 1px;
+  inset: 0;
+  padding: 0;
+  border: 0;
+}
