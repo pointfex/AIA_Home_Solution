@@ -45,6 +45,7 @@ const InfoEditor=dynamic(()=>import('./info-editor').then(m=>m.InfoEditor),{load
 const HomepageEditor=dynamic(()=>import('./homepage-editor').then(m=>m.HomepageEditor),{loading:ModuleLoading});
 const ContactInfoEditor=dynamic(()=>import('./homepage-editor').then(m=>m.ContactInfoEditor),{loading:ModuleLoading});
 const BusinessSettings=dynamic(()=>import('./administration-settings').then(m=>m.BusinessSettings),{loading:ModuleLoading});
+const LiveDocumentTerms=dynamic(()=>import('./live-document-settings').then(m=>m.LiveDocumentTerms),{loading:ModuleLoading});
 const LiveReturns=dynamic(()=>import('./live-returns').then(m=>m.LiveReturns),{loading:ModuleLoading});
 const LiveApplications=dynamic(()=>import('./live-applications').then(m=>m.LiveApplications),{loading:ModuleLoading});
 const LiveReports=dynamic(()=>import('./live-reports').then(m=>m.LiveReports),{loading:ModuleLoading});
@@ -54,7 +55,7 @@ export function ConnectedContent({actor,section,notify,locale,initialDashboard,i
  if(section==='users')return <LiveAccess locale={locale} actor={actor} notify={notify}/>;
  if(section==='audit-logs')return <ActivityHistory/>;
  if(section==='settings')return <BusinessSettings locale={locale} actor={actor} notify={notify}/>;
- if(section==='info')return <InfoEditor actor={actor} notify={notify} page={infoPage}/>;
+ if(section==='info')return <><InfoEditor actor={actor} notify={notify} page={infoPage}/>{infoPage==='terms'&&hasAccess(actor,'company.view')&&<LiveDocumentTerms actor={actor} notify={notify}/>}</>;
  if(section==='homepage')return <HomepageEditor actor={actor} locale={locale} notify={notify}/>;
  if(section==='contact')return <ContactInfoEditor actor={actor} locale={locale} notify={notify}/>;
  if(['sales-documents','quotation-register','sales-memos','invoices'].includes(section))return <div className="a-live-content"><CommercialTabs actor={actor} initialSection={section}>
@@ -134,7 +135,7 @@ function Content({section,actor,notify}:{section:string;actor:AccessProfile;noti
  return <section className="a-panel a-panel-pad a-cms-panel">
   <div className="a-cms-panel-head">
    <h2>{section==='company'?'Footer & Company Profile':'Website page editor'}</h2>
-   <p className="a-support">{section==='company'?'Manage the company name, contact details, social links, address, and logo shown in the website footer and documents.':'Edit website content below. Draft changes stay private until published.'}</p>
+   <p className="a-support">{section==='company'?'Manage the company name, contact details, social links, address, and logo shown in the website footer and documents.':'Edit website content below.'}</p>
   </div>
   {remote.error&&<p role="alert">{remote.error}</p>}
   {remote.loading&&<p role="status" className="a-support">Loading…</p>}

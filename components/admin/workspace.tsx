@@ -749,13 +749,6 @@ export function Workspace({
               )}
             </div>
           </header>
-          <div className="a-local-banner">
-            <Icon name="shield" />
-            <strong>{actor?'LIVE BUSINESS WORKSPACE':'DEMO SANDBOX'}</strong>
-            <span>
-              {actor?'Secure Role-Based Access · Draft changes stay private until published':'Local drafts reset on reload'}
-            </span>
-          </div>
           <main id="main-content" className="a-content" lang={actor&&administration?"en":undefined}>
             <div className="a-page-heading">
               <div>

@@ -76,6 +76,28 @@
   gap: 16px;
 }
 
+.a-company-profile-heading {
+  align-items: flex-start;
+}
+
+.a-company-profile-heading h2 {
+  margin: 0;
+}
+
+.a-company-profile-heading .a-support {
+  margin: 6px 0 0;
+}
+
+.a-company-profile-unsaved {
+  flex: 0 0 auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: var(--ui-surface-subtle);
+  color: var(--ui-secondary);
+  font-size: 12px;
+}
+
 .a-administration-toolbar,
 .a-administration-tabs,
 .a-administration-pagination {
@@ -362,6 +384,18 @@
 }
 .a-administration-directory .a-table td[data-label="Manage"] {
   white-space: normal;
+}
+.a-document-terms > header {
+  display: grid;
+  gap: 6px;
+}
+.a-document-terms > header h2,
+.a-document-terms > header p {
+  margin: 0;
+}
+.a-document-terms > header p {
+  color: var(--ui-secondary);
+  font-size: 13px;
 }
 .a-account-actions {
   position: relative;

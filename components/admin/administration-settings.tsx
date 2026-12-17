@@ -13,7 +13,6 @@ import {Field} from "./ui";
 import {AdministrationError,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
 import {useAdministrationConfirmation} from "./administration-confirmation";
 import {AdminProfileSecurity} from "./admin-profile-security";
-import {LiveDocumentSettings} from "./live-document-settings";
 
 const adminTabs=[
   {id:"profile",label:"Company Profile"},
@@ -72,7 +71,6 @@ export function BusinessSettings({actor,notify,locale="en"}:{actor:AccessProfile
       tabs={adminEligible?adminTabs:standardTabs} onSelect={selectSection}/>
     {section==="profile"?<>
       <CompanyProfile actor={actor} notify={notify}/>
-      <LiveDocumentSettings actor={actor} notify={notify}/>
     </>:section==="account"&&adminEligible?
       <AdminProfileSecurity actor={actor} notify={notify} locale={locale}/>:
       <SecurityAccess actor={actor} locale={locale}/>}
@@ -85,8 +83,11 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
   const [edited,setEdited]=useState<Profile|null>(null);
   const [error,setError]=useState("");
   const data=edited??companyProfile(profile.data);
+  const original=companyProfile(profile.data);
   const canUpdate=hasAccess(actor,"company.update");
   const canPublish=hasAccess(actor,"company.publish");
+  const comparable=(value:Profile)=>JSON.stringify({...value,revision:0});
+  const hasChanges=comparable(data)!==comparable(original);
 
   function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -110,8 +111,14 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
     });
   }
 
-  return <section className="a-panel a-panel-pad">
-    <h2>Company Profile</h2>
+  return <section className="a-panel a-panel-pad a-company-profile">
+    <div className="a-administration-toolbar a-company-profile-heading">
+      <div>
+        <h2>Company Profile</h2>
+        <p className="a-support">Update the contact details and links shown to your customers.</p>
+      </div>
+      {hasChanges&&<span className="a-company-profile-unsaved" role="status">Unsaved changes</span>}
+    </div>
     {profile.error?<AdministrationError retry={profile.reload}>The company profile could not be loaded.</AdministrationError>:
       profile.loading?<p role="status">Loading company details…</p>:
         <form onSubmit={save}>
@@ -120,7 +127,7 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
               <input name={key} type={type} maxLength={max} required={key==="name"||key==="email"}
                 value={data[key]} onChange={event=>setEdited({...data,[key]:event.target.value})}/>
             </Field>)}
-            <Field label="Office address"><textarea name="officeAddress" required value={data.address.en}
+            <Field label="Office address"><textarea name="officeAddress" required maxLength={1000} value={data.address.en}
               onChange={event=>setEdited({...data,address:{...data.address,en:event.target.value}})}/></Field>
             {socials.map(({key,label})=><Field key={key} label={label}>
               <input name={key} type="url" maxLength={2048} value={data.socialLinks[key]??""}
@@ -130,10 +137,11 @@ function CompanyProfile({actor,notify}:{actor:AccessProfile;notify:(message:stri
               removable={data.logo!==companySettings.logos.header.light.src}
               onChange={image=>setEdited({...data,logo:image?.src??companySettings.logos.header.light.src})}/>
           </fieldset>
-          {error&&<p role="alert">{error}</p>}
+          {error&&<p className="a-profile-alert" role="alert">{error}</p>}
           <div className="a-register-actions">
-            {profile.data&&canUpdate&&<button type="submit" value="draft" className="a-button a-button-secondary">Save draft</button>}
-            {canUpdate&&canPublish&&<button type="submit" value="publish" className="a-button">Publish company profile</button>}
+            {canUpdate&&hasChanges&&<button type="button" className="a-button a-button-secondary" onClick={()=>{setEdited(null);setError("");}}>Discard changes</button>}
+            {profile.data&&canUpdate&&<button type="submit" value="draft" className="a-button a-button-secondary" disabled={!hasChanges}>Save draft</button>}
+            {canUpdate&&canPublish&&<button type="submit" value="publish" className="a-button" disabled={!hasChanges}>Publish company profile</button>}
           </div>
         </form>}
   </section>;

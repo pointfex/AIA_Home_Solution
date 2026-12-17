@@ -2,28 +2,25 @@
 
 import {useEffect,useState} from "react";
 import {canManageUser,requiresMfa,roleKinds,roleLabels,type AccessProfile,type RoleKind} from "@/lib/business/access";
-import {accountStatuses,accountStatusLabels,type AccountStatus,type DirectoryUser,type UserDirectory} from "@/lib/business/administration";
+import {accountStatusLabels,type AccountStatus,type DirectoryUser,type UserDirectory} from "@/lib/business/administration";
 import {api,useRemote} from "./live-api";
 import {Button,Field} from "./ui";
-import {AdministrationError,AdministrationPagination,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
+import {AdministrationError,AdministrationPagination,RoleBadge,useUrlTab} from "./administration-controls";
 import {AdministrationAvatar} from "./administration-avatar";
 import {useAdministrationConfirmation} from "./administration-confirmation";
 import {useConfirm} from "./confirm-dialog";
 
-const tabs=[
+const directoryViews=[
   {id:"team",label:"Admins & Staff"},
-  {id:"all",label:"All Users"},
   {id:"customers",label:"Customers"},
-  {id:"disabled",label:"Suspended / Disabled"},
-  {id:"roles",label:"Roles & Permissions"},
+  {id:"all",label:"All users"},
 ] as const;
-type TabId=(typeof tabs)[number]["id"];
-type View=Exclude<TabId,"roles">;
+type View=(typeof directoryViews)[number]["id"];
 type Action={label:string;summary:string;confirmTitle:string;confirmMessage:string;destructive?:boolean;body:Record<string,string>};
 const headings=["Name","Phone Number","Email","Role","MFA","Status","Manage"];
 
-function resolveTab(raw:string|null):TabId{
-  return tabs.find(item=>item.id===raw)?.id??tabs[0].id;
+function resolveView(raw:string|null):View{
+  return directoryViews.find(item=>item.id===raw)?.id??directoryViews[0].id;
 }
 
 function userActions(actor:RoleKind,user:DirectoryUser):Action[]{
@@ -62,47 +59,28 @@ function userActions(actor:RoleKind,user:DirectoryUser):Action[]{
   return choices;
 }
 
-function RoleGuide(){
-  const responsibilities:Record<RoleKind,string>={
-    SUPER_ADMIN:"Manages accounts, team access, activity history, and business settings. This account is protected.",
-    ADMIN:"Manages Staff accounts and can promote Customers to Staff.",
-    STAFF:"Views orders, customer requests, and messages.",
-    CUSTOMER:"Uses their own customer account.",
-  };
-  return <section className="a-panel a-panel-pad a-administration-role-guide">
-    <h2>Roles &amp; Permissions</h2>
-    <dl>{roleKinds.map(role=><div key={role}>
-      <dt><RoleBadge role={role}/></dt><dd>{responsibilities[role]}</dd>
-    </div>)}</dl>
-  </section>;
-}
-
-export function LiveAccess({actor,notify,locale="en"}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
-  const [tabId,selectTab]=useUrlTab(resolveTab);
+export function LiveAccess({actor,notify}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
+  const [view,selectView]=useUrlTab(resolveView);
+  function changeView(next:View){
+    const href=next===directoryViews[0].id?"/admin/users":`/admin/users?tab=${next}`;
+    selectView(next,href);
+  }
 
   return <div className="a-administration-stack">
-    <div className="a-administration-toolbar">
-      <AdministrationTabs label="User directory views" base={`/admin/users`} active={tabId} tabs={tabs}
-        onSelect={selectTab}/>
-    </div>
-    {tabId==="roles"?<RoleGuide/>:<Directory key={tabId} actor={actor} locale={locale} view={tabId} notify={notify}/>}
+    <Directory key={view} actor={actor} view={view} notify={notify} changeView={changeView}/>
   </div>;
 }
 
-function Directory({actor,notify,view}:{
-  actor:AccessProfile;locale:"en"|"bn";notify:(message:string)=>void;view:View;
+function Directory({actor,notify,view,changeView}:{
+  actor:AccessProfile;notify:(message:string)=>void;view:View;changeView:(view:View)=>void;
 }){
   const confirm=useAdministrationConfirmation();
   const confirmAction=useConfirm();
   const [page,setPage]=useState(1);
   const [search,setSearch]=useState("");
   const [query,setQuery]=useState("");
-  const [filter,setFilter]=useState("");
   const [openAction,setOpenAction]=useState<{userId:string;placement:"above"|"below"}|null>(null);
-  const [filterType,filterValue]=filter.split(":",2);
-  const role=filterType==="role"?filterValue??"":"";
-  const status=filterType==="status"?filterValue??"":"";
-  const hasFilters=Boolean(search.trim()||filter);
+  const hasSearch=Boolean(search.trim());
 
   useEffect(()=>{
     const trimmed=search.trim();
@@ -112,8 +90,6 @@ function Directory({actor,notify,view}:{
   },[search,query]);
   const params=new URLSearchParams({view,page:String(page)});
   if(query)params.set("q",query);
-  if(role)params.set("role",role);
-  if(status)params.set("status",status);
   const directory=useRemote<UserDirectory>(`users/directory?${params}`);
   const summary=directory.data?.summary;
 
@@ -140,7 +116,7 @@ function Directory({actor,notify,view}:{
     setOpenAction({userId,placement:below>=menuHeight||below>=above?"below":"above"});
   }
 
-  function clearFilters(){setSearch("");setQuery("");setFilter("");setPage(1);}
+  function clearSearch(){setSearch("");setQuery("");setPage(1);}
 
   return <>
     <dl className="a-administration-summary a-team-summary" aria-label="Account totals">
@@ -154,17 +130,14 @@ function Directory({actor,notify,view}:{
       <div className="a-administration-filters">
         <Field label="Search"><input aria-label="Search" name="directorySearch" type="search" placeholder="Search by name, phone, or email…"
           value={search} maxLength={120} onChange={event=>setSearch(event.target.value)}/></Field>
-        <Field label="Filter accounts"><select aria-label="Filter accounts" name="directoryFilter" value={filter}
-          onChange={event=>{setPage(1);setFilter(event.target.value);}}>
-          <option value="">All accounts</option>
-          {view!=="customers"&&<optgroup label="Role">{roleKinds.filter(kind=>view!=="team"||kind!=="CUSTOMER").map(kind=><option key={kind} value={`role:${kind}`}>{roleLabels[kind]}</option>)}</optgroup>}
-          <optgroup label="Status">{accountStatuses.map(value=><option key={value} value={`status:${value}`}
-            disabled={view==="disabled"&&value==="active"}>{accountStatusLabels[value]}</option>)}</optgroup>
+        <Field label="Account type"><select aria-label="Account type" name="directoryView" value={view}
+          onChange={event=>changeView(resolveView(event.target.value))}>
+          {directoryViews.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
         </select></Field>
       </div>
       {directory.error?<AdministrationError retry={directory.reload}>The directory could not be loaded.</AdministrationError>:
         directory.loading?<p role="status">Loading accounts…</p>:directory.data&&<>
-          <div className="a-directory-results"><span>Showing <strong>{directory.data.total?`${(directory.data.page-1)*20+1}–${Math.min(directory.data.page*20,directory.data.total)}`:"0"}</strong> of <strong>{directory.data.total}</strong> accounts</span>{hasFilters&&<Button secondary onClick={clearFilters}>Clear filters</Button>}</div>
+          <div className="a-directory-results"><span>Showing <strong>{directory.data.total?`${(directory.data.page-1)*20+1}–${Math.min(directory.data.page*20,directory.data.total)}`:"0"}</strong> of <strong>{directory.data.total}</strong> accounts</span>{hasSearch&&<Button secondary onClick={clearSearch}>Clear search</Button>}</div>
           <div className="a-table-wrap">
             <table className="a-table a-table-responsive">
               <caption className="sr-only">Users and team accounts</caption>
