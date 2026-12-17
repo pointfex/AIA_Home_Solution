@@ -2,7 +2,7 @@ import 'server-only';
 import {randomUUID} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import {prisma} from '@/lib/prisma';
-import {customerProfileSchema} from '@/lib/business/customer-profile';
+import {customerProfileSchema,customerIdentityMatches} from '@/lib/business/customer-profile';
 import {internalEmailSuffix} from '@/lib/business/auth-identity.mjs';
 import {primaryRole} from '@/lib/business/access';
 import {audit, enforceRateLimit, HttpError, serializable} from './security';
@@ -43,9 +43,16 @@ export async function saveCustomerProfile(userId:string,sessionId:string,raw:unk
   const user=await tx.user.findUniqueOrThrow({where:{id:userId},select});
   if(publicProfile(user).revision!==input.revision||user.accounts[0]?.password!==password)throw new HttpError(409,'PROFILE_CHANGED');
   if(user.customer?.archivedAt)throw new HttpError(409,'CUSTOMER_ARCHIVED');
+  if(!customerIdentityMatches({...user,email:publicProfile(user).email},input)){
+   const latest=publicProfile(user);
+   if(input.email!==latest.email&&latest.email)throw new HttpError(409,'EMAIL_IMMUTABLE');
+   if(input.phone!==latest.phone&&latest.phone)throw new HttpError(409,'PHONE_IMMUTABLE');
+   throw new HttpError(403,'CONTACT_IMMUTABLE');
+  }
   if(identityChanged&&!password&&Date.now()-session.createdAt.getTime()>5*60_000)throw new HttpError(403,'RECENT_SIGN_IN_REQUIRED');
-  const emailChanged=input.email!==publicProfile(user).email;
-  await tx.user.update({where:{id:userId},data:{displayName:input.name,phone:input.phone,...(emailChanged?{email:input.email||randomUUID()+internalEmailSuffix,emailVerified:false}:{})}});
+  const latest=publicProfile(user);
+  const latestEmailChanged=input.email!==latest.email;
+  await tx.user.update({where:{id:userId},data:{displayName:input.name,phone:input.phone,...(latestEmailChanged?{email:input.email||randomUUID()+internalEmailSuffix,emailVerified:false}:{})}});
   const customer=await tx.customer.upsert({where:{userId},create:{userId,name:input.name,email:input.email||null,phone:input.phone},update:{name:input.name,email:input.email||null,phone:input.phone}});
   const address=user.customer?.addresses[0];
   if(address)await tx.customerAddress.update({where:{id:address.id},data:{address:input.address,...(input.address!==address.address?{latitude:null,longitude:null,consentAt:null}:{})}});

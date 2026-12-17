@@ -119,3 +119,58 @@ export async function documentSearchWhere(q: string): Promise<Prisma.BusinessDoc
     ],
   };
 }
+
+export async function saleSearchWhere(q: string, includeContactText = true): Promise<Prisma.SaleWhereInput> {
+  const digits = phoneSearchDigits(q);
+  const textLike = `%${q}%`;
+  const [{ customerIds }, snapshotMatches] = await Promise.all([
+    phoneMatchIds(q),
+    digits
+      ? includeContactText
+        ? prisma.$queryRaw<{ id: string }[]>`
+            SELECT id
+            FROM "Sale"
+            WHERE regexp_replace(COALESCE("customerSnapshot"->>'phone', ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+               OR COALESCE("customerSnapshot"->>'client', '') ILIKE ${textLike}
+               OR COALESCE("customerSnapshot"->>'name', '') ILIKE ${textLike}
+               OR COALESCE("customerSnapshot"->>'email', '') ILIKE ${textLike}
+            LIMIT 200
+          `
+        : prisma.$queryRaw<{ id: string }[]>`
+            SELECT id
+            FROM "Sale"
+            WHERE regexp_replace(COALESCE("customerSnapshot"->>'phone', ''), '[^0-9]', '', 'g') LIKE ${`%${digits}%`}
+            LIMIT 200
+          `
+      : includeContactText
+        ? prisma.$queryRaw<{ id: string }[]>`
+            SELECT id
+            FROM "Sale"
+            WHERE COALESCE("customerSnapshot"->>'phone', '') ILIKE ${textLike}
+               OR COALESCE("customerSnapshot"->>'client', '') ILIKE ${textLike}
+               OR COALESCE("customerSnapshot"->>'name', '') ILIKE ${textLike}
+               OR COALESCE("customerSnapshot"->>'email', '') ILIKE ${textLike}
+            LIMIT 200
+          `
+        : Promise.resolve([] as { id: string }[]),
+  ]);
+  const snapshotIds = snapshotMatches.map((r) => r.id);
+  return {
+    OR: [
+      { reference: insensitive(q) },
+      { customer: { phone: { contains: q } } },
+      { documents: { some: { documentVersion: { document: { reference: insensitive(q) } } } } },
+      { deliveries: { some: { reference: insensitive(q) } } },
+      { sourceQuotationVersion: { quotation: { number: insensitive(q) } } },
+      { sourceQuotationVersion: { quotation: { request: { reference: insensitive(q) } } } },
+      ...(includeContactText
+        ? [
+            { customer: { name: insensitive(q) } },
+            { customer: { email: insensitive(q) } },
+          ]
+        : []),
+      ...(snapshotIds.length ? [{ id: { in: snapshotIds } }] : []),
+      ...(customerIds.length ? [{ customerId: { in: customerIds } }] : []),
+    ],
+  };
+}

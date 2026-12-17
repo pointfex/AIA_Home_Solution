@@ -5,7 +5,7 @@ import {prisma} from "@/lib/prisma";
 import {primaryRole,roleKinds,type RoleKind} from "@/lib/business/access";
 import {internalEmailSuffix,normalizePhone} from "@/lib/business/auth-identity.mjs";
 import {accountStatus,accountStatuses,directoryViews,resolveDirectoryView} from "@/lib/business/administration";
-import {googleAvatarUrl} from "@/lib/business/administration-avatar";
+import {accountAvatarUrl} from "@/lib/business/administration-avatar";
 import {describeActivity} from "@/lib/business/administration-activity";
 
 const pageSize=20;
@@ -69,7 +69,7 @@ export async function listDirectory(params:URLSearchParams,team:boolean) {
     page,total,pageCount:Math.max(1,Math.ceil(total/pageSize)),
     summary:{total:totalUsers,protectedRoots,admins,activeStaff,suspended},
     rows:rows.map(({roles,twoFactors,twoFactorEnabled,email,image,disabledAt,suspendedAt,...user})=>({...user,
-      status:accountStatus({disabledAt,suspendedAt}),image:googleAvatarUrl(image),
+      status:accountStatus({disabledAt,suspendedAt}),image:accountAvatarUrl(image),
       role:accountRole({roles}),email:email.endsWith(internalEmailSuffix)?null:email,
       mfaEnabled:twoFactorEnabled&&twoFactors.length>0,
     })),
@@ -95,7 +95,7 @@ export async function activityHistory(params:URLSearchParams) {
     userIds.length?prisma.user.findMany({where:{id:{in:userIds}},select:{id:true,displayName:true,image:true}}):Promise.resolve([]),
     pdfVersions.length?prisma.documentVersion.findMany({where:{id:{in:pdfVersions}},select:{id:true,document:{select:{kind:true,reference:true}}}}):Promise.resolve([]),
   ]);
-  const users=new Map(targets.map(({id,displayName,image})=>[id,{displayName,image:googleAvatarUrl(image)}]));
+  const users=new Map(targets.map(({id,displayName,image})=>[id,{displayName,image:accountAvatarUrl(image)}]));
   const versions=new Map(documents.map(({id,document})=>[id,document]));
   return {page,total,pageCount:Math.max(1,Math.ceil(total/pageSize)),rows:rows.map(row=>{
     const metadata=row.metadata;
@@ -106,7 +106,7 @@ export async function activityHistory(params:URLSearchParams) {
       id:row.id,date:row.createdAt,targetUser,
       performedBy:{
         displayName:row.actor?.displayName??(row.action.startsWith("auth.")?"Account not identified":"System"),
-        image:googleAvatarUrl(row.actor?.image),
+        image:accountAvatarUrl(row.actor?.image),
       },
       role:row.actor?accountRole(row.actor):null,
       ...describeActivity(row,targetUser?.displayName,version),

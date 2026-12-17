@@ -13,6 +13,7 @@ import {Field} from "./ui";
 import {AdministrationError,AdministrationTabs,RoleBadge,useUrlTab} from "./administration-controls";
 import {useAdministrationConfirmation} from "./administration-confirmation";
 import {AdminProfileSecurity} from "./admin-profile-security";
+import type {AccountAvatar} from "@/lib/business/administration";
 
 const adminTabs=[
   {id:"profile",label:"Company Profile"},
@@ -62,7 +63,7 @@ function contactFields(value:unknown){
 const resolveSettingsTab=(raw:string|null):"profile"|"account"|"security"=>
   raw==="account"?"account":raw==="security"?"security":"profile";
 
-export function BusinessSettings({actor,notify,locale="en"}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn"}){
+export function BusinessSettings({actor,notify,locale="en",onAvatarChange}:{actor:AccessProfile;notify:(message:string)=>void;locale?:"en"|"bn";onAvatarChange?:(avatar:AccountAvatar)=>void}){
   const adminEligible=canAccessAdminProfile(actor);
   const [rawSection,selectSection]=useUrlTab(resolveSettingsTab);
   const section=rawSection==="account"&&!adminEligible?"profile":rawSection;
@@ -72,7 +73,7 @@ export function BusinessSettings({actor,notify,locale="en"}:{actor:AccessProfile
     {section==="profile"?<>
       <CompanyProfile actor={actor} notify={notify}/>
     </>:section==="account"&&adminEligible?
-      <AdminProfileSecurity actor={actor} notify={notify} locale={locale}/>:
+      <AdminProfileSecurity actor={actor} notify={notify} locale={locale} onAvatarChange={onAvatarChange}/>:
       <SecurityAccess actor={actor} locale={locale}/>}
   </div>;
 }

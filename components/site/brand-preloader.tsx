@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { Suspense, useEffect, useState, type CSSProperties } from "react";
+import {usePathname} from 'next/navigation';
 import { brandName, brandingDefaults } from "@/lib/branding";
 import { BrandArtwork } from "./brand-artwork";
 
@@ -11,6 +12,13 @@ const EXIT_MS = 420;
 
 /** Full-viewport architectural splash preloader showing the company logo and brass edge-light sweep on initial page load. */
 export function BrandPreloader() {
+  return <Suspense fallback={<PreloaderAnimation/>}><RoutePreloader/></Suspense>;
+}
+function RoutePreloader(){
+  const pathname=usePathname();
+  return <PreloaderAnimation key={pathname==='/account'||pathname.startsWith('/account/')?pathname:'site'}/>;
+}
+function PreloaderAnimation() {
   const [phase, setPhase] = useState<"visible" | "leaving" | "gone">("visible");
 
   useEffect(() => {
