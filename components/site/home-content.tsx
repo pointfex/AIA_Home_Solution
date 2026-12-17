@@ -30,22 +30,28 @@ function AutoScrollStrip({
   className = "",
   header,
   dragToScroll = false,
+  boundedControls = false,
   children,
 }: {
   label: string;
   className?: string;
   header?: ReactNode;
   dragToScroll?: boolean;
+  boundedControls?: boolean;
   children: ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; scrollLeft: number } | null>(null);
-  const [canScroll, setCanScroll] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const canScroll = canScrollLeft || canScrollRight;
 
   const checkOverflow = useCallback(() => {
     const node = trackRef.current;
     if (!node) return;
-    setCanScroll(node.querySelectorAll(".storefront-hscroll-item").length > 1 && node.scrollWidth > node.clientWidth + 4);
+    const overflows = node.querySelectorAll(".storefront-hscroll-item").length > 1 && node.scrollWidth > node.clientWidth + 4;
+    setCanScrollLeft(overflows && node.scrollLeft > 4);
+    setCanScrollRight(overflows && node.scrollLeft < node.scrollWidth - node.clientWidth - 4);
   }, []);
 
   useEffect(() => {
@@ -67,10 +73,10 @@ function AutoScrollStrip({
   }
 
   const controls = canScroll && <div className="storefront-hscroll-controls">
-    <button type="button" className="storefront-hscroll-btn" aria-label={`Scroll ${label} left`} onClick={() => nudge(-1)}>
+    <button type="button" className="storefront-hscroll-btn" aria-label={`Scroll ${label} left`} disabled={boundedControls && !canScrollLeft} onClick={() => nudge(-1)}>
       <Icon name="chevron" />
     </button>
-    <button type="button" className="storefront-hscroll-btn is-next" aria-label={`Scroll ${label} right`} onClick={() => nudge(1)}>
+    <button type="button" className="storefront-hscroll-btn is-next" aria-label={`Scroll ${label} right`} disabled={boundedControls && !canScrollRight} onClick={() => nudge(1)}>
       <Icon name="chevron" />
     </button>
   </div>;
@@ -79,6 +85,7 @@ function AutoScrollStrip({
     <div className={`storefront-hscroll ${className}`}>
       {header && <div className="storefront-hscroll-header">{header}{controls}</div>}
       <div ref={trackRef} className="storefront-hscroll-track" role="region" aria-label={label} tabIndex={0}
+        onScroll={checkOverflow}
         data-drag-scroll={dragToScroll || undefined}
         onPointerDown={(event) => {
           if (!dragToScroll || event.pointerType !== "mouse" || event.button !== 0) return;
@@ -493,7 +500,7 @@ export function HomeContent({ locale }: { locale: Locale }) {
         <section style={sectionStyle("services")} className="storefront-section" aria-labelledby="storefront-services-title">
           <div className="storefront-wrap">
             {services.length ? (
-              <AutoScrollStrip label="Services" className="storefront-hscroll-services" header={
+              <AutoScrollStrip label="Services" className="storefront-hscroll-services" boundedControls header={
                 <div className="storefront-section-head">
                   <div>
                     <h2 id="storefront-services-title">{sectionSettings.services?.heading||"Services"}</h2>
@@ -503,9 +510,8 @@ export function HomeContent({ locale }: { locale: Locale }) {
                 </div>
               }>
                 <ul className="storefront-service-grid storefront-hscroll-list">
-                  {services.slice(0,sectionSettings.services?.limit??8).map((service, index) => {
+                  {services.slice(0,sectionSettings.services?.limit??8).map((service) => {
                     const description = service.description.en.trim();
-                    const scopeCount = service.scope.length;
                     const imageSrc = service.image?.src?.trim();
                     const fallbackImage = /cctv|security|camera/i.test(service.slug)
                       ? "/images/services/cctv-installation.svg"
@@ -519,17 +525,14 @@ export function HomeContent({ locale }: { locale: Locale }) {
                         <Link href={href("en", `services/${service.slug}`)} className="storefront-service-link">
                           <div className="storefront-service-visual">
                             <Image src={imageSrc || fallbackImage} alt="" fill sizes="(max-width: 767px) 88vw, 30vw" />
-                            <span className="storefront-service-index">
-                              {String(index + 1).padStart(2, "0")}
-                              {scopeCount > 0 ? ` · ${scopeCount} ${scopeCount === 1 ? "step" : "steps"}` : ""}
-                            </span>
-                            <span className="storefront-service-visual-shade" aria-hidden="true" />
                           </div>
-                          <h3>{service.name.en}</h3>
-                          {description && <p className="storefront-service-desc">{description}</p>}
-                          <span className="storefront-service-cta">
-                            Explore service <Icon name="arrow" />
-                          </span>
+                          <div className="storefront-service-copy">
+                            <h3>{service.name.en}</h3>
+                            {description && <p className="storefront-service-desc">{description}</p>}
+                            <span className="storefront-service-cta">
+                              Explore service <Icon name="arrow" />
+                            </span>
+                          </div>
                         </Link>
                       </li>
                     );

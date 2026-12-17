@@ -201,11 +201,11 @@ html[data-theme="dark"] .public-storefront {
   color: var(--ui-accent);
 }
 
-.public-storefront :is(.storefront-cart-count, .storefront-domain-count, .storefront-service-index, .storefront-project-index, .category-count, .results-count, .product-price, .cart-price-quote-note, .qty-stepper input, .customer-metrics dd) {
+.public-storefront :is(.storefront-cart-count, .storefront-domain-count, .storefront-project-index, .category-count, .results-count, .product-price, .cart-price-quote-note, .qty-stepper input, .customer-metrics dd) {
   font-variant-numeric: tabular-nums;
 }
 
-.public-storefront :is(.product-price, .storefront-domain-count, .storefront-service-index, .storefront-project-index, .customer-metrics dd) { font-family: var(--font-mono); }
+.public-storefront :is(.product-price, .storefront-domain-count, .storefront-project-index, .customer-metrics dd) { font-family: var(--font-mono); }
 
 .storefront-wrap {
   width: min(1200px, calc(100% - 2 * var(--sf-inset)));
@@ -1735,12 +1735,6 @@ body:has(.storefront-drawer[open]) { overflow: hidden; }
   width: 18px;
   height: 18px;
 }
-.storefront-service-index {
-  font-size: var(--text-caption);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-secondary);
-}
 .storefront-service-link h3 {
   margin: 0;
   font: 600 var(--text-h3)/var(--line-h3) var(--font-sans);
@@ -2405,10 +2399,10 @@ html[data-theme="dark"] .storefront-header[data-custom-logo] .brand {
 .public-storefront :is(.storefront-desktop-nav, .storefront-drawer nav, .storefront-nav-actions, .storefront-button, .storefront-footer, .info-context, .info-jump, .info-related, .request-form, .quotation-form, .career-form, .search-form, .account-form) {
   font-family: var(--font-sans);
 }
-.public-storefront :is(.product-price, .qty-stepper input, .storefront-domain-count, .storefront-service-index, .storefront-project-index, .storefront-cart-count, .category-count, .results-count, .customer-metrics dd) {
+.public-storefront :is(.product-price, .qty-stepper input, .storefront-domain-count, .storefront-project-index, .storefront-cart-count, .category-count, .results-count, .customer-metrics dd) {
   font-variant-numeric: tabular-nums;
 }
-.public-storefront :is(.product-price, .storefront-domain-count, .storefront-service-index, .storefront-project-index, .customer-metrics dd) { font-family: var(--font-mono); }
+.public-storefront :is(.product-price, .storefront-domain-count, .storefront-project-index, .customer-metrics dd) { font-family: var(--font-mono); }
 .public-storefront .storefront-section { padding-block: var(--space-section); }
 
 /* Account menu and sign-out confirmation. */
@@ -2612,27 +2606,33 @@ html[data-theme="dark"] .public-storefront .storefront-top-catalog-grid .storefr
 /* Services: editorial image banners and a three-up carousel with header controls. */
 .public-storefront .storefront-hscroll-services .storefront-hscroll-item { flex: 0 0 calc((100% - 32px) / 3); min-width: 0; }
 .public-storefront .storefront-hscroll-services .storefront-hscroll-list { width: 100%; min-width: 100%; }
-.public-storefront .storefront-service-card { height: 100%; border-radius: 16px; transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.public-storefront .storefront-service-card { display: flex; height: auto; overflow: hidden; border-radius: 16px; transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
 .public-storefront .storefront-service-card:is(:hover, :focus-within) { transform: translateY(-2px); border-color: var(--ui-primary); box-shadow: var(--sf-shadow-hover); }
-.public-storefront .storefront-service-link { gap: 12px; padding: 16px; }
-.public-storefront .storefront-service-visual { position: relative; isolation: isolate; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-primary-tint); }
+.public-storefront .storefront-service-link { width: 100%; gap: 0; padding: 0; }
+.public-storefront .storefront-service-copy { display: flex; flex: 1; flex-direction: column; padding: 20px; }
+.public-storefront .storefront-service-visual { position: relative; isolation: isolate; width: 100%; aspect-ratio: 16 / 10; flex-shrink: 0; overflow: hidden; background: var(--ui-primary-tint); }
 .public-storefront .storefront-service-visual img { z-index: -1; object-fit: cover; transition: transform 240ms ease; }
 .public-storefront .storefront-service-card:hover .storefront-service-visual img { transform: scale(1.035); }
-.public-storefront .storefront-service-visual-shade { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-primary) 8%, transparent), color-mix(in srgb, var(--ui-primary) 35%, transparent)); pointer-events: none; }
-.public-storefront .storefront-service-index { position: absolute; z-index: 2; top: 12px; left: 12px; padding: 7px 11px; border: 1px solid color-mix(in srgb, var(--ui-surface) 46%, transparent); border-radius: 9999px; background: color-mix(in srgb, var(--ui-primary) 77%, transparent); color: var(--ui-on-primary); font-size: var(--text-caption); font-weight: 700; backdrop-filter: blur(10px); }
-.public-storefront .storefront-service-link h3 { display: -webkit-box; min-height: 2.6em; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.public-storefront .storefront-service-desc { min-height: 4.8em; }
-.public-storefront .storefront-service-cta { padding-top: 10px; color: var(--ui-primary); }
-.public-storefront .storefront-hscroll-services .storefront-hscroll-header { align-items: flex-end; }
-.public-storefront .storefront-hscroll-services .storefront-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
+.public-storefront .storefront-service-link h3 { min-height: 2.7em; line-height: 1.35; }
+.public-storefront .storefront-service-desc { margin-top: 8px; }
+.public-storefront .storefront-service-cta { padding-top: 20px; color: var(--ui-primary); }
+.public-storefront .storefront-hscroll-services .storefront-hscroll-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 24px; }
+.public-storefront .storefront-hscroll-services .storefront-section-head { display: contents; }
 .public-storefront .storefront-hscroll-services .storefront-section-head > div { min-width: 0; }
+.public-storefront .storefront-hscroll-services .storefront-section-link { justify-self: start; padding-inline: 0; }
+.public-storefront .storefront-hscroll-services .storefront-hscroll-track { padding-block: 4px 8px; scrollbar-width: none; }
+.public-storefront .storefront-hscroll-services .storefront-hscroll-track::-webkit-scrollbar { display: none; }
+.public-storefront .storefront-hscroll-services .storefront-hscroll-btn { width: 44px; height: 44px; }
+.public-storefront .storefront-hscroll-services .storefront-hscroll-btn:disabled { opacity: 0.4; cursor: default; }
+.public-storefront .storefront-hscroll-services .storefront-hscroll-btn:disabled:hover { border-color: var(--ui-border); background: var(--ui-surface); }
 @media (min-width: 768px) and (max-width: 1023px) {
   .public-storefront .storefront-hscroll-services .storefront-hscroll-item { flex-basis: calc((100% - 16px) / 2); }
 }
 @media (width < 768px) {
-  .public-storefront .storefront-hscroll-services .storefront-hscroll-item { flex-basis: min(100%, 370px); }
-  .public-storefront .storefront-hscroll-services .storefront-section-head { align-items: flex-start; flex-direction: column; }
-  .public-storefront .storefront-hscroll-services .storefront-hscroll-header { align-items: flex-end; }
+  .public-storefront .storefront-hscroll-services .storefront-hscroll-item { flex-basis: calc(100% - 24px); }
+  .public-storefront .storefront-service-copy { padding: 16px; }
+  .public-storefront .storefront-hscroll-services .storefront-hscroll-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px 12px; }
+  .public-storefront .storefront-hscroll-services .storefront-section-head > div { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .public-storefront .storefront-domain-card,
