@@ -1,6 +1,6 @@
 "use client";
 import dynamic from 'next/dynamic';
-import {useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import {Dashboard, type LiveDashboardData} from './dashboard';
 import {WorkspaceKpiSkeleton} from './workspace-skeleton';
 import type {RequestRow} from './live-requests';
@@ -66,10 +66,19 @@ export function ConnectedContent({actor,section,notify,locale,initialDashboard,i
 function ConnectedDashboard({actor,initialDashboard}:{actor:AccessProfile;initialDashboard?:LiveDashboardData}){
  const [days,setDays]=useState('30'),[exportError,setExportError]=useState('');
  const remote=useRemote<LiveDashboardData>('dashboard?days='+days,initialDashboard?{path:'dashboard?days=30',data:initialDashboard}:undefined);
- const requestsRemote=useRemote<RequestRow[]>(hasAccess(actor,'requests.view')?'requests?page=1':null);
- if(remote.error)return <section className="a-panel a-panel-pad" role="alert"><h2>Dashboard unavailable</h2><p>{remote.error}</p><div className="a-register-actions"><Button secondary onClick={remote.reload}>Retry</Button></div></section>;
+ const requestsRemote=useRemote<RequestRow[]>(hasAccess(actor,'requests.view')?'requests?page=1&active=true':null);
+ const {reload:reloadDashboard}=remote,{reload:reloadRequests}=requestsRemote;
+ const refresh=useCallback(()=>{reloadDashboard();reloadRequests();},[reloadDashboard,reloadRequests]);
+ useEffect(()=>{
+  const refreshVisible=()=>{if(document.visibilityState==='visible')refresh();};
+  const timer=window.setInterval(refreshVisible,30000);
+  window.addEventListener('focus',refreshVisible);
+  document.addEventListener('visibilitychange',refreshVisible);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',refreshVisible);document.removeEventListener('visibilitychange',refreshVisible);};
+ },[refresh]);
+ if(remote.error)return <section className="a-panel a-panel-pad" role="alert"><h2>Dashboard unavailable</h2><p>{remote.error}</p><div className="a-register-actions"><Button secondary onClick={refresh}>Retry</Button></div></section>;
  if(!remote.data)return <div role="status"><span className="a-sr">Loading business overview…</span><WorkspaceKpiSkeleton/></div>;
- return <><section className="a-section-tools"><label>Revenue period<select name="days" aria-label="Revenue period" value={days} onChange={e=>setDays(e.target.value)}>{['7','30','90'].map(d=><option key={d} value={d}>Last {d} days</option>)}</select></label>{hasAccess(actor,'reports.export')&&<Button secondary onClick={()=>void fetch('/api/admin/reports?days='+days+'&format=csv').then(async response=>{if(!response.ok)throw Error('Report export unavailable');download('aia-recorded-revenue.csv',await response.text(),'text/csv;charset=utf-8');}).catch(()=>setExportError('Report export failed. Check your permission or retry.'))}>Export recorded revenue CSV</Button>}</section>{exportError&&<p role="alert">{exportError}</p>}<Dashboard actor={actor} liveRequests={requestsRemote.data||[]} requestsLoading={requestsRemote.loading} requestsError={requestsRemote.error} navigate={(id,query)=>{if(canOpenModule(actor,id)){const kind=['quotations','quotation-register'].includes(id)?'quotation':['memo-studio','sales-memos'].includes(id)?'memo':id==='invoices'?'invoice':'';const target=kind?'sales-documents':id;const params=new URLSearchParams((query||'').replace(/^\?/,''));if(kind)params.set('kind',kind);history.pushState({},'',`/admin/${target}${params.size?`?${params}`:''}`);dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);}}} dataset={{sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]}} products={[]} live={remote.data}/></>;
+ return <><section className="a-section-tools"><label>Revenue period<select name="days" aria-label="Revenue period" value={days} onChange={e=>setDays(e.target.value)}>{['7','30','90'].map(d=><option key={d} value={d}>Last {d} days</option>)}</select></label><Button secondary disabled={remote.loading||requestsRemote.loading} onClick={refresh}>{remote.loading||requestsRemote.loading?'Refreshing…':'Refresh dashboard'}</Button><span className="a-support">Refreshes every 30 seconds while visible.</span>{hasAccess(actor,'reports.export')&&<Button secondary onClick={()=>void fetch('/api/admin/reports?days='+days+'&format=csv').then(async response=>{if(!response.ok)throw Error('Report export unavailable');download('aia-recorded-revenue.csv',await response.text(),'text/csv;charset=utf-8');}).catch(()=>setExportError('Report export failed. Check your permission or retry.'))}>Export recorded revenue CSV</Button>}</section>{exportError&&<p role="alert">{exportError}</p>}<Dashboard actor={actor} liveRequests={requestsRemote.data||[]} requestsLoading={requestsRemote.loading} requestsError={requestsRemote.error} navigate={(id,query)=>{if(canOpenModule(actor,id)){const kind=['quotations','quotation-register'].includes(id)?'quotation':['memo-studio','sales-memos'].includes(id)?'memo':id==='invoices'?'invoice':'';const target=kind?'sales-documents':id;const params=new URLSearchParams((query||'').replace(/^\?/,''));if(kind)params.set('kind',kind);history.pushState({},'',`/admin/${target}${params.size?`?${params}`:''}`);dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);}}} dataset={{sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]}} products={[]} live={remote.data}/></>;
 }
 function Audit(){const remote=useRemote<{id:string;action:string;entityType:string;createdAt:string}[]>('audit');return <section className="a-panel a-panel-pad"><h2>Audit history</h2>{remote.error&&<p role="alert">{remote.error}</p>}{remote.data&&remote.data.length>0&&<ul className="a-record-list a-activity-list">{remote.data.map(r=><li key={r.id}><span><strong>{r.action}</strong> · {r.entityType}</span><span className="a-activity-meta">{new Date(r.createdAt).toLocaleString()}</span></li>)}</ul>}{!remote.loading&&!remote.data?.length&&<p className="a-support">No audit records available.</p>}</section>;}
 function Content({section,actor,notify}:{section:string;actor:AccessProfile;notify:(s:string)=>void}){

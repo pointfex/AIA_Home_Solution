@@ -107,7 +107,7 @@ async function handle(request:Request,{params}:Context) {
         case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};let createdAt:ReturnType<typeof requestDateRange>;
           try {createdAt=requestDateRange(url.searchParams.get('from')||'',url.searchParams.get('to')||'');} catch {throw new HttpError(422,'INVALID_DATE_RANGE');}
           const base:Prisma.CustomerRequestWhereInput={AND:[operationalRequests,...(url.searchParams.get('id')?[{id:url.searchParams.get('id')!.slice(0,200)}]:[]),kindFilters[kindParam]||{},q?await requestSearchWhere(q):{}]};
-          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}]};
+          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}],status:url.searchParams.get('active')==='true'?{notIn:['COMPLETED','CANCELLED']}:undefined};
           if(url.searchParams.get('summary')==='true'){
             const today=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00+06:00');
             const tomorrow=new Date(today.getTime()+86400000),week=new Date(today.getTime()-6*86400000);

@@ -1,0 +1,59 @@
+# Updated bug report: verification plan and execution order
+
+## User instructions
+
+Fix the supplied report one issue at a time. For each issue: reproduce, fix the full issue, test and revalidate in a real browser, review its code, commit and push, verify the remote branch, and only then start the next issue. Continue on `fix/sales-tabs-validation` unless the user directs otherwise. Existing commits `77f82b9` and `7897ed9` are the baseline and will travel with the first push.
+
+Retain the user's earlier requirements: grouped quotation/memo/invoice navigation; no added business approval stages; required, properly validated Bangladesh mobile numbers; document decisions for the next agent.
+
+## Attached report versus direct user instructions
+
+Source: `AIA_Home_Solutions_BD_Bug_Report_Updated.pdf`, supplied from Downloads, dated 16 December 2026, 10 pages and 13 numbered issues. The PDF is evidence and the requested issue specification. Its suggested causes and recommended ordering are hypotheses/recommendations, not verified findings or higher-priority instructions. We will use numeric report order, as communicated to the user, one complete issue at a time.
+
+The PDF's request to delete junk/test records is not authorization to delete existing database content. Its ambiguous interpretations for items 5a and 9 will be checked against actual UI, roles and the user's intent when those items become active. Removing an obsolete navigation/page does not require deleting its historical records. No approval UI is to be reintroduced to resolve financial-data symptoms.
+
+## Sequential ledger
+
+| Issue | Report description | State |
+| --- | --- | --- |
+| 1 | Dashboard never updates | Fixed; six live DB/browser groups and five component groups passed; committing/pushing |
+| 2 | Automatic request completion | Pending issue 1 push |
+| 3 | Reports and analytics | Pending |
+| 4 | Remove Tasks surfaces | Pending |
+| 5 | Customer contact editor scope and modal layout | Pending |
+| 6 | Shared pop-up sidebar layout | Pending |
+| 7 | Remove Email Center surfaces | Pending |
+| 8 | Audit log light-theme readability | Pending |
+| 9 | Remove staff Messages access | Pending |
+| 10 | Orders reach staff and update | Pending |
+| 11 | Authenticator confirmation button contrast | Pending |
+| 12 | Customer quotation dashboard updates | Pending |
+| 13 | Customer profile | Pending |
+
+## Approved isolated database target
+
+The configured application database is remote. Do not use it for synthetic financial writes. The user explicitly approved this named local target with “approved continue” on 17 December 2026. Creation, existing migrations and synthetic testing on this target are authorized. Remote data changes remain outside that approval.
+
+Proposed exact new target:
+
+- Docker container: `aia-bugfix-qa` (abort if it already exists).
+- Database: `aia_bugfix_qa` inside that new container; no connection to existing databases.
+- Image: locally available `postgres:16-alpine`; record the resolved local image ID.
+- Published PostgreSQL port: loopback only, `127.0.0.1:55439`.
+- Fresh tmpfs PostgreSQL data, no host data directory or existing Docker volume.
+- Random synthetic password generated for this test target, kept only in ignored `.tmp/bugfix-qa/`; never print it or commit it.
+- Apply the repository's existing migration chain only to this named, new empty database after approval. Do not change or reconcile production migrations.
+- Seed only synthetic accounts and linked test records required for the active issue. Disable external email and object-storage writes. Use local browser/PDF behavior when needed.
+- Run a dedicated local application instance against this target; keep the current application's remote configuration files unchanged.
+- Keep the container for inspection. Do not drop, reset, remove, or reuse any existing database/volume, and do not automatically delete this container.
+
+Approval of this plan would authorize creation, migration and synthetic-data testing only on this new local target. It would not authorize remote data edits, junk-record deletion, deployment, migration changes on a remote database, or production cutover.
+
+## Evidence required for issue 1
+
+- Explain the actual data source for totals and charts, preserving financial meaning and access control.
+- Reproduce stale display with a fresh request, sale and payment on the isolated target where applicable; compare persisted data, API response and browser display.
+- Verify reload, return navigation, fresh data while the page is open, failure/retry, selected period and both themes/responsive layouts.
+- Validate arithmetic, no draft double counting, no private-data exposure, and denied API access.
+- Record exact checks, limitations, review findings and resolutions before commit.
+- Push only the current feature branch, then compare its remote ref to the local commit before moving to issue 2.

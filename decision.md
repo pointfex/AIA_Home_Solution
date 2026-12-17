@@ -108,3 +108,10 @@ AIA_TEST_BASE=http://localhost:3000 node scripts/verify-sales-documents.mjs
 The browser script uses installed Playwright and Chromium (`AIA_TEST_CHROME` can select another executable). It temporarily mounts the real Workspace components under a unique development-only fixture route and removes that route in `finally`. All `/api/admin/**` requests are intercepted with synthetic responses; no browser test request is forwarded to a business API. Local screenshots and results go to ignored `.tmp/sales-validation-review/`. Do not run a production build concurrently with this browser script, or commit a temporary fixture route after an interrupted process.
 
 Browser component integration is not authenticated database-persistence proof. An authenticated workflow against an explicitly approved isolated database remains a separate verification step. No migration, production data write, deployment or remote push is part of this change.
+
+
+## Updated report execution (new user request)
+
+The user subsequently supplied `AIA_Home_Solutions_BD_Bug_Report_Updated.pdf` and explicitly requires one entire issue to be reproduced, fixed, browser-tested, revalidated, reviewed, committed and pushed before starting the next. This supersedes the earlier no-push scope for the ongoing bug-report work. Continue on the current feature branch, never push `main` implicitly.
+
+The active issue is **1 — Dashboard never updates**. The numbered queue and exact isolated-test approval plan are in [docs/bugfix/verification-plan.md](docs/bugfix/verification-plan.md); reproduction, findings and progress are in [docs/bugfix/01-dashboard.md](docs/bugfix/01-dashboard.md). Issue 2 has not started. The user approved the named isolated local target on 17 December 2026. Its existing migrations and synthetic tests have run successfully; no remote business data was mutated.

@@ -518,7 +518,7 @@ export function Dashboard({
                 </div>
                 <div className="a-quote-requests-head-actions">
                   <span className="a-badge a-quote-count">
-                    {(live ? pendingLiveRequests : pendingDemoRequests).length}{" "}
+                    {live ? live.requests ?? pendingLiveRequests.length : pendingDemoRequests.length}{" "}
                     pending
                   </span>
                   {canOpenRequests && (
