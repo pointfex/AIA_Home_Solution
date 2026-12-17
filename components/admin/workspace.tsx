@@ -59,7 +59,7 @@ const RolesManager = dynamic(() => import("./roles-manager").then((m) => m.Roles
 const MemoStudio = dynamic(() => import("./memo-studio").then((m) => m.MemoStudio), { loading: PanelLoading });
 const ConnectedContent = dynamic(() => import("./connected-workspace").then((m) => m.ConnectedContent), { loading: PanelLoading });
 const sidebarGroupDefinitions = [
-  { id: "overview", label: "Overview", icon: "dashboard", modules: ["dashboard", "tasks", "notifications", "activities"], subgroups: [] },
+  { id: "overview", label: "Overview", icon: "dashboard", modules: ["dashboard", "notifications", "activities"], subgroups: [] },
   { id: "sales-finance", label: "Sales & Finance", icon: "wallet", modules: ["customers", "requests", "sales-documents", "quotation-register", "sales-memos", "invoices", "returns", "consultations", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"], subgroups: [
     { label: "Customers & Leads", modules: ["customers", "requests", "consultations"] },
     { label: "Billing & Accounts", modules: ["sales-documents", "quotation-register", "sales-memos", "invoices", "returns", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"] },
@@ -210,7 +210,6 @@ export function Workspace({
   }
   function sidebarModuleIcon(module: typeof active) {
     const icons: Partial<Record<typeof active.id, typeof active.icon>> = {
-      tasks: "clipboard",
       customers: "users",
       requests: "mail",
       "quotation-register": "file",

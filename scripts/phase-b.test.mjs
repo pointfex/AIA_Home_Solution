@@ -398,3 +398,8 @@ test('out-of-stock products cannot accept requests, including excessive or dupli
  assert.equal(hasRequestStock('8',5+5),false);
  assert.equal(hasRequestStock('8',0),false);
 });
+
+test('Retired Tasks cannot appear in navigation or open as a module',()=>{
+ const root={id:'unit-root',active:true,root:true,customerOnly:false,roles:[],allowed:[],denied:[]};
+ assert(!canOpenModule(root,'tasks'));assert(!workspaceModules.some(module=>module.id==='tasks'));
+});

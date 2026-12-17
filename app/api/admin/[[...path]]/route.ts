@@ -42,6 +42,7 @@ async function handle(request:Request,{params}:Context) {
     if(identity.customerOnly)throw new HttpError(403,"PERMISSION_DENIED");
     if(identity.kind==="STAFF"&&(request.method!=="GET"||!["me","requests","sales"].includes(resource)))throw new HttpError(403,"PERMISSION_DENIED");
     if(resource==="me"&&request.method==="GET")return Response.json(identity,{headers:privateHeaders});
+    if(resource==='tasks')throw new HttpError(404,'MODULE_REMOVED');
     if(resource==='dashboard'){
       if(request.method!=='GET'||id)throw new HttpError(405,'READ_ONLY_DASHBOARD');
       const actor=identity;
@@ -50,7 +51,7 @@ async function handle(request:Request,{params}:Context) {
     }
     if(resource==='notifications'){
       if(action||!['GET','PATCH'].includes(request.method))throw new HttpError(405,'METHOD_REJECTED');
-      const actor=identity;const notificationKinds=[...(hasAccess(actor,'tasks.view')?[{kind:{startsWith:'Task assigned or updated:'}}]:[]),...(hasAccess(actor,'requests.view')?[{NOT:{kind:{startsWith:'Task assigned or updated:'}}}]:[])];if(!notificationKinds.length)throw new HttpError(403,'PERMISSION_DENIED');
+      const actor=identity;const notificationKinds=hasAccess(actor,'requests.view')?[{NOT:{kind:{startsWith:'Task assigned or updated:'}}}]:[];if(!notificationKinds.length)throw new HttpError(403,'PERMISSION_DENIED');
       if(request.method==='GET'){if(id)throw new HttpError(404,'UNKNOWN_NOTIFICATION_ROUTE');const notifications=await prisma.notification.findMany({where:{userId:actor.id,OR:notificationKinds},select:{id:true,kind:true,readAt:true,createdAt:true},orderBy:{createdAt:'desc'},take:100});return Response.json(actor.root?notifications:redactIdentities(notifications,await privateIdentityEmails(prisma)),{headers:privateHeaders});}
       requireOrigin(request);z.object({read:z.literal(true)}).strict().parse(await jsonBody(request));if(!id)throw new HttpError(422,'NOTIFICATION_ID_REQUIRED');const changed=await prisma.notification.updateMany({where:{id,userId:actor.id,OR:notificationKinds},data:{readAt:new Date()}});if(!changed.count)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');return Response.json({saved:true},{headers:privateHeaders});
     }

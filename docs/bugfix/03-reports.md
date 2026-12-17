@@ -1,6 +1,6 @@
 # Issue 3 — Reports and analytics
 
-Status: verified and reviewed; publishing pending. Baseline: `0e64692`, pushed and remote-verified before starting.
+Status: complete; pushed `a9347575df7b61df07a2015d200331bf6de1ec4b`, exact remote SHA verified. Baseline: `0e64692`, pushed and remote-verified before starting.
 
 The report's page 4 asks for sales/payments by date range, outstanding balances, request and quotation funnels by type/status, customer activity, and CSV or PDF exports. Existing product/service/customer/quotation/inventory/staff reports were traced through UI, API, permission policy and SQL. They were present, but date ranges and several requested reports were missing. Real-browser baseline `/admin/exports` had no date inputs; `reports?kind=sales&from=...&to=...` returned 404 (local evidence `bug-03-before.log`).
 
