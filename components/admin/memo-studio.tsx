@@ -8,6 +8,7 @@ import {
   emptyMemo,
   paymentSummary,
   quotationToMemo,
+  memoFieldErrors,
   validateMemo,
   type SalesDraft,
   type PaymentEntry,
@@ -67,12 +68,21 @@ export function MemoStudio({
     };
   };
 }) {
-  const [source, setSource] = useState(dataset.quotations[0]?.id || ""),
+  const [source, setSource] = useState(dataset.quotations.find(q => q.status !== "DRAFT")?.id || ""),
     [previewMode, setPreviewMode] = useState("draft"),
     [showCatalog, setShowCatalog] = useState(() => draft.items.length === 0);
   const [paymentAmount, setPaymentAmount] = useState(""),
     [method, setMethod] = useState<PaymentEntry["method"]>("CASH"),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [paymentAttempted, setPaymentAttempted] = useState(false),
+    [attemptedSave, setAttemptedSave] = useState(false);
+  const fieldErrors = memoFieldErrors(draft);
+  const fieldError = (key: string, immediate = false) =>
+    attemptedSave || immediate ? fieldErrors[key] : undefined;
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+  const numericErrors = Object.keys(fieldErrors).some((key) =>
+    /(?:quantity|unitPrice|discount|taxPercent|charges)$/.test(key),
+  );
   const titles = {
     MEMO: "Sales memo",
     INVOICE: "Invoice",
@@ -111,6 +121,13 @@ export function MemoStudio({
       summary = null;
     }
   }
+  const paymentAmountError = !paymentAmount.trim()
+    ? "Enter a payment amount."
+    : (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(paymentAmount) || Number(paymentAmount) <= 0)
+    ? "Payment amount must be greater than zero, with at most 2 decimal places."
+    : paymentAmount && summary && Number(paymentAmount) > Number(summary.balance)
+      ? "Payment cannot exceed the remaining balance."
+      : "";
   function addLine(description = "", code = "", unit = "pcs", unitPrice = "0") {
     setDraft({
       ...draft,
@@ -128,6 +145,8 @@ export function MemoStudio({
     });
   }
   function recordPayment() {
+    setPaymentAttempted(true);
+    if (paymentAmountError) { setError(paymentAmountError); return; }
     try {
       const payment: PaymentEntry = {
         id: `DEMO-PAY-${crypto.randomUUID()}`,
@@ -141,6 +160,7 @@ export function MemoStudio({
       paymentSummary(calculateQuote(draft).total, [...draft.payments, payment]);
       setDraft({ ...draft, payments: [...draft.payments, payment] });
       setPaymentAmount("");
+      setPaymentAttempted(false);
       setError("");
       notify(
         "Demonstration payment added locally. No money was collected or transferred.",
@@ -150,6 +170,16 @@ export function MemoStudio({
     }
   }
   function save() {
+    setAttemptedSave(true);
+    if (hasFieldErrors) {
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>(".a-editor-fields [aria-invalid='true'], .a-memo-items-error");
+        first?.focus?.();
+        first?.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
+    setError("");
     if(connected){connected.save();return;}
     try {
       validateMemo(draft);
@@ -185,6 +215,7 @@ export function MemoStudio({
           <Button
             secondary
             onClick={() => {
+              setAttemptedSave(false);
               if (connected) {
                 connected.onNew();
                 return;
@@ -206,6 +237,9 @@ export function MemoStudio({
           </Button>
         </div>
       </div>
+      {attemptedSave && hasFieldErrors && (
+        <div className="a-validation a-memo-validation-summary" role="alert">Fix the highlighted fields before saving.</div>
+      )}
       {!connected&&<section className="a-conversion-bar">
         <div>
           <Icon name="swap" />
@@ -223,6 +257,7 @@ export function MemoStudio({
           value={source}
           onChange={(e) => setSource(e.target.value)}
         >
+          {!source&&<option value="">No quotations available</option>}
           {dataset.quotations
             .filter((q) => q.status !== "DRAFT")
             .map((q) => (
@@ -233,11 +268,13 @@ export function MemoStudio({
         </select>
         <Button
           secondary
+          disabled={!source}
           onClick={() => {
             const q = dataset.quotations.find((q) => q.id === source);
             if (!q) return;
             setDraft(quotationToMemo(q));
             setError("");
+            setAttemptedSave(false);
             setPreviewMode("draft");
             notify(
               "Quotation copied into a new memo draft. No sale or payment was recorded.",
@@ -256,6 +293,7 @@ export function MemoStudio({
               onClick={() => {
                 setDraft(structuredClone(d));
                 setError("");
+                setAttemptedSave(false);
               }}
             >
               {titles[d.kind]} · {d.client || "Untitled"} · {i + 1}
@@ -287,10 +325,11 @@ export function MemoStudio({
                   <option value="CHALLAN">Delivery challan</option></>}
                 </select>
               </Field>
-              <Field label="Document date">
+              <Field label="Document date" error={fieldError("date")}>
                 <input
                   name="memoDate"
                   type="date"
+                  aria-invalid={Boolean(fieldError("date"))}
                   value={draft.date}
                   onChange={(e) => update("date", e.target.value)}
                 />
@@ -322,51 +361,59 @@ export function MemoStudio({
                   ))}
                 </select>
               </Field>}
-              <Field label="Client / company" wide>
+              <Field label="Client / company" wide error={fieldError("client")}>
                 <input
                   name="memoClient"
+                  aria-invalid={Boolean(fieldError("client"))}
                   value={draft.client}
                   maxLength={200}
                   onChange={(e) => update("client", e.target.value)}
                   placeholder="Customer or external company"
                 />
               </Field>
-              <Field label="Contact person">
+              <Field label="Contact person" error={fieldError("attention")}>
                 <input
                   name="memoAttention"
+                  aria-invalid={Boolean(fieldError("attention"))}
+                  maxLength={160}
                   value={draft.attention}
                   onChange={(e) => update("attention", e.target.value)}
                 />
               </Field>
-              <Field label="Client phone">
+              <Field label="Client phone *" error={fieldError("phone", Boolean(draft.phone))}>
                 <input
                   name="memoPhone"
+                  aria-invalid={Boolean(fieldError("phone", Boolean(draft.phone)))}
                   type="tel"
+                  required
+                  autoComplete="tel"
                   value={draft.phone || ""}
                   maxLength={40}
-                  placeholder="e.g. 01711-000000"
                   onChange={(e) => update("phone", e.target.value)}
                 />
               </Field>
-              <Field label="Client email" wide>
+              <Field label="Client email" wide error={fieldError("email")}>
                 <input
                   name="memoEmail"
                   type="email"
+                  aria-invalid={Boolean(fieldError("email"))}
                   value={draft.email}
                   onChange={(e) => update("email", e.target.value)}
                 />
               </Field>
-              <Field label="Client / site address" wide>
+              <Field label="Client / site address" wide error={fieldError("address")}>
                 <textarea
                   name="memoAddress"
+                  aria-invalid={Boolean(fieldError("address"))}
                   rows={2}
                   value={draft.address}
                   onChange={(e) => update("address", e.target.value)}
                 />
               </Field>
-              <Field label="Project / site" wide>
+              <Field label="Project / site" wide error={fieldError("project")}>
                 <input
                   name="memoProject"
+                  aria-invalid={Boolean(fieldError("project"))}
                   value={draft.project}
                   onChange={(e) => update("project", e.target.value)}
                 />
@@ -411,6 +458,7 @@ export function MemoStudio({
                 Click &ldquo;Add to quote&rdquo; on any product above, or add a custom item below.
               </Empty>
             )}
+            {fieldError("items") && <p className="a-memo-items-error" role="alert" tabIndex={-1}>{fieldError("items")}</p>}
             <div className="a-lines">
               {draft.items.map((item, i) => {
                 let rowTotal: string | null = null;
@@ -442,9 +490,10 @@ export function MemoStudio({
                       <Icon name="close" />
                     </button>
                   </header>
-                  <Field label={`Memo item ${i + 1} description`} wide>
+                  <Field label={`Memo item ${i + 1} description`} wide error={fieldError(`items.${item.id}.description`)}>
                     <textarea
                       name={`memo-item-${i}-description`}
+                      aria-invalid={Boolean(fieldError(`items.${item.id}.description`))}
                       rows={2}
                       maxLength={4000}
                       value={item.description}
@@ -461,9 +510,10 @@ export function MemoStudio({
                     />
                   </Field>
                   <div className="a-line-fields">
-                    <Field label={`Item ${i + 1} Quantity`}>
+                    <Field label={`Item ${i + 1} Quantity`} error={fieldError(`items.${item.id}.quantity`, true)}>
                       <input
                         name={`memo-item-${i}-quantity`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.quantity`, true))}
                         value={item.quantity}
                         inputMode="decimal"
                         placeholder="1"
@@ -480,16 +530,18 @@ export function MemoStudio({
                             ...draft,
                             items: draft.items.map((l) =>
                               l.id === item.id
-                                ? { ...l, quantity: blurNormalizeDecimal(e.target.value, "1", 4) }
+                                ? { ...l, quantity: blurNormalizeDecimal(e.target.value, e.target.value, 4) }
                                 : l,
                             ),
                           })
                         }
                       />
                     </Field>
-                    <Field label={`Item ${i + 1} Unit`}>
+                    <Field label={`Item ${i + 1} Unit`} error={fieldError(`items.${item.id}.unit`)}>
                       <input
                         name={`memo-item-${i}-unit`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.unit`))}
+                        maxLength={20}
                         value={item.unit}
                         onChange={(e) =>
                           setDraft({
@@ -501,9 +553,10 @@ export function MemoStudio({
                         }
                       />
                     </Field>
-                    <Field label={`Item ${i + 1} Unit price · BDT`}>
+                    <Field label={`Item ${i + 1} Unit price · BDT`} error={fieldError(`items.${item.id}.unitPrice`, true)}>
                       <input
                         name={`memo-item-${i}-unitPrice`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.unitPrice`, true))}
                         value={item.unitPrice}
                         inputMode="decimal"
                         placeholder="0"
@@ -520,16 +573,18 @@ export function MemoStudio({
                             ...draft,
                             items: draft.items.map((l) =>
                               l.id === item.id
-                                ? { ...l, unitPrice: blurNormalizeDecimal(e.target.value, "0", 2) }
+                                ? { ...l, unitPrice: blurNormalizeDecimal(e.target.value, e.target.value, 2) }
                                 : l,
                             ),
                           })
                         }
                       />
                     </Field>
-                    <Field label={`Item ${i + 1} Code`}>
+                    <Field label={`Item ${i + 1} Code`} error={fieldError(`items.${item.id}.code`)}>
                       <input
                         name={`memo-item-${i}-code`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.code`))}
+                        maxLength={100}
                         value={item.code}
                         onChange={(e) =>
                           setDraft({
@@ -568,46 +623,52 @@ export function MemoStudio({
               <span className="a-badge">BDT</span>
             </header>
             <div className="a-form-grid">
-              <Field label={`Discount · fixed BDT${total ? ` (max ${money(total.subtotal)})` : ""}`}>
+              <Field label={`Discount · fixed BDT${total ? ` (max ${money(total.subtotal)})` : ""}`} error={fieldError("discount", true)}>
                 <input
                   name="memo-discount"
+                  aria-invalid={Boolean(fieldError("discount", true))}
                   inputMode="decimal"
                   placeholder="0"
                   value={draft.discount}
                   onChange={(e) => update("discount", e.target.value)}
-                  onBlur={(e) => update("discount", blurNormalizeDecimal(e.target.value, "0", 2))}
+                  onBlur={(e) => update("discount", blurNormalizeDecimal(e.target.value, e.target.value, 2))}
                 />
               </Field>
-              <Field label="Tax percentage (%)">
+              <Field label="Tax percentage (%)" error={fieldError("taxPercent", true)}>
                 <input
                   name="memo-taxPercent"
+                  aria-invalid={Boolean(fieldError("taxPercent", true))}
                   inputMode="decimal"
                   placeholder="0"
                   value={draft.taxPercent}
                   onChange={(e) => update("taxPercent", e.target.value)}
-                  onBlur={(e) => update("taxPercent", blurNormalizeDecimal(e.target.value, "0", 2))}
+                  onBlur={(e) => update("taxPercent", blurNormalizeDecimal(e.target.value, e.target.value, 2))}
                 />
               </Field>
-              <Field label="Service / delivery charges · BDT">
+              <Field label="Service / delivery charges · BDT" error={fieldError("charges", true)}>
                 <input
                   name="memo-charges"
+                  aria-invalid={Boolean(fieldError("charges", true))}
                   inputMode="decimal"
                   placeholder="0"
                   value={draft.charges}
                   onChange={(e) => update("charges", e.target.value)}
-                  onBlur={(e) => update("charges", blurNormalizeDecimal(e.target.value, "0", 2))}
+                  onBlur={(e) => update("charges", blurNormalizeDecimal(e.target.value, e.target.value, 2))}
                 />
               </Field>
-              <Field label="Issuer / prepared by">
+              <Field label="Issuer / prepared by" error={fieldError("issuer")}>
                 <input
                   name="memoIssuer"
+                  aria-invalid={Boolean(fieldError("issuer"))}
+                  maxLength={160}
                   value={draft.issuer}
                   onChange={(e) => update("issuer", e.target.value)}
                 />
               </Field>
-              <Field label="Terms & conditions" wide>
+              <Field label="Terms & conditions" wide error={fieldError("terms")}>
                 <textarea
                   name="memoTerms"
+                  aria-invalid={Boolean(fieldError("terms"))}
                   rows={3}
                   maxLength={4000}
                   placeholder="Write standard terms & conditions for quotations, sales memos, and invoices…"
@@ -615,18 +676,20 @@ export function MemoStudio({
                   onChange={(e) => update("terms", e.target.value)}
                 />
               </Field>
-              <Field label="Payment terms" wide>
+              <Field label="Payment terms" wide error={fieldError("paymentTerms")}>
                 <textarea
                   name="memoPaymentTerms"
+                  aria-invalid={Boolean(fieldError("paymentTerms"))}
                   rows={2}
                   maxLength={2000}
                   value={draft.paymentTerms}
                   onChange={(e) => update("paymentTerms", e.target.value)}
                 />
               </Field>
-              <Field label="Delivery & installation" wide>
+              <Field label="Delivery & installation" wide error={fieldError("deliveryTerms")}>
                 <textarea
                   name="memoDeliveryTerms"
+                  aria-invalid={Boolean(fieldError("deliveryTerms"))}
                   rows={2}
                   maxLength={2000}
                   value={draft.deliveryTerms}
@@ -659,9 +722,10 @@ export function MemoStudio({
                   </div>
                 </div>
               )}
-              <Field label="Memo notes" wide>
+              <Field label="Memo notes" wide error={fieldError("notes")}>
                 <textarea
                   name="memoNotes"
+                  aria-invalid={Boolean(fieldError("notes"))}
                   rows={2}
                   value={draft.notes}
                   onChange={(e) => update("notes", e.target.value)}
@@ -698,12 +762,13 @@ export function MemoStudio({
               </div>
             )}
             <div className="a-form-grid">
-              <Field label="Demo payment amount">
+              <Field label="Demo payment amount" error={paymentAttempted || paymentAmount ? paymentAmountError : undefined}>
                 <input
                   name="memoDemoPaymentAmount"
+                  aria-invalid={Boolean((paymentAttempted || paymentAmount) && paymentAmountError)}
                   inputMode="decimal"
                   value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  onChange={(e) => { setPaymentAmount(e.target.value); setError(""); }}
                 />
               </Field>
               <Field label="Demo payment method">
@@ -812,6 +877,9 @@ export function MemoStudio({
             <div className="a-validation-inline" role="alert">
               {validation}
             </div>
+          )}
+          {!validation && numericErrors && html && (
+            <div className="a-validation-inline" role="status">Preview uses temporary values until the highlighted numbers are corrected.</div>
           )}
           {html ? (
             <DocumentPreview

@@ -7,7 +7,7 @@ import {formatAdminError} from '@/lib/admin/format-error';
 import {requestToQuotation} from '@/lib/business/request-inbox';
 import {calculateQuote,money} from '@/lib/business/finance';
 import {emptyQuotation,renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
-import {emptyMemo,type SalesDraft} from '@/lib/business/sales';
+import {commercialFieldErrors,emptyMemo,memoFieldErrors,type SalesDraft} from '@/lib/business/sales';
 import type {CompanySnapshot} from '@/lib/business/company-settings';
 import {QuotationEditor,type QuotationCatalogItem} from './quotation-editor';
 import {MemoStudio} from './memo-studio';
@@ -71,6 +71,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const [requestPage,setRequestPage]=useState(1),[chosenRequest,setChosenRequest]=useState<RequestRow|null>(null);
  const requestMatches=useRemote<RequestRow[]>(hasAccess(actor,'requests.view')?`requests?page=${requestPage}&q=${encodeURIComponent(requestLookupTerm)}`:null);
  const [savedModal,setSavedModal]=useState<{id:string;number:string;revision?:number;client:string;total:string}|null>(null);
+ const [editorKey,setEditorKey]=useState(0);
  const [unsaved,setUnsaved]=useState(false);
  useEffect(()=>{
   if(!unsaved)return;
@@ -79,7 +80,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   return ()=>window.removeEventListener('beforeunload',warn);
  },[unsaved]);
  const savedDialog=useDialogFocus(!!savedModal);
- const listQuery=searchTerm?`${resource}?page=${page}&q=${encodeURIComponent(searchTerm)}`:`${resource}?page=${page}`;
+ const documentKind=section==='invoices'?'INVOICE':section==='sales-memos'?'MEMO':'';
+ const listQuery=`${resource}?page=${page}${documentKind?`&kind=${documentKind}`:''}${searchTerm?`&q=${encodeURIComponent(searchTerm)}`:''}`;
  const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot & {stamp:string}>(`${resource}/context`);
  const sourcesQuery=!quotation&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
  const sources=useRemote<RecordRow[]>(sourcesQuery);
@@ -154,8 +156,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   }
   setHtml(renderDraftPdf(row));
  }
- function reset(q?:QuotationDraft|SalesDraft){setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
- function open(row:RecordRow){const v=row.versions[0];setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function reset(q?:QuotationDraft|SalesDraft){setEditorKey(key=>key+1);setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function open(row:RecordRow){const v=row.versions[0];setEditorKey(key=>key+1);setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
  function replaceDraft(action:()=>void|Promise<void>){
   if(busy)return;
   if(!unsaved){void action();return;}
@@ -207,15 +209,13 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  async function refresh(id:string,withPdf=false){const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(id)}`);if(rows[0]){open(rows[0]);if(withPdf)await loadDocumentationPdf(rows[0]);}}
  async function save(){
   const activeDoc=quotation?draft:memo;
-  if(!activeDoc.client.trim()){notify('Please enter a Client / organization name before saving.');return;}
-  if(!activeDoc.items.length){notify('Add at least one line item (from Catalog or Add custom line) before saving.');return;}
-  if(activeDoc.items.some(i=>!i.description.trim())){notify('Every line item needs a description before saving.');return;}
-  if(quotation&&activeDoc.validUntil&&activeDoc.date&&activeDoc.validUntil<activeDoc.date){notify('Valid until date cannot be earlier than the document date.');return;}
+  const errors=quotation?commercialFieldErrors(draft,true):memoFieldErrors(memo);
+  if(Object.keys(errors).length){notify(Object.values(errors)[0]);return;}
   let savedTotal='';
   try{savedTotal=money(calculateQuote(activeDoc).total);}catch(e){notify((e as Error).message||'Check line item quantities, prices, discount, tax, and charges.');return;}
   await work(async()=>{
    const savedClientName=activeDoc.client.trim();
-   const result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:quoteFields(memo),issuer:memo.issuer});
+   const result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:{...quoteFields(memo),validUntil:''},issuer:memo.issuer});
    if(view==='prepare'){
     const rows=await api<RecordRow[]>(`${resource}?id=${encodeURIComponent(result.id)}`);
     const row=rows[0];
@@ -521,8 +521,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    onReset:resetToDefaultTerms,
   };
   return quotation
-   ?<QuotationEditor quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
-   :<MemoStudio draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
+   ?<QuotationEditor key={editorKey} quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
+   :<MemoStudio key={editorKey} draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
  })()}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useId,useState} from 'react';
 import {amount as cents,decimal} from '@/lib/business/finance';
+import {paymentFormErrors} from '@/lib/business/sales';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatAdminError} from '@/lib/admin/format-error';
 import {LiveDelivery,type FulfilmentSale} from './live-delivery';
@@ -33,7 +34,27 @@ export function LiveOperations({actor,section,notify}:Props){
  const stockDialog=useDialogFocus(stockOpen),stockTitle=useId();
  const [deliverySale,setDeliverySale]=useState<FulfilmentSale|null>(null);
  const [name,setName]=useState(''),[customer,setCustomer]=useState<OperationalRow|null>(null),[productId,setProductId]=useState(''),[delta,setDelta]=useState(''),[reason,setReason]=useState(''),[saleId,setSaleId]=useState(''),[methodId,setMethodId]=useState(''),[amount,setAmount]=useState(''),[externalRef,setExternalRef]=useState(''),[busy,setBusy]=useState(false),[methodCode,setMethodCode]=useState('CASH'),[methodLabel,setMethodLabel]=useState('');
+ const [paymentAttempted,setPaymentAttempted]=useState(false);
+ const [methodAttempted,setMethodAttempted]=useState(false);
+ const paymentErrors=paymentFormErrors({saleId,methodId,amount,externalRef});
+ const paymentError=(key:keyof typeof paymentErrors)=>paymentAttempted||key==='amount'&&!!amount?paymentErrors[key]:'';
+ const methodLabelError=methodLabel.trim().length<2?'Enter a label of at least two characters.':'';
  async function save(body:unknown,path=resource,method="POST"){if(busy)return false;setBusy(true);try{await api(path,method,body);records.reload();if(path==='payment-methods')methods.reload();notify(resource==='inventory'?'Stock updated successfully.':'Record persisted with audit history. No external money transfer or email was sent.');return true;}catch(e){notify(formatAdminError(e));return false;}finally{setBusy(false);}}
+ async function submitPayment(){
+  setPaymentAttempted(true);
+  if(Object.values(paymentErrors).some(Boolean)){
+   requestAnimationFrame(()=>document.querySelector<HTMLElement>('#payment-entry [aria-invalid="true"]')?.focus());
+   return;
+  }
+  const saved=await save({saleId:saleId.trim(),methodId,amount,externalRef:externalRef.trim(),receivedAt:new Date().toISOString(),idempotencyKey:paymentKey,confirm:true});
+  if(saved){setPaymentKey(crypto.randomUUID());setMethodId('');setAmount('');setExternalRef('');setPaymentAttempted(false);}
+ }
+ async function submitMethod(){
+  setMethodAttempted(true);
+  if(methodLabelError){requestAnimationFrame(()=>document.querySelector<HTMLElement>('[name="methodLabel"]')?.focus());return;}
+  const saved=await save({code:methodCode,label:methodLabel.trim(),active:methodActive,...(methodEditing?{id:methodEditing.id,expected:{label:methodEditing.label,active:methodEditing.active}}:{})},'payment-methods');
+  if(saved){setMethodEditing(null);setMethodLabel('');setMethodActive(true);setMethodAttempted(false);}
+ }
  useEffect(()=>{
   if(!stockOpen)return;
   const close=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!busy)setStockOpen(false);};
@@ -67,8 +88,33 @@ export function LiveOperations({actor,section,notify}:Props){
    </form>
   </section>
  </div>}
- {resource==='payments'&&hasAccess(actor,'payments.create')&&<section className="a-panel a-panel-pad"><h2>Record a payment already received</h2><p className="a-support">This records an allocation against a committed sale. It does not collect or transfer money. Overpayments are rejected.</p><div className="a-form-grid"><Field label="Committed sale ID"><input name="paymentSaleId" value={saleId} onChange={e=>{setSaleId(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field><Field label="Payment method"><select name="paymentMethodId" value={methodId} onChange={e=>{setMethodId(e.target.value);setPaymentKey(crypto.randomUUID());}}><option value="">Select active method</option>{methods.data?.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></Field><Field label="Amount BDT"><input name="paymentAmount" inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field><Field label="External transaction / evidence reference"><input name="paymentExternalRef" value={externalRef} maxLength={200} onChange={e=>{setExternalRef(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field></div><div className="a-register-actions"><Button disabled={busy||!saleId||!methodId||!amount||!externalRef} onClick={()=>void save({saleId,methodId,amount,externalRef,receivedAt:new Date().toISOString(),idempotencyKey:paymentKey,confirm:true}).then(saved=>{if(saved)setPaymentKey(crypto.randomUUID());})}>Record received payment</Button></div>{methods.error&&<p role="alert">{methods.error}</p>}{!methods.loading&&!methods.data?.some(m=>m.active)&&<p className="a-support">No active payment method is configured. Root Admin must configure one before recording payments.</p>}</section>}
- {resource==='payments'&&hasAccess(actor,'payments.manage')&&<section className="a-panel a-panel-pad"><h2>Configure a manual payment method</h2><div className="a-form-grid"><Field label="Method"><select name="methodCode" disabled={!!methodEditing} value={methodCode} onChange={e=>setMethodCode(e.target.value)}><option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank transfer</option><option value="MOBILE_FINANCE">Mobile finance</option></select></Field><Field label="Display label"><input name="methodLabel" value={methodLabel} onChange={e=>setMethodLabel(e.target.value)} maxLength={80}/></Field><label className="a-wide"><input name="methodActive" type="checkbox" checked={methodActive} onChange={e=>setMethodActive(e.target.checked)}/>Method active for new payments</label></div><div className="a-register-actions"><Button disabled={busy||methodLabel.trim().length<2} onClick={()=>void save({code:methodCode,label:methodLabel,active:methodActive,...(methodEditing?{id:methodEditing.id,expected:{label:methodEditing.label,active:methodEditing.active}}:{})},'payment-methods').then(saved=>{if(saved){setMethodEditing(null);setMethodLabel('');setMethodActive(true);}})}>Save manual method</Button><Button secondary onClick={()=>{setMethodEditing(null);setMethodLabel('');setMethodActive(true);}}>New method</Button></div><h3>Existing methods</h3>{methods.data&&methods.data.length>0&&<ul className="a-record-list a-activity-list">{methods.data.map(m=><li key={m.id}><span><strong>{m.label}</strong> · {m.active?'Active':'Inactive'}</span><Button secondary onClick={()=>{setMethodEditing(m);setMethodCode(m.code);setMethodLabel(m.label);setMethodActive(m.active);}}>Edit method</Button></li>)}</ul>}</section>}
+ {resource==='payments'&&hasAccess(actor,'payments.create')&&<section id="payment-entry" className="a-panel a-panel-pad a-payment-entry" aria-labelledby="payment-entry-title">
+  <div className="a-payment-entry-head">
+   <div><h2 id="payment-entry-title">Record a received payment</h2><p>Match the invoice sale, method, amount, and external evidence before saving.</p></div>
+   <span className="a-status-label status-muted">Manual record</span>
+  </div>
+  <div className="a-form-grid">
+   <Field label="Committed sale ID" error={paymentError('saleId')}><input name="paymentSaleId" value={saleId} aria-invalid={Boolean(paymentError('saleId'))} maxLength={200} onChange={e=>{setSaleId(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
+   <Field label="Payment method" error={paymentError('methodId')}><select name="paymentMethodId" value={methodId} aria-invalid={Boolean(paymentError('methodId'))} onChange={e=>{setMethodId(e.target.value);setPaymentKey(crypto.randomUUID());}}><option value="">Select active method</option>{methods.data?.filter(m=>m.active).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></Field>
+   <Field label="Amount · BDT" error={paymentError('amount')}><input name="paymentAmount" inputMode="decimal" aria-invalid={Boolean(paymentError('amount'))} placeholder="0.00" value={amount} onChange={e=>{setAmount(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
+   <Field label="External transaction / evidence reference" error={paymentError('externalRef')}><input name="paymentExternalRef" value={externalRef} aria-invalid={Boolean(paymentError('externalRef'))} maxLength={200} onChange={e=>{setExternalRef(e.target.value);setPaymentKey(crypto.randomUUID());}}/></Field>
+  </div>
+  {paymentAttempted&&Object.values(paymentErrors).some(Boolean)&&<p className="a-validation a-payment-validation" role="alert">Review the highlighted payment fields before saving.</p>}
+  <div className="a-payment-entry-foot"><p>Records an allocation against a committed sale. No money is collected or transferred here; overpayments are rejected.</p><Button disabled={busy} onClick={()=>void submitPayment()}>{busy?'Saving payment…':'Record received payment'}</Button></div>
+  {methods.error&&<p role="alert">{methods.error}</p>}{!methods.loading&&!methods.data?.some(m=>m.active)&&<p className="a-support">No active payment method is configured. Root Admin must configure one before recording payments.</p>}
+ </section>}
+ {resource==='payments'&&hasAccess(actor,'payments.manage')&&<section className="a-panel a-panel-pad a-payment-methods" aria-labelledby="payment-methods-title">
+  <h2 id="payment-methods-title">Manual payment methods</h2>
+  <p className="a-support">Keep the methods available for new payment records up to date.</p>
+  <div className="a-form-grid">
+   <Field label="Method"><select name="methodCode" disabled={!!methodEditing} value={methodCode} onChange={e=>setMethodCode(e.target.value)}><option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank transfer</option><option value="MOBILE_FINANCE">Mobile finance</option></select></Field>
+   <Field label="Display label" error={methodAttempted||methodLabel?methodLabelError:undefined}><input name="methodLabel" value={methodLabel} aria-invalid={Boolean((methodAttempted||methodLabel)&&methodLabelError)} onChange={e=>setMethodLabel(e.target.value)} maxLength={80}/></Field>
+   <label className="a-wide"><input name="methodActive" type="checkbox" checked={methodActive} onChange={e=>setMethodActive(e.target.checked)}/>Method active for new payments</label>
+  </div>
+  <div className="a-register-actions"><Button disabled={busy} onClick={()=>void submitMethod()}>{busy?'Saving method…':'Save manual method'}</Button><Button secondary onClick={()=>{setMethodEditing(null);setMethodLabel('');setMethodActive(true);setMethodAttempted(false);}}>New method</Button></div>
+  <h3>Existing methods</h3>
+  {methods.data&&methods.data.length>0?<ul className="a-record-list a-activity-list">{methods.data.map(m=><li key={m.id}><span><strong>{m.label}</strong> · {m.active?'Active':'Inactive'}</span><Button secondary onClick={()=>{setMethodEditing(m);setMethodCode(m.code);setMethodLabel(m.label);setMethodActive(m.active);setMethodAttempted(false);}}>Edit method</Button></li>)}</ul>:!methods.loading&&<p className="a-support">No payment methods configured yet.</p>}
+ </section>}
  {deliverySale&&resource==='sales'&&<LiveDelivery key={deliverySale.id} sale={deliverySale} notify={notify} reload={()=>{records.reload();setDeliverySale(null);}}/>}
  {resource==='media'&&<LiveMedia actor={actor} notify={notify} reload={records.reload}/>}
  </>;

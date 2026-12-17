@@ -11,11 +11,15 @@ import {
   quotationToMemo,
   emptyMemo,
   paymentSummary,
+  commercialFieldErrors,
+  memoFieldErrors,
+  paymentFormErrors,
   validateMemo,
   aggregateSales,
 } from "../lib/business/sales.ts";
 import { calculateQuote, amount, decimal } from "../lib/business/finance.ts";
 import {
+  emptyQuotation,
   renderQuotation,
   renderSalesDocument,
   renderLetter,
@@ -67,6 +71,7 @@ test("custom memos require no quotation and calculate exact partial payments", (
   const memo = {
     ...emptyMemo(),
     client: "External demo client",
+    phone: "01711000000",
     date: demoToday,
     items: [
       {
@@ -94,6 +99,89 @@ test("custom memos require no quotation and calculate exact partial payments", (
     balance: "129.24",
     status: "PARTIAL",
   });
+});
+test("memo validation identifies invalid fields and blocks zero or negative quantities", () => {
+  const memo = {
+    ...emptyMemo(), client: "Customer", phone: "01711000000", date: demoToday,
+    items: [{ id: "line-1", code: "", description: "Product", unit: "pcs", quantity: "1", unitPrice: "100" }],
+  };
+  assert.deepEqual(memoFieldErrors(memo), {});
+  memo.phone = "";
+  assert.ok(memoFieldErrors(memo).phone);
+  memo.phone = "+919876543210";
+  assert.deepEqual(memoFieldErrors(memo), {});
+  memo.phone = "invalid-phone";
+  assert.ok(memoFieldErrors(memo).phone);
+  memo.phone = "01711000000";
+  for (const quantity of ["0", "-2", "", "1.00001"]) {
+    memo.items[0].quantity = quantity;
+    assert.ok(memoFieldErrors(memo)["items.line-1.quantity"]);
+    assert.throws(() => validateMemo(memo));
+  }
+  memo.items[0].quantity = "1";
+  memo.items[0].unitPrice = "-5";
+  memo.discount = "-1";
+  memo.taxPercent = "101";
+  assert.ok(memoFieldErrors(memo)["items.line-1.unitPrice"]);
+  assert.ok(memoFieldErrors(memo).discount);
+  assert.match(memoFieldErrors(memo).taxPercent, /100%/);
+  memo.items[0].unitPrice = "100";
+  memo.discount = "101";
+  memo.taxPercent = "0";
+  assert.match(memoFieldErrors(memo).discount, /subtotal/);
+  memo.discount = "0";
+  memo.date = "2026-02-31";
+  assert.ok(memoFieldErrors(memo).date);
+  memo.date = demoToday;
+  memo.client = " ";
+  memo.email = "invalid-email";
+  memo.items[0].description = "";
+  assert.ok(memoFieldErrors(memo).client);
+  assert.ok(memoFieldErrors(memo).email);
+  assert.ok(memoFieldErrors(memo)["items.line-1.description"]);
+});
+test("quotation validation identifies invalid validity and line amounts", () => {
+  const quote = {
+    ...emptyMemo(), client: "Customer", phone: "01711000000", date: "2026-12-17", validUntil: "2026-12-20",
+    items: [{ id: "line-1", code: "", description: "Product", unit: "pcs", quantity: "1", unitPrice: "100" }],
+  };
+  assert.deepEqual(commercialFieldErrors(quote, true), {});
+  quote.phone = "invalid-phone";
+  assert.ok(commercialFieldErrors(quote, true).phone);
+  quote.phone = "01711000000";
+  quote.validUntil = "2026-02-31";
+  quote.items[0].quantity = "0";
+  assert.ok(commercialFieldErrors(quote, true).validUntil);
+  assert.ok(commercialFieldErrors(quote, true)["items.line-1.quantity"]);
+});
+test("commercial save schema rejects invalid fields and requires a valid client phone on new saves", async () => {
+  const {commercialDraftSchema, quotationSchema} = await import('../lib/business/validation.ts');
+  const draft = {
+    ...emptyQuotation(), client: 'Customer', phone: '01712345678', date: '2026-12-17',
+    items: [{id: 'item', code: '', description: 'Product', unit: 'pcs', quantity: '1', unitPrice: '100'}],
+  };
+  assert.equal(commercialDraftSchema.safeParse(draft).success, true);
+  for (const phone of ['01712-345678', '+880 1712-345678', '+44 7700 900123'])
+    assert.equal(commercialDraftSchema.safeParse({...draft, phone}).success, true, phone);
+  for (const change of [
+    {client: ' '}, {phone: ''}, {phone: 'invalid-phone'}, {email: 'invalid-email'},
+    {date: '2026-02-31'}, {validUntil: '2026-02-31'}, {validUntil: '2026-12-16'},
+    {attention: 'x'.repeat(161)}, {terms: 'x'.repeat(4001)}, {items: []}, {approval: true},
+    ...['0', '-1', '', '1.00001', '100000000'].map(quantity => ({items: [{...draft.items[0], quantity}]})),
+    {items: [{...draft.items[0], unit: ' '}]}, {items: [{...draft.items[0], description: 'x'.repeat(4001)}]},
+    {items: [{...draft.items[0], unitPrice: '1.001'}]},
+  ]) assert.equal(commercialDraftSchema.safeParse({...draft, ...change}).success, false, JSON.stringify(change).slice(0,100));
+  // Read contracts for old snapshots are unchanged; stricter checks apply to new saves.
+  assert.equal(quotationSchema.safeParse({...draft, phone: 'Legacy contact'}).success, true);
+  assert.ok(commercialFieldErrors({...draft, items:[{...draft.items[0], description: 'x'.repeat(4001)}]}, true)['items.item.description']);
+});
+test("manual payment form requires a sale, method, positive amount, and evidence reference", () => {
+  const valid = { saleId: "sale-1", methodId: "cash-1", amount: "125.50", externalRef: "bank-slip-42" };
+  assert.ok(Object.values(paymentFormErrors(valid)).every(error => !error));
+  const invalid = paymentFormErrors({ saleId: " ", methodId: "", amount: "-2", externalRef: " " });
+  assert.ok(invalid.saleId && invalid.methodId && invalid.amount && invalid.externalRef);
+  assert.ok(paymentFormErrors({ ...valid, amount: "0" }).amount);
+  assert.ok(paymentFormErrors({ ...valid, amount: "1.001" }).amount);
 });
 test("zero, negative, duplicate, excessive and malformed payments are rejected", () => {
   for (const value of ["0", "-1", "1.001", "NaN", "1e2", "101"])

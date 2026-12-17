@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {Prisma} from "@prisma/client";
 import {z} from "zod";
 
-import {quotationSchema,moneyInput} from "@/lib/business/validation";
+import {commercialDraftSchema,quotationSchema,moneyInput} from "@/lib/business/validation";
 import {calculateQuote,lineTotal,amount,decimal} from "@/lib/business/finance";
 import {currentCompanySnapshot,type CompanySnapshot} from "@/lib/business/company-settings";
 import {prisma} from '@/lib/prisma';
@@ -61,7 +61,7 @@ export async function issuedPreview(resource:string,id:string){
  return {html:renderSalesDocument(draft,row.companySnapshot as unknown as CompanySnapshot,'',{mode:'issued',number:row.document.reference,stamp:documentStamp(new Date())}),hash:row.contentHash};
 }
 export async function saveQuotation(actor:AccessProfile,raw:unknown) {
-  const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:quotationSchema}).strict().parse(raw),totals=quoteTotals(input.draft);
+  const input=z.object({id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),requestId:z.string().optional(),customerId:z.string().optional(),draft:commercialDraftSchema}).strict().parse(raw),totals=quoteTotals(input.draft);
   const documentDate=date(input.draft.date),validUntil=input.draft.validUntil?date(input.draft.validUntil):null;if(validUntil&&validUntil<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{
     const old=input.id?await tx.quotation.findUnique({where:{id:input.id},include:{versions:{orderBy:{revision:'desc'},take:1}}}):null;
@@ -94,7 +94,7 @@ export async function quoteAction(actor:AccessProfile,id:string,action:'submit'|
     await tx.quotationStatusEvent.create({data:{versionId:id,status:next,auditId:event.id}});return row;
   });
 }
-const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:quotationSchema,issuer:z.string().max(160)}).strict();
+const memoInput=z.object({requestId:z.string().min(1).max(200).optional(),id:z.string().optional(),expectedRevision:z.number().int().nonnegative(),kind:z.enum(['MEMO','INVOICE','CHALLAN']),sourceQuotationVersionId:z.string().nullable(),draft:commercialDraftSchema,issuer:z.string().max(160)}).strict();
 export async function saveCommercialDraft(actor:AccessProfile,raw:unknown) {
   const input=memoInput.parse(raw);quoteTotals(input.draft);const documentDate=date(input.draft.date);if(input.draft.validUntil&&date(input.draft.validUntil)<documentDate)throw new HttpError(422,'INVALID_VALIDITY');
   return serializable(async tx=>{

@@ -49,9 +49,10 @@ export const moduleGroups: Group[] = [
     modules: [
       m("customers", "Customers (CRM)", "users", "Demo view", "A.1"),
       m("requests", "Messages & Requests", "clipboard", "Demo view", "A.1"),
-      m("quotation-register", "Quotations", "file", "Demo view", "A.1"),
-      m("sales-memos", "Sales Memos", "receipt", "Demo view", "A.1"),
-      m("invoices", "Invoices & Payments", "file", "Demo view", "A.1"),
+      m("sales-documents", "Sales Documents", "file", "Demo view", "A.1"),
+      m("quotation-register", "Quotations", "file", "Demo view", "A.1", true),
+      m("sales-memos", "Sales Memos", "receipt", "Demo view", "A.1", true),
+      m("invoices", "Invoices & Payments", "file", "Demo view", "A.1", true),
       m("returns", "Returns & Credits", "swap"),
       m("consultations", "Consultations", "calendar", "Planned", "D", true),
       m("bookings", "Service Bookings", "calendar", "Demo view", "A.1", true),

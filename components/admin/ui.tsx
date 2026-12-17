@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  cloneElement,
+  isValidElement,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -41,15 +44,22 @@ export function Field({
   label,
   children,
   wide = false,
+  error,
 }: {
   label: string;
   children: ReactNode;
   wide?: boolean;
+  error?: string;
 }) {
+  const errorId = useId();
+  const control = error && isValidElement<{ "aria-describedby"?: string }>(children) && typeof children.type === "string"
+    ? cloneElement(children, { "aria-describedby": [children.props["aria-describedby"], errorId].filter(Boolean).join(" ") })
+    : children;
   return (
     <label className={`a-field ${wide ? "a-wide" : ""}`}>
       <span>{label}</span>
-      {children}
+      {control}
+      {error && <small id={errorId} className="a-field-error">{error}</small>}
     </label>
   );
 }

@@ -170,6 +170,17 @@ test('premium module routes enforce effective permissions, canonical aliases and
  for(const item of workspaceModules)assert.equal(canOpenModule({...staff,root:true},item.id),true,item.id);
  assert.equal(canonicalModule('home'),'homepage');assert.equal(canonicalModule('company'),'settings');assert.equal(canonicalModule('access'),'users');
 });
+test('sales documents hub grants only the commercial tabs an actor can view',()=>{
+ const quoteOnly={...staff,allowed:['quotations.view']};
+ const docsOnly={...staff,allowed:['documents.view']};
+ assert.equal(canOpenModule(quoteOnly,'sales-documents'),true);
+ assert.equal(canOpenModule(quoteOnly,'quotation-register'),true);
+ assert.equal(canOpenModule(quoteOnly,'sales-memos'),false);
+ assert.equal(canOpenModule(docsOnly,'sales-documents'),true);
+ assert.equal(canOpenModule(docsOnly,'quotation-register'),false);
+ assert.equal(canOpenModule(docsOnly,'invoices'),true);
+ assert.equal(canOpenModule(staff,'sales-documents'),false);
+});
 test('server access rejects anonymous, inactive, customer-only and unknown permissions',()=>{
  assert.equal(hasAccess(null,'products.view'),false);
  assert.equal(hasAccess({...staff,active:false},'products.view'),false);

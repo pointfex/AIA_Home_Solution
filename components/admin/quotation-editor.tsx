@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import type { CompanySnapshot } from "@/lib/business/company-settings";
 import { lineTotal, money, type QuoteLine } from "@/lib/business/finance";
 import { renderQuotation, type QuotationDraft } from "@/lib/business/documents";
+import { commercialFieldErrors } from "@/lib/business/sales";
 import {
   blurNormalizeDecimal,
   CatalogPicker,
@@ -62,7 +63,24 @@ export function QuotationEditor({
   };
 }) {
   const [showCatalog, setShowCatalog] = useState(() => q.items.length === 0),
-    [previewTab, setPreviewTab] = useState<"official" | "draft">("official");
+    [previewTab, setPreviewTab] = useState<"official" | "draft">("official"),
+    [attemptedSave, setAttemptedSave] = useState(false);
+  const fieldErrors = commercialFieldErrors(q, true);
+  const fieldError = (key: string, immediate = false) => attemptedSave || immediate ? fieldErrors[key] : undefined;
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+  const numericErrors = Object.keys(fieldErrors).some(key => /(?:quantity|unitPrice|discount|taxPercent|charges)$/.test(key));
+  function submit() {
+    setAttemptedSave(true);
+    if (hasFieldErrors) {
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>(".a-editor-fields [aria-invalid='true'], .a-quote-items-error");
+        first?.focus?.();
+        first?.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
+    save();
+  }
   function change(key: keyof QuotationDraft, value: string) {
     setQuote({ ...q, [key]: value });
   }
@@ -140,11 +158,12 @@ export function QuotationEditor({
           >
             Export draft
           </Button>
-          <Button disabled={!!connected && (!connected.canSave || connected.busy)} onClick={save}>
+          <Button disabled={!!connected && (!connected.canSave || connected.busy)} onClick={submit}>
             {connected ? connected.busy ? "Saving…" : "Save quotation" : "Save draft locally"}
           </Button>
         </div>
       </div>
+      {attemptedSave && hasFieldErrors && <div className="a-validation a-memo-validation-summary" role="alert">Fix the highlighted quotation fields before saving.</div>}
       {saved.length > 0 && (
         <div className="a-saved-drafts">
           <strong>Tab-local drafts</strong>
@@ -166,70 +185,79 @@ export function QuotationEditor({
               <Icon name="user" />
             </header>
             <div className="a-form-grid">
-              <Field label="Client / organization" wide>
+              <Field label="Client / organization" wide error={fieldError("client")}>
                 <input
                   name="quoteClient"
+                  aria-invalid={Boolean(fieldError("client"))}
                   value={q.client}
                   onChange={(e) => change("client", e.target.value)}
                   placeholder="Enter a client or external company"
                   maxLength={200}
                 />
               </Field>
-              <Field label="Attention / contact person">
+              <Field label="Attention / contact person" error={fieldError("attention")}>
                 <input
                   name="quoteAttention"
+                  aria-invalid={Boolean(fieldError("attention"))}
                   value={q.attention}
                   onChange={(e) => change("attention", e.target.value)}
                   maxLength={160}
                 />
               </Field>
-              <Field label="Client phone">
+              <Field label="Client phone *" error={fieldError("phone", Boolean(q.phone))}>
                 <input
                   name="quotePhone"
+                  aria-invalid={Boolean(fieldError("phone", Boolean(q.phone)))}
                   type="tel"
+                  required
+                  autoComplete="tel"
                   value={q.phone || ""}
                   onChange={(e) => change("phone", e.target.value)}
-                  placeholder="e.g. 01711-000000"
                   maxLength={40}
                 />
               </Field>
-              <Field label="Recipient email" wide>
+              <Field label="Recipient email" wide error={fieldError("email")}>
                 <input
                   name="quoteEmail"
+                  aria-invalid={Boolean(fieldError("email"))}
                   type="email"
                   value={q.email}
                   onChange={(e) => change("email", e.target.value)}
                   maxLength={254}
                 />
               </Field>
-              <Field label="Client address" wide>
+              <Field label="Client address" wide error={fieldError("address")}>
                 <textarea
                   name="quoteAddress"
+                  aria-invalid={Boolean(fieldError("address"))}
                   value={q.address}
                   onChange={(e) => change("address", e.target.value)}
                   rows={2}
                   maxLength={1000}
                 />
               </Field>
-              <Field label="Project / site" wide>
+              <Field label="Project / site" wide error={fieldError("project")}>
                 <input
                   name="quoteProject"
+                  aria-invalid={Boolean(fieldError("project"))}
                   value={q.project}
                   onChange={(e) => change("project", e.target.value)}
                   maxLength={500}
                 />
               </Field>
-              <Field label="Document date">
+              <Field label="Document date" error={fieldError("date")}>
                 <input
                   name="quoteDate"
+                  aria-invalid={Boolean(fieldError("date"))}
                   type="date"
                   value={q.date}
                   onChange={(e) => change("date", e.target.value)}
                 />
               </Field>
-              <Field label="Valid until">
+              <Field label="Valid until" error={fieldError("validUntil", true)}>
                 <input
                   name="quoteValidUntil"
+                  aria-invalid={Boolean(fieldError("validUntil", true))}
                   type="date"
                   min={q.date}
                   value={q.validUntil}
@@ -284,6 +312,7 @@ export function QuotationEditor({
                 installation/delivery item below.
               </Empty>
             )}
+            {fieldError("items") && <p className="a-quote-items-error" role="alert" tabIndex={-1}>{fieldError("items")}</p>}
             <div className="a-lines">
               {q.items.map((item, i) => {
                 let rowTotal: string | null = null;
@@ -315,9 +344,10 @@ export function QuotationEditor({
                       <Icon name="close" />
                     </button>
                   </header>
-                  <Field label={`Description · item ${i + 1}`} wide>
+                  <Field label={`Description · item ${i + 1}`} wide error={fieldError(`items.${item.id}.description`)}>
                     <textarea
                       name={`quote-item-${i}-description`}
+                      aria-invalid={Boolean(fieldError(`items.${item.id}.description`))}
                       value={item.description}
                       onChange={(e) =>
                         line(item.id, "description", e.target.value)
@@ -327,25 +357,28 @@ export function QuotationEditor({
                     />
                   </Field>
                   <div className="a-line-fields">
-                    <Field label="Code">
+                    <Field label="Code" error={fieldError(`items.${item.id}.code`)}>
                       <input
                         name={`quote-item-${i}-code`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.code`))}
                         value={item.code}
                         onChange={(e) => line(item.id, "code", e.target.value)}
-                        maxLength={80}
+                        maxLength={100}
                       />
                     </Field>
-                    <Field label="Unit">
+                    <Field label="Unit" error={fieldError(`items.${item.id}.unit`)}>
                       <input
                         name={`quote-item-${i}-unit`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.unit`))}
                         value={item.unit}
                         onChange={(e) => line(item.id, "unit", e.target.value)}
                         maxLength={20}
                       />
                     </Field>
-                    <Field label="Quantity">
+                    <Field label="Quantity" error={fieldError(`items.${item.id}.quantity`, true)}>
                       <input
                         name={`quote-item-${i}-quantity`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.quantity`, true))}
                         inputMode="decimal"
                         placeholder="1"
                         value={item.quantity}
@@ -356,14 +389,15 @@ export function QuotationEditor({
                           line(
                             item.id,
                             "quantity",
-                            blurNormalizeDecimal(e.target.value, "1", 4),
+                            blurNormalizeDecimal(e.target.value, e.target.value, 4),
                           )
                         }
                       />
                     </Field>
-                    <Field label="Unit price · BDT">
+                    <Field label="Unit price · BDT" error={fieldError(`items.${item.id}.unitPrice`, true)}>
                       <input
                         name={`quote-item-${i}-unitPrice`}
+                        aria-invalid={Boolean(fieldError(`items.${item.id}.unitPrice`, true))}
                         inputMode="decimal"
                         placeholder="0"
                         value={item.unitPrice}
@@ -374,7 +408,7 @@ export function QuotationEditor({
                           line(
                             item.id,
                             "unitPrice",
-                            blurNormalizeDecimal(e.target.value, "0", 2),
+                            blurNormalizeDecimal(e.target.value, e.target.value, 2),
                           )
                         }
                       />
@@ -409,45 +443,49 @@ export function QuotationEditor({
               <span className="a-badge">BDT</span>
             </header>
             <div className="a-form-grid">
-              <Field label={`Discount · fixed BDT${totals ? ` (max ${money(totals.subtotal)})` : ""}`}>
+              <Field label={`Discount · fixed BDT${totals ? ` (max ${money(totals.subtotal)})` : ""}`} error={fieldError("discount", true)}>
                 <input
                   name="quoteDiscount"
+                  aria-invalid={Boolean(fieldError("discount", true))}
                   inputMode="decimal"
                   placeholder="0"
                   value={q.discount}
                   onChange={(e) => change("discount", e.target.value)}
                   onBlur={(e) =>
-                    change("discount", blurNormalizeDecimal(e.target.value, "0", 2))
+                    change("discount", blurNormalizeDecimal(e.target.value, e.target.value, 2))
                   }
                 />
               </Field>
-              <Field label="Tax percentage (%)">
+              <Field label="Tax percentage (%)" error={fieldError("taxPercent", true)}>
                 <input
                   name="quoteTaxPercent"
+                  aria-invalid={Boolean(fieldError("taxPercent", true))}
                   inputMode="decimal"
                   placeholder="0"
                   value={q.taxPercent}
                   onChange={(e) => change("taxPercent", e.target.value)}
                   onBlur={(e) =>
-                    change("taxPercent", blurNormalizeDecimal(e.target.value, "0", 2))
+                    change("taxPercent", blurNormalizeDecimal(e.target.value, e.target.value, 2))
                   }
                 />
               </Field>
-              <Field label="Service / delivery charges · BDT" wide>
+              <Field label="Service / delivery charges · BDT" wide error={fieldError("charges", true)}>
                 <input
                   name="quoteCharges"
+                  aria-invalid={Boolean(fieldError("charges", true))}
                   inputMode="decimal"
                   placeholder="0"
                   value={q.charges}
                   onChange={(e) => change("charges", e.target.value)}
                   onBlur={(e) =>
-                    change("charges", blurNormalizeDecimal(e.target.value, "0", 2))
+                    change("charges", blurNormalizeDecimal(e.target.value, e.target.value, 2))
                   }
                 />
               </Field>
-              <Field label="Terms & conditions" wide>
+              <Field label="Terms & conditions" wide error={fieldError("terms")}>
                 <textarea
                   name="quoteTerms"
+                  aria-invalid={Boolean(fieldError("terms"))}
                   rows={3}
                   placeholder="Write standard terms & conditions for quotations, sales memos, and invoices…"
                   value={q.terms}
@@ -455,18 +493,20 @@ export function QuotationEditor({
                   maxLength={4000}
                 />
               </Field>
-              <Field label="Payment terms" wide>
+              <Field label="Payment terms" wide error={fieldError("paymentTerms")}>
                 <textarea
                   name="quotePaymentTerms"
+                  aria-invalid={Boolean(fieldError("paymentTerms"))}
                   rows={2}
                   value={q.paymentTerms}
                   onChange={(e) => change("paymentTerms", e.target.value)}
                   maxLength={2000}
                 />
               </Field>
-              <Field label="Delivery & installation" wide>
+              <Field label="Delivery & installation" wide error={fieldError("deliveryTerms")}>
                 <textarea
                   name="quoteDeliveryTerms"
+                  aria-invalid={Boolean(fieldError("deliveryTerms"))}
                   rows={2}
                   value={q.deliveryTerms}
                   onChange={(e) => change("deliveryTerms", e.target.value)}
@@ -499,13 +539,14 @@ export function QuotationEditor({
                   </div>
                 </div>
               )}
-              <Field label="Notes" wide>
+              <Field label="Notes" wide error={fieldError("notes")}>
                 <textarea
                   name="quoteNotes"
+                  aria-invalid={Boolean(fieldError("notes"))}
                   rows={2}
                   value={q.notes}
                   onChange={(e) => change("notes", e.target.value)}
-                  maxLength={2000}
+                  maxLength={4000}
                 />
               </Field>
             </div>
@@ -526,7 +567,7 @@ export function QuotationEditor({
             <Icon name="lock" />
             <p>
               {connected
-                ? "Save your quotation draft before submitting for approval, issuing an official number, previewing PDF, or archiving."
+                ? "Save your quotation draft to review it later in Saved Quotations."
                 : "Approval, issue, revision history, official PDF download, and email dispatch require authenticated, durable records. No financial approval is created here."}
             </p>
           </div>
@@ -571,6 +612,7 @@ export function QuotationEditor({
                   {error}
                 </div>
               )}
+              {!error && numericErrors && html && <div className="a-validation-inline" role="status">Preview uses temporary values until the highlighted numbers are corrected.</div>}
               {html ? (
                 <DocumentPreview
                   html={html}

@@ -21,6 +21,7 @@ import { Button, getFontCss } from "./ui";
 import { LocalDraftProvider } from "./local-drafts";
 import { Dashboard, type LiveDashboardData } from "./dashboard";
 import { DemoRegister, PlannedModule } from "./module-pages";
+import { CommercialTabs } from "./commercial-tabs";
 import {type AccessProfile} from '@/lib/business/access';
 import {canAccessAdminProfile} from '@/lib/business/admin-profile';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
@@ -59,9 +60,9 @@ const MemoStudio = dynamic(() => import("./memo-studio").then((m) => m.MemoStudi
 const ConnectedContent = dynamic(() => import("./connected-workspace").then((m) => m.ConnectedContent), { loading: PanelLoading });
 const sidebarGroupDefinitions = [
   { id: "overview", label: "Overview", icon: "dashboard", modules: ["dashboard", "tasks", "notifications", "activities"], subgroups: [] },
-  { id: "sales-finance", label: "Sales & Finance", icon: "wallet", modules: ["customers", "requests", "quotation-register", "sales-memos", "invoices", "returns", "consultations", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"], subgroups: [
-    { label: "Customers & Leads", modules: ["customers", "requests", "quotation-register", "consultations"] },
-    { label: "Billing & Accounts", modules: ["sales-memos", "invoices", "returns", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"] },
+  { id: "sales-finance", label: "Sales & Finance", icon: "wallet", modules: ["customers", "requests", "sales-documents", "quotation-register", "sales-memos", "invoices", "returns", "consultations", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"], subgroups: [
+    { label: "Customers & Leads", modules: ["customers", "requests", "consultations"] },
+    { label: "Billing & Accounts", modules: ["sales-documents", "quotation-register", "sales-memos", "invoices", "returns", "bookings", "site-visits", "orders", "payments", "quotations", "memo-studio", "documents"] },
   ] },
   { id: "products-services", label: "Products & Services", icon: "box", modules: ["products", "categories", "inventory", "services", "collections", "private-pricing", "service-categories", "product-service-mapping"], subgroups: [] },
   { id: "website", label: "Website", icon: "globe", modules: ["homepage", "footer", "projects", "clients", "partners", "reviews", "certificates", "info", "contact", "navigation", "translations"], subgroups: [
@@ -326,14 +327,16 @@ export function Workspace({
     switchModule(id);
   }
   function switchModule(id: string) {
-    setSection(id);
-    const activeGroup = sidebarGroups.find((g) => g.modules.some((module) => module.id === id));
+    const kind = id === "quotation-register" || actor && id === "quotations" ? "quotation" : id === "sales-memos" || actor && id === "memo-studio" ? "memo" : id === "invoices" ? "invoice" : "";
+    const target = kind ? "sales-documents" : id;
+    setSection(target);
+    const activeGroup = sidebarGroups.find((g) => g.modules.some((module) => module.id === target));
     if (activeGroup) setExpanded((current) => current.includes(activeGroup.id) ? current : [...current, activeGroup.id]);
     setMobileOpen(false);
     setSearch("");
     setNotice("");
     setAccountOpen(false);
-    history.pushState({ module: id }, "", `/${actor?'admin':'admin-preview'}/${id}`);
+    history.pushState({ module: target }, "", `/${actor?'admin':'admin-preview'}/${target}${kind ? `?kind=${kind}` : ""}`);
     notifyUrlTabChange();
     window.scrollTo(0, 0);
     if (mobileOpen)
@@ -492,10 +495,12 @@ export function Workspace({
   };
   const description =
     actor&&administration ? administrationDescriptions[section]
-      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
+      : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':section==='sales-documents'?'Prepare quotations, sales memos, and invoices in one place.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
       ? `Implementation scheduled for Phase ${active.phase}.`
       : section === "dashboard"
         ? "Sales, customer demand, collections, and the work ahead."
+        : section === "sales-documents"
+          ? "Review quotations, sales memos, and invoices in one place. This preview uses local demonstration data."
         : section === "memo-studio"
           ? "Create an independent sales memo, invoice, receipt or delivery draft."
           : section === "products"
@@ -811,7 +816,7 @@ export function Workspace({
                     notify={setNotice}
                   />
                 )}
-                {registerPage && (
+                {registerPage && !["quotation-register", "sales-memos", "invoices"].includes(section) && (
                   <DemoRegister
                     section={section}
                     dataset={dataset}
@@ -821,6 +826,9 @@ export function Workspace({
                     openSale={openSale}
                   />
                 )}
+                {(["sales-documents", "quotation-register", "sales-memos", "invoices"].includes(section)) && <CommercialTabs initialSection={section}>
+                  {tab => <DemoRegister section={tab} dataset={dataset} products={products} openQuote={openQuote} convert={convert} openSale={openSale} />}
+                </CommercialTabs>}
                 {section === "memo-studio" && (
                   <MemoStudio
                     stamp={stamp}
