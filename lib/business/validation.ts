@@ -142,9 +142,15 @@ export const lineSchema=z.object({id:z.string().max(100),code:z.string().max(100
 export const quotationSchema=z.object({client:z.string().trim().min(1).max(200),attention:z.string().max(160),phone:z.string().max(40).optional().default(""),email:z.union([z.email(),z.literal("")]),address:z.string().max(1000),project:z.string().max(500),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),validUntil:z.string().max(10),items:z.array(lineSchema).min(1).max(200),discount:moneyInput,taxPercent:moneyInput,charges:moneyInput,terms:z.string().max(4000),paymentTerms:z.string().max(2000),deliveryTerms:z.string().max(2000),notes:z.string().max(4000)}).strict();
 
 // Validate new saves without rewriting the contracts used by historical snapshots.
+export const customerContactSchema=z.object({
+  name:z.string().trim().min(1,"Enter the customer name.").max(200),
+  email:z.union([z.email("Enter a valid email address."),z.literal('')]),
+  phone:z.string().trim().min(1,"Enter a Bangladesh mobile number.").max(40).refine(value=>!value||bangladeshMobileNumber(value)!==null,"Enter a valid Bangladesh mobile number (013–019, 11 digits, or +880 format).").transform(value=>bangladeshMobileNumber(value)!),
+}).strict();
+
 export const commercialDraftSchema = quotationSchema.extend({
   client: z.string().trim().min(1, "Enter a client / company name.").max(200),
-  phone: z.string().trim().min(1, "Enter a Bangladesh mobile number.").max(40).refine(value => !value || bangladeshMobileNumber(value) !== null, "Enter a valid Bangladesh mobile number (013–019, 11 digits, or +880 format).").transform(value => bangladeshMobileNumber(value)!),
+  phone: customerContactSchema.shape.phone,
   date: z.iso.date("Choose a valid document date."),
   validUntil: z.union([z.iso.date("Choose a valid expiry date."), z.literal("")]),
   items: z.array(lineSchema.extend({

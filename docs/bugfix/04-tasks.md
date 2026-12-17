@@ -1,6 +1,6 @@
 # Issue 4 — Retire Tasks
 
-Status: verified and reviewed; publishing pending. Baseline `a934757` was pushed and its exact remote SHA verified before starting.
+Status: complete; pushed `a8767d751b87b01ea3811825b633db75e6f5712c`, exact remote SHA verified. Baseline `a934757` was pushed and its exact remote SHA verified before starting.
 
 Report page 4 requests removing Tasks from sidebar, routes and Dashboard. Real-browser baseline opened `/admin/tasks`, rendered Internal tasks, and read its workflow API (200). Screenshot: ignored `.tmp/bug-report-review/bug-04/before.png`.
 

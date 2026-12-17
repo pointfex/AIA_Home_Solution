@@ -14,6 +14,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 
 let dialogLockCount = 0;
 let dialogPreviousOverflow = "";
+let dialogPreviousGutter = "";
 
 export function Button({
   children,
@@ -80,15 +81,20 @@ export function useDialogFocus(open: boolean) {
     const dialog = ref.current;
     if (!open || !dialog) return;
     if (dialogLockCount === 0) {
-      dialogPreviousOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
+      dialogPreviousOverflow = document.documentElement.style.overflow;
+      dialogPreviousGutter = document.documentElement.style.scrollbarGutter;
+      if (window.innerWidth > document.documentElement.clientWidth) document.documentElement.style.scrollbarGutter = "stable";
+      document.documentElement.style.overflow = "hidden";
     }
     dialogLockCount += 1;
     const previous = document.activeElement;
-    (controls(dialog)[0] ?? dialog).focus();
+    (controls(dialog)[0] ?? dialog).focus({ preventScroll: true });
     return () => {
       dialogLockCount = Math.max(0, dialogLockCount - 1);
-      if (dialogLockCount === 0) document.body.style.overflow = dialogPreviousOverflow;
+      if (dialogLockCount === 0) {
+        document.documentElement.style.overflow = dialogPreviousOverflow;
+        document.documentElement.style.scrollbarGutter = dialogPreviousGutter;
+      }
       if (previous instanceof HTMLElement && previous.isConnected) {
         previous.focus({ preventScroll: true });
       }

@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {prisma} from '@/lib/prisma';
 import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {audit,HttpError,serializable} from './security';
+import {customerContactSchema} from '@/lib/business/validation';
 import {completeRequestAfterWork} from './request-completion';
 export async function customerProfile(actor:AccessProfile,id:string){
  const customer=await prisma.customer.findUnique({where:{id},include:{addresses:true,organization:{include:{contacts:true}}}});
@@ -17,6 +18,7 @@ export async function customerProfile(actor:AccessProfile,id:string){
 }
 export async function customerAction(actor:AccessProfile,id:string|undefined,action:string|undefined,raw:unknown){
  const input=z.object({id:z.string().optional(),name:z.string().trim().min(1).max(200).optional(),email:z.union([z.email(),z.literal('')]).optional(),phone:z.string().trim().max(40).optional(),expectedUpdatedAt:z.iso.datetime().optional(),note:z.string().trim().min(1).max(4000).optional(),dueAt:z.iso.datetime().optional(),address:z.object({id:z.string().optional(),label:z.string().trim().min(1).max(80),address:z.string().trim().min(1).max(2000)}).strict().optional()}).strict().parse(raw);
+ if(!action){const contact=customerContactSchema.parse({name:input.name,email:input.email||'',phone:input.phone});Object.assign(input,contact);}
  const targetId=id||input.id;
  if(!hasAccess(actor,`customers.${action==='archive'?'archive':targetId?'update':'create'}`))throw new HttpError(403,'PERMISSION_DENIED');
  if(action&&!targetId)throw new HttpError(422,'CUSTOMER_ID_REQUIRED');

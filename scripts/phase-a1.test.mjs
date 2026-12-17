@@ -432,3 +432,5 @@ test('commercial draft PDFs omit draft/demo badges and share branded print heade
   assert(html.includes('counter(page) " / " counter(pages)'));
  }
 });
+
+test('Customer contact requires name and a valid Bangladesh mobile; email stays optional',async()=>{const {customerContactSchema}=await import('../lib/business/validation.ts');const contact={name:'Customer',email:'',phone:'01711000000'};assert.equal(customerContactSchema.parse(contact).phone,'+8801711000000');for(const phone of ['', '01211000000','0171100000','+919876543210'])assert(!customerContactSchema.safeParse({...contact,phone}).success);assert(!customerContactSchema.safeParse({...contact,email:'invalid'}).success);assert(!customerContactSchema.safeParse({...contact,name:' '}).success);assert(!customerContactSchema.safeParse({...contact,archive:true}).success);});

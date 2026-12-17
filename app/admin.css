@@ -18,7 +18,8 @@
   --a-chart-line: var(--sf-brass);
   --a-shadow: var(--sf-shadow-rest);
   display: grid;
-  grid-template-columns: 274px minmax(0, 1fr);
+  --a-sidebar-width: 274px;
+  grid-template-columns: var(--a-sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
   background: var(--a-bg);
   color-scheme: inherit;
@@ -170,8 +171,10 @@ body:has(.a-workspace) .floating-tools {
   color: var(--sf-mineral);
   height: 100vh;
   height: 100dvh;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  width: var(--a-sidebar-width);
   display: flex;
   flex-direction: column;
   z-index: 30;
@@ -335,7 +338,8 @@ body:has(.a-workspace) .floating-tools {
   height: 16px;
 }
 .a-collapsed {
-  grid-template-columns: 86px minmax(0, 1fr);
+  --a-sidebar-width: 86px;
+  grid-template-columns: var(--a-sidebar-width) minmax(0, 1fr);
 }
 .a-collapsed .a-sidebar-header {
   padding: 24px 13px 15px;
@@ -360,6 +364,7 @@ body:has(.a-workspace) .floating-tools {
 
 /* Frame and page hierarchy. */
 .a-main {
+  grid-column: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -2628,10 +2633,12 @@ body:has(.a-workspace) .floating-tools {
 }
 @media (max-width: 1300px) {
   .a-workspace {
-    grid-template-columns: 238px minmax(0, 1fr);
+    --a-sidebar-width: 238px;
+    grid-template-columns: var(--a-sidebar-width) minmax(0, 1fr);
   }
   .a-collapsed {
-    grid-template-columns: 86px minmax(0, 1fr);
+    --a-sidebar-width: 86px;
+    grid-template-columns: var(--a-sidebar-width) minmax(0, 1fr);
   }
   .a-content {
     padding: 28px 24px;
@@ -2742,10 +2749,12 @@ body:has(.a-workspace) .floating-tools {
 }
 @media (max-width: 1080px) {
   .a-workspace {
-    grid-template-columns: 215px minmax(0, 1fr);
+    --a-sidebar-width: 215px;
+    grid-template-columns: var(--a-sidebar-width) minmax(0, 1fr);
   }
   .a-collapsed {
-    grid-template-columns: 86px minmax(0, 1fr);
+    --a-sidebar-width: 86px;
+    grid-template-columns: var(--a-sidebar-width) minmax(0, 1fr);
   }
   .a-kpi-grid {
     grid-template-columns: 1fr 1fr;

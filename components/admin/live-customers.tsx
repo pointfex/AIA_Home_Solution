@@ -4,7 +4,7 @@ import { hasAccess, type AccessProfile } from "@/lib/business/access";
 import { money } from "@/lib/business/finance";
 import { formatAdminError } from "@/lib/admin/format-error";
 import { api, useRemote } from "./live-api";
-import { useConfirm } from "./confirm-dialog";
+import { customerContactSchema } from "@/lib/business/validation";
 import { Button, Field, useDialogFocus } from "./ui";
 
 type Customer = {
@@ -72,7 +72,6 @@ export function LiveCustomers({
   actor: AccessProfile;
   notify: (s: string) => void;
 }) {
-  const confirmAction = useConfirm();
   const [createOpen, setCreateOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const editorTitle = useId();
@@ -91,6 +90,7 @@ export function LiveCustomers({
   const [note, setNote] = useState("");
   const [due, setDue] = useState("");
   const [formError, setFormError] = useState("");
+  const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
   const [followupError, setFollowupError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -101,24 +101,28 @@ export function LiveCustomers({
     selected ? `customers/${selected.id}` : null,
   );
 
-  function openEditorFrom(source: Customer, addr?: { id: string; label: string; address: string }) {
-    setFormError("");
-    setSelected(source);
-    setName(source.name);
-    setEmail(source.email || "");
-    setPhone(source.phone || "");
-    setAddressId(addr?.id || "");
-    setLabel(addr?.label || "");
-    setAddress(addr?.address || "");
-    setProfileOpen(false);
-    setCreateOpen(true);
+  async function openEditorFrom(source: Customer, addr?: { id: string; label: string; address: string } | null) {
+    if(busy)return;
+    setBusy(true);
+    try{
+      const fresh=await api<Profile>(`customers/${source.id}`);
+      const selectedAddress=addr===undefined?fresh.addresses[0]:addr;
+      setFormError("");setFieldErrors({});setSelected(fresh);
+      setName(fresh.name);setEmail(fresh.email||"");setPhone(fresh.phone||"");
+      setAddressId(selectedAddress?.id||"");setLabel(selectedAddress?.label||"");setAddress(selectedAddress?.address||"");
+      setProfileOpen(false);setCreateOpen(true);
+    }catch(error){notify(formatAdminError(error));}finally{setBusy(false);}
   }
 
   async function save(action = "") {
     if (busy) return;
-    if (!action && !name.trim()) {
-      setFormError("Customer Name is required.");
-      return;
+    if(!action){
+      const parsed=customerContactSchema.safeParse({name,email,phone});
+      const errors:Record<string,string>={};
+      if(!parsed.success)for(const issue of parsed.error.issues)errors[String(issue.path[0])]=issue.message;
+      if((addressId||label.trim())&&!address.trim())errors.address="Enter the address.";
+      setFieldErrors(errors);
+      if(Object.keys(errors).length){const control={name:'customerName',email:'customerEmail',phone:'customerPhone',address:'customerAddress'}[Object.keys(errors)[0]];dialog.ref.current?.querySelector<HTMLElement>(`[name="${control}"]`)?.focus();return;}
     }
     let dueIso: string | undefined;
     if (action === "followup") {
@@ -140,7 +144,7 @@ export function LiveCustomers({
     setFollowupError("");
     try {
       const expectedUpdatedAt =
-        profile.data?.id === selected?.id
+        action === "followup" && profile.data?.id === selected?.id
           ? profile.data?.updatedAt || selected?.updatedAt
           : selected?.updatedAt;
       const customer = await api<Customer>(
@@ -154,9 +158,7 @@ export function LiveCustomers({
           ...(selected ? { id: selected.id, expectedUpdatedAt } : {}),
           ...(action === "followup"
             ? { note: note.trim(), ...(dueIso ? { dueAt: dueIso } : {}) }
-            : action === "archive"
-              ? {}
-              : {
+            : {
                   name,
                   email,
                   phone,
@@ -174,18 +176,11 @@ export function LiveCustomers({
       );
       records.reload();
       if (!action && createOpen) setCreateOpen(false);
-      if (action === "archive") {
-        setSelected(null);
-        setName("");
-        setProfileOpen(false);
-        setCreateOpen(false);
-      } else {
-        setSelected(customer);
+      setSelected(customer);
         setName(customer.name);
         setEmail(customer.email || "");
         setPhone(customer.phone || "");
-        profile.reload();
-      }
+      profile.reload();
       setLabel("");
       setAddress("");
       setAddressId("");
@@ -194,9 +189,7 @@ export function LiveCustomers({
         setDue("");
       }
       notify(
-        action === "archive"
-          ? "Customer archived."
-          : action === "followup"
+        action === "followup"
             ? "Follow-up saved."
             : "Customer details saved.",
       );
@@ -311,7 +304,7 @@ export function LiveCustomers({
               secondary
               disabled={busy}
               onClick={() => {
-                setFormError("");
+                setFormError("");setFieldErrors({});
                 setSelected(null);
                 setName("");
                 setEmail("");
@@ -366,9 +359,10 @@ export function LiveCustomers({
                 }}
               >
                 <div className="a-form-grid">
-                  <Field label="Customer Name *">
+                  <Field label="Customer Name *" error={fieldErrors.name}>
                     <input
                       name="customerName"
+                      aria-invalid={!!fieldErrors.name}
                       required
                       maxLength={200}
                       placeholder="e.g. Mahmudul Hasan"
@@ -376,9 +370,10 @@ export function LiveCustomers({
                       onChange={(e) => setName(e.target.value)}
                     />
                   </Field>
-                  <Field label="Email Address">
+                  <Field label="Email Address" error={fieldErrors.email}>
                     <input
                       name="customerEmail"
+                      aria-invalid={!!fieldErrors.email}
                       maxLength={254}
                       type="email"
                       placeholder="e.g. name@example.com"
@@ -386,9 +381,12 @@ export function LiveCustomers({
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </Field>
-                  <Field label="Phone Number">
+                  <Field label="Phone Number *" error={fieldErrors.phone}>
                     <input
                       name="customerPhone"
+                      aria-invalid={!!fieldErrors.phone}
+                      required
+                      type="tel"
                       maxLength={40}
                       placeholder="e.g. +8801XXXXXXXXX"
                       value={phone}
@@ -404,9 +402,10 @@ export function LiveCustomers({
                       onChange={(e) => setLabel(e.target.value)}
                     />
                   </Field>
-                  <Field wide label="Address">
+                  <Field wide label="Address" error={fieldErrors.address}>
                     <textarea
                       name="customerAddress"
+                      aria-invalid={!!fieldErrors.address}
                       maxLength={2000}
                       placeholder="Full street address or site location…"
                       value={address}
@@ -440,23 +439,7 @@ export function LiveCustomers({
                   >
                     {busy ? "Saving…" : "Save Customer"}
                   </button>
-                  {selected && hasAccess(actor, "customers.archive") && (
-                    <Button
-                      secondary
-                      disabled={busy}
-                      onClick={() =>
-                        confirmAction({
-                          title: "Archive customer?",
-                          message: `Are you sure you want to archive "${selected.name}"?`,
-                          confirmLabel: "Archive",
-                          variant: "danger",
-                          onConfirm: () => save("archive"),
-                        })
-                      }
-                    >
-                      Archive Customer
-                    </Button>
-                  )}
+
                 </div>
               </form>
             </section>
@@ -523,7 +506,7 @@ export function LiveCustomers({
                       {hasAccess(actor, "customers.update") && (
                         <Button
                           secondary
-                          onClick={() => openEditorFrom(profile.data!)}
+                          onClick={() => openEditorFrom(profile.data!,null)}
                         >
                           Add address
                         </Button>
