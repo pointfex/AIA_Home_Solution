@@ -122,6 +122,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
     "This document could not be found. Please refresh the list.",
   DOCUMENT_ARCHIVED:
     "This document has been deleted. Please refresh the list.",
+  SAVED_ORDER_DOCUMENT_REQUIRED: "Save a current sales memo or invoice before recording the order.",
+  SALE_ALREADY_RECORDED: "This document already has a recorded order. Refresh the list to view it.",
   INVALID_REPORT_RANGE: "Choose valid start and end dates, in order and within 3660 days.",
   REPORT_EXPORT_TOO_LARGE: "This report exceeds 10,000 rows. Choose a shorter period before exporting.",
   DOCUMENT_REQUEST_IMMUTABLE: "This document is already linked to another request. Create a new document to change the request.",

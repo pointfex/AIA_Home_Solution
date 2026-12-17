@@ -74,7 +74,7 @@ export async function enforceRateLimit(tx:Prisma.TransactionClient,key:string,ma
   await tx.rateLimit.upsert({where:{key},create:{key,count:1,lastRequest:now},update:!limit||now-limit.lastRequest>=window?{count:1,lastRequest:now}:{count:{increment:1}}});
 }
 export async function serializable<T>(work:(tx:Prisma.TransactionClient)=>Promise<T>) {
-  for(let attempt=0;;attempt++)try{return await prisma.$transaction(work,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:15000});}catch(error){if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2034"&&attempt<2)continue;throw error;}
+  for(let attempt=0;;attempt++)try{return await prisma.$transaction(work,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:15000});}catch(error){if(error instanceof Prisma.PrismaClientKnownRequestError&&(error.code==="P2034"||error.code==="P2010"&&error.meta?.code==="40001")&&attempt<2)continue;throw error;}
 }
 export async function audit(tx:Prisma.TransactionClient,actorId:string|null,action:string,entityType:string,entityId:string,metadata:Prisma.InputJsonValue={}) {
   return tx.auditLog.create({data:{actorId,action,entityType,entityId,metadata}});

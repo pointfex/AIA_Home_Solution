@@ -1,6 +1,6 @@
 # Issue 9 — Staff Messages access
 
-Status: verified and reviewed; publishing pending. Baseline `08fe505` was pushed and remote-verified first.
+Status: complete; pushed `8cad715e065bbbcc5b73ed97121f39af5c7f567e`, exact remote SHA verified. Baseline `08fe505` was pushed and remote-verified first.
 
 The PDF page 7 labels this Administration > Insights & Comms > Messages but cites `/admin/requests`. Source evidence resolves the ambiguity: the old workspace explicitly renamed module `email` to Messages for Staff; Requests is their separate operational inbox. Remove staff access to email, preserving Requests/Sales work access. The higher-priority global Email Center removal under issue 7 already retired that UI for all roles; this issue keeps the remaining authorized Admin API/service access unchanged.
 

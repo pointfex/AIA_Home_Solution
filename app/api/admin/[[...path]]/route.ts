@@ -22,6 +22,7 @@ import {customerProfile,customerAction,requestAction} from '@/lib/server/relatio
 import {dashboardData} from '@/lib/server/dashboard';
 import {grantQuotation} from '@/lib/server/portal';
 import {documentSettings,saveDocumentSettings,saveDefaultCommercialTerms} from '@/lib/server/document-settings';
+import {orderStatus} from '@/lib/business/order-status';
 import {businessReport} from '@/lib/server/reports';
 import {isReportKind,reportCsv,reportRange,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
@@ -60,7 +61,7 @@ async function handle(request:Request,{params}:Context) {
     if(action&&!permittedActions[resource]?.includes(action))throw new HttpError(404,'UNKNOWN_ACTION');
     if(action==="price-visibility"&&request.method!=="POST")throw new HttpError(405,'ACTION_METHOD_REJECTED');
     if(action&&(request.method==='GET')!==(action==='preview'))throw new HttpError(405,'ACTION_METHOD_REJECTED');
-    let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="approve"||action==="commit"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"||action==="price-visibility"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
+    let permission=action?.startsWith('portal-')?'manage':(resource==='payments'&&action==='receipt'||resource==='sales'&&action==='document')?'view':request.method==="GET"?"view":action==="commit"?"create":action==="approve"?"approve":action==="issue"?"issue":action==="publish"||action==="unpublish"||action==="price-visibility"?"publish":action==="archive"?"archive":['users','roles','staff','invitations','payment-methods'].includes(resource)?"manage":request.method==="POST"&&!id?"create":"update";
     if((resource==="company"||resource==="document-settings")&&request.method!=="GET"&&!action)permission="update";
     if(resource==="requests"&&request.method!=="GET")permission="update";
     if(resource==="payments"&&request.method!=="GET"&&!action)permission="create";
@@ -125,19 +126,21 @@ async function handle(request:Request,{params}:Context) {
         case "sales": {
           const orderId=url.searchParams.get("id");
           const where:Prisma.SaleWhereInput={
-            demoScope:null,
+            demoScope:null,state:{in:["COMMITTED","VOIDED"]},
             ...(q?{reference:{contains:q,mode:"insensitive"}}:{}),
             ...(orderId?{id:orderId}:{}),
           };
-          const paging={orderBy:{saleDate:"desc" as const},skip,take:20};
+          const paging={orderBy:[{saleDate:"desc" as const},{createdAt:"desc" as const},{id:"desc" as const}],skip,take:20};
           if(actor.kind==="STAFF"){
-            result=await prisma.sale.findMany({
+            const rows=await prisma.sale.findMany({
               ...paging,
-              where:{...where,state:{in:["COMMITTED","VOIDED"]}},
-              select:{id:true,reference:true,state:true,saleDate:true,total:true},
+              where,
+              select:{id:true,reference:true,state:true,saleDate:true,total:true,items:{select:{quantity:true,deliveries:{select:{quantity:true}}}}},
             });
+            result=rows.map(({items,...row})=>({...row,fulfilmentStatus:orderStatus(row.state,items)}));
           }else{
-            result=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+            const rows=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+            result=rows.map(row=>({...row,fulfilmentStatus:orderStatus(row.state,row.items)}));
           }
           break;
         }
@@ -146,7 +149,7 @@ async function handle(request:Request,{params}:Context) {
         case "documents":{
           const kind=url.searchParams.get('kind');
           if(kind&&!['MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
-          result=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind?{kind}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});break;
+          result=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind?{kind}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});break;
         }
         case "inventory":result=await prisma.inventory.findMany({where:{product:{archivedAt:null,...(q?{OR:[{sku:{contains:q,mode:"insensitive"}},{slug:{contains:q,mode:"insensitive"}},{translations:{some:{name:{contains:q,mode:"insensitive"}}}}]}:{})}},include:{product:{select:{id:true,sku:true,slug:true,unit:true,status:true,draft:true,translations:{where:{locale:"en"},select:{name:true}},category:{select:{id:true,slug:true,translations:{where:{locale:"en"},select:{name:true}},parent:{select:{id:true,slug:true,translations:{where:{locale:"en"},select:{name:true}}}}}},stockMovements:{where:{demoScope:null},orderBy:{recordedAt:'desc'},take:20}}}},orderBy:[{product:{sortOrder:"asc"}},{productId:"asc"}],skip,take:20});break;
         case "media": {

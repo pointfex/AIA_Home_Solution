@@ -59,6 +59,7 @@ export function LiveCommercial(props:CommercialProps){
 }
 function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:CommercialProps&{initialRequestId:string}){
  const confirmAction=useConfirm();
+ const orderAttempt=useRef<{versionId:string;key:string}|null>(null);
  const quotation=['quotations','quotation-register'].includes(section),resource=quotation?'quotations':'documents';
  const singularTitle=quotation?'Quotation':section==='invoices'?'Invoice':'Sales Memo';
  const pluralTitle=quotation?'Quotations':section==='invoices'?'Invoices':'Sales Memos';
@@ -226,6 +227,14 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    }
   },`${singularTitle} saved.`);
  }
+ function recordOrder(row:RecordRow){
+  const savedVersion=row.versions[0];if(!savedVersion)return;
+  confirmAction({title:'Record this order?',message:'This records the saved document as an order visible to staff and adds its total to recorded sales. It does not record payment or delivery.',confirmLabel:'Record order',onConfirm:()=>work(async()=>{
+   if(orderAttempt.current?.versionId!==savedVersion.id)orderAttempt.current={versionId:savedVersion.id,key:crypto.randomUUID()};
+   await api('sales/sale/commit','POST',{versionId:savedVersion.id,idempotencyKey:orderAttempt.current.key,confirm:true});
+   if(activeSelected?.id===row.id)await refresh(row.id,true);
+  },'Order recorded and available to staff.')});
+ }
  function removeRecord(row:RecordRow){
   const label=contactOf(row)?.name||row.number||row.reference||singularTitle;
   confirmAction({
@@ -253,6 +262,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    </header>
    <div className="a-panel-body" style={{paddingTop:'18px'}}>
     <div className="a-register-actions">
+     {!quotation&&!version.commercial&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(activeSelected!)}>Record order</Button>}
+     {version.commercial&&<span className="a-status-label status-good">Order recorded</span>}
      {editorVisible&&<Button secondary onClick={()=>setView('prepare')}><Icon name="edit"/> Edit in Prepare {singularTitle}</Button>}
      {isIssuedStatus&&hasAccess(actor,resource+'.export')&&<Button secondary disabled={busy} onClick={()=>void work(async()=>{const response=await fetch('/api/admin/archive/'+resource+'/'+version.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,locale})});const result=await response.json().catch(()=>({})) as {error?:string;url?:string};if(!response.ok)throw Error(formatAdminError({status:response.status,error:result.error}));setArchiveUrl(result.url||'');},'PDF archived successfully.')}>Archive PDF</Button>}
      <Button secondary onClick={closeDocumentation}>Close PDF</Button>
@@ -481,6 +492,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
        <td data-label="Action">
         <div className="a-doc-row-actions">
          <Button secondary onClick={()=>isOpened?closeDocumentation():void openDocumentation(row)}>{isOpened?'Close PDF':'Open'}</Button>
+         {!quotation&&v&&!v.commercial&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(row)}>Record order</Button>}
+         {v?.commercial&&<span className="a-status-label status-good">Order recorded</span>}
          {canDelete&&!v?.commercial&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(row)} aria-label={`Delete ${contact?.name||row.number||row.reference||singularTitle}`}>Delete</button>}
         </div>
        </td>
