@@ -97,10 +97,12 @@ function Directory({actor,notify,view}:{
   const [page,setPage]=useState(1);
   const [search,setSearch]=useState("");
   const [query,setQuery]=useState("");
-  const [role,setRole]=useState("");
-  const [status,setStatus]=useState("");
+  const [filter,setFilter]=useState("");
   const [openAction,setOpenAction]=useState<{userId:string;placement:"above"|"below"}|null>(null);
-  const hasFilters=Boolean(search.trim()||role||status);
+  const [filterType,filterValue]=filter.split(":",2);
+  const role=filterType==="role"?filterValue??"":"";
+  const status=filterType==="status"?filterValue??"":"";
+  const hasFilters=Boolean(search.trim()||filter);
 
   useEffect(()=>{
     const trimmed=search.trim();
@@ -138,7 +140,7 @@ function Directory({actor,notify,view}:{
     setOpenAction({userId,placement:below>=menuHeight||below>=above?"below":"above"});
   }
 
-  function clearFilters(){setSearch("");setQuery("");setRole("");setStatus("");setPage(1);}
+  function clearFilters(){setSearch("");setQuery("");setFilter("");setPage(1);}
 
   return <>
     <dl className="a-administration-summary a-team-summary" aria-label="Account totals">
@@ -152,16 +154,12 @@ function Directory({actor,notify,view}:{
       <div className="a-administration-filters">
         <Field label="Search"><input aria-label="Search" name="directorySearch" type="search" placeholder="Search by name, phone, or email…"
           value={search} maxLength={120} onChange={event=>setSearch(event.target.value)}/></Field>
-        <Field label="Role"><select aria-label="Role" name="directoryRole" value={view==="customers"?"CUSTOMER":role} disabled={view==="customers"}
-          onChange={event=>{setPage(1);setRole(event.target.value);}}>
-          <option value="">All roles</option>
-          {roleKinds.filter(kind=>view!=="team"||kind!=="CUSTOMER").map(kind=><option key={kind} value={kind}>{roleLabels[kind]}</option>)}
-        </select></Field>
-        <Field label="Status"><select aria-label="Status" name="directoryStatus" value={status}
-          onChange={event=>{setPage(1);setStatus(event.target.value);}}>
-          <option value="">All</option>
-          {accountStatuses.map(value=><option key={value} value={value}
-            disabled={view==="disabled"&&value==="active"}>{accountStatusLabels[value]}</option>)}
+        <Field label="Filter accounts"><select aria-label="Filter accounts" name="directoryFilter" value={filter}
+          onChange={event=>{setPage(1);setFilter(event.target.value);}}>
+          <option value="">All accounts</option>
+          {view!=="customers"&&<optgroup label="Role">{roleKinds.filter(kind=>view!=="team"||kind!=="CUSTOMER").map(kind=><option key={kind} value={`role:${kind}`}>{roleLabels[kind]}</option>)}</optgroup>}
+          <optgroup label="Status">{accountStatuses.map(value=><option key={value} value={`status:${value}`}
+            disabled={view==="disabled"&&value==="active"}>{accountStatusLabels[value]}</option>)}</optgroup>
         </select></Field>
       </div>
       {directory.error?<AdministrationError retry={directory.reload}>The directory could not be loaded.</AdministrationError>:

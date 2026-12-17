@@ -140,7 +140,7 @@
 
 .a-administration-filters {
   display: grid;
-  grid-template-columns: minmax(0,2fr) minmax(125px,1fr) minmax(125px,1fr);
+  grid-template-columns: minmax(0,2fr) minmax(220px,1fr);
   align-items: end;
   gap: 16px;
   margin-bottom: 16px;
@@ -258,13 +258,12 @@
 }
 
 @media (max-width: 639px) {
-  .a-administration-summary,
-  .a-administration-filters {
+  .a-administration-summary {
     grid-template-columns: repeat(2,minmax(0,1fr));
   }
 
-  .a-administration-filters > :first-child {
-    grid-column: 1 / -1;
+  .a-administration-filters {
+    grid-template-columns: minmax(0,1fr);
   }
 
   .a-administration .a-table td select {
