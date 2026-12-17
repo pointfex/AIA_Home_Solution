@@ -26,6 +26,7 @@ import { CommercialTabs } from "./commercial-tabs";
 import {type AccessProfile} from '@/lib/business/access';
 import {canAccessAdminProfile} from '@/lib/business/admin-profile';
 import {canOpenModule,canonicalModule,connectedModules} from '@/lib/business/workspace-access';
+import {reportModules} from '@/lib/business/reporting';
 import {AdministrationConfirmationProvider} from "./administration-confirmation";
 import {ConfirmDialog, ConfirmDialogProvider} from "./confirm-dialog";
 import {notifyUrlTabChange} from "./administration-controls";
@@ -497,6 +498,7 @@ export function Workspace({
   };
   const description =
     actor&&administration ? administrationDescriptions[section]
+      : section==='exports'||Object.hasOwn(reportModules,section) ? 'Committed, non-demo business records in BDT, grouped by explicit UTC date boundaries.'
       : actor ? (section==='dashboard'?'Sales, customer demand, collections, and the work ahead.':section==='sales-documents'?'Prepare quotations, sales memos, and invoices in one place.':connectedModules.includes(section)?'Manage your business records. Draft website changes stay private until published.':'This section is currently unavailable for direct updates.') : active.state === "Planned"
       ? `Implementation scheduled for Phase ${active.phase}.`
       : section === "dashboard"
@@ -770,7 +772,7 @@ export function Workspace({
                     ? "Executive overview"
                     : moduleLabel(active)}
                 </h1>
-                {!['requests','consultations','bookings','site-visits','inventory','products'].includes(section)&&<p>{description}</p>}
+                {section!=='exports'&&!['requests','consultations','bookings','site-visits','inventory','products'].includes(section)&&<p>{description}</p>}
               </div>
               {section === "dashboard" && (
                 <div className="a-heading-actions">

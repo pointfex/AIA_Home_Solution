@@ -23,8 +23,8 @@ import {dashboardData} from '@/lib/server/dashboard';
 import {grantQuotation} from '@/lib/server/portal';
 import {documentSettings,saveDocumentSettings,saveDefaultCommercialTerms} from '@/lib/server/document-settings';
 import {orderStatus} from '@/lib/business/order-status';
-import {businessReport} from '@/lib/server/reports';
-import {isReportKind,reportCsv,reportRange,type BusinessReport} from '@/lib/business/reporting';
+import {businessReport,businessReportOverview} from '@/lib/server/reports';
+import {isReportKind,reportCsv,reportRange,validateReportFilters,type BusinessReport} from '@/lib/business/reporting';
 import {saveReorderPoint,savePaymentMethod} from '@/lib/server/operations-settings';
 import {internalEmailSuffix} from "@/lib/business/auth-identity.mjs";
 const operationalRequests={archivedAt:null,NOT:{guest:{is:{name:'LOCAL VERIFICATION ONLY',email:{endsWith:'@example.invalid'}}}}};
@@ -83,7 +83,29 @@ async function handle(request:Request,{params}:Context) {
     let result:unknown;
     if(request.method==="GET") {
       switch(resource) {
-        case 'reports':{if(id)throw new HttpError(404,'UNKNOWN_REPORT');const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;const kind=url.searchParams.get('kind');if(kind){if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');let range:ReturnType<typeof reportRange>;try{range=reportRange({from:url.searchParams.get('from'),to:url.searchParams.get('to'),days:url.searchParams.get('days')});}catch{throw new HttpError(422,'INVALID_REPORT_RANGE');}const report=await businessReport(actor,kind,range,{page,exporting:url.searchParams.get('format')==='csv'});if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}result=report;break;}const data=await dashboardData(actor,days);if(url.searchParams.get('format')==='csv'){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}result=data;break;}
+        case 'reports':{
+          if(id)throw new HttpError(404,'UNKNOWN_REPORT');
+          const days=[7,30,90].includes(Number(url.searchParams.get('days')))?Number(url.searchParams.get('days')):30;
+          const kind=url.searchParams.get('kind'),exporting=url.searchParams.get('format')==='csv';
+          if(kind){
+            let range:ReturnType<typeof reportRange>;
+            try{range=reportRange({from:url.searchParams.get('from'),to:url.searchParams.get('to'),days:url.searchParams.get('days')});}catch{throw new HttpError(422,'INVALID_REPORT_RANGE');}
+            if(kind==='overview'){
+              if(exporting)await authorize('reports.export',request.headers);
+              const overview=await businessReportOverview(actor,range);
+              if(exporting)return new Response(reportCsv(overview),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-all-report-summaries.csv"'}});
+              result=overview;break;
+            }
+            if(!isReportKind(kind))throw new HttpError(404,'UNKNOWN_REPORT');
+            let filters:ReturnType<typeof validateReportFilters>;try{filters=validateReportFilters(kind,{q:url.searchParams.get('q'),availability:url.searchParams.get('availability'),sort:url.searchParams.get('sort'),dir:url.searchParams.get('dir')});}catch{throw new HttpError(422,'INVALID_REPORT_FILTER');}
+            const report=await businessReport(actor,kind,range,{page,exporting},filters);
+            if(exporting){await authorize('reports.export',request.headers);const safe=actor.root?report:redactIdentities(report,await privateIdentityEmails(prisma));return new Response(reportCsv(safe as BusinessReport),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-'+kind+'-report.csv"'}});}
+            result=report;break;
+          }
+          const data=await dashboardData(actor,days);
+          if(exporting){await authorize('reports.export',request.headers);return new Response(['Date UTC,Committed sales BDT,Allocated payments BDT',...data.series!.map(p=>[p.date,p.sales,p.payments].join(','))].join('\r\n'),{headers:{...privateHeaders,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="aia-recorded-revenue.csv"'}});}
+          result=data;break;
+        }
         case 'document-settings':result=await documentSettings();break;
         case 'system-status':{await prisma.databaseHealthCheck.count();const pdfEndpoint=process.env.AIA_PDF_BROWSER_WS;result={database:true,storageDriver:process.env.AIA_STORAGE_DRIVER||'unconfigured',storageVerification:process.env.AIA_STORAGE_PRIVATE_VERIFIED==='true',remotePdfConfigured:!!pdfEndpoint&&(!pdfEndpoint.startsWith('wss://api.cloudflare.com/')||!!process.env.AIA_PDF_BROWSER_TOKEN),localPdfOnly:process.env.AIA_STORAGE_DRIVER==='local',mfaEnabled:process.env.AIA_MFA_ENABLED==='true',productionAuthVerified:process.env.AIA_PRODUCTION_AUTH_VERIFIED==='true',automaticMigrations:false,backups:'Operator-managed private backups; no database reset or automatic restore.'};break;}
         case "products":result=await listProducts(actor,page,q,{status:url.searchParams.get('status')||undefined,categoryId:(url.searchParams.get('category')||'').slice(0,200)||undefined,limit:Number(url.searchParams.get('limit'))||undefined});break;
