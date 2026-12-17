@@ -227,6 +227,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    }
   },`${singularTitle} saved.`);
  }
+ function issueQuotation(row:RecordRow){const saved=row.versions[0];if(!saved)return;confirmAction({title:'Issue quotation?',message:'Issue the saved quotation as a fixed offer. Customer access is granted separately.',confirmLabel:'Issue quotation',onConfirm:()=>work(async()=>{await api('quotations/'+saved.id+'/issue','POST',{confirm:true});if(activeSelected?.id===row.id)await refresh(row.id,true);},'Quotation issued. Share it with the customer when ready.')});}
+ function shareQuotation(row:RecordRow){const saved=row.versions[0];if(!saved)return;confirmAction({title:'Share quotation with customer?',message:'Grant access only to the linked customer account or verified recipient email.',confirmLabel:'Share quotation',onConfirm:()=>work(()=>api('quotations/'+saved.id+'/portal-grant','POST',{confirm:true}),'Quotation shared with the customer.')});}
  function recordOrder(row:RecordRow){
   const savedVersion=row.versions[0];if(!savedVersion)return;
   confirmAction({title:'Record this order?',message:'This records the saved document as an order visible to staff and adds its total to recorded sales. It does not record payment or delivery.',confirmLabel:'Record order',onConfirm:()=>work(async()=>{
@@ -262,6 +264,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    </header>
    <div className="a-panel-body" style={{paddingTop:'18px'}}>
     <div className="a-register-actions">
+     {quotation&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'quotations.issue')&&<Button disabled={busy||unsaved} onClick={()=>issueQuotation(activeSelected!)}>Issue quotation</Button>}
      {!quotation&&!version.commercial&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(activeSelected!)}>Record order</Button>}
      {version.commercial&&<span className="a-status-label status-good">Order recorded</span>}
      {editorVisible&&<Button secondary onClick={()=>setView('prepare')}><Icon name="edit"/> Edit in Prepare {singularTitle}</Button>}
@@ -492,6 +495,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
        <td data-label="Action">
         <div className="a-doc-row-actions">
          <Button secondary onClick={()=>isOpened?closeDocumentation():void openDocumentation(row)}>{isOpened?'Close PDF':'Open'}</Button>
+         {quotation&&v&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'quotations.issue')&&<Button disabled={busy||unsaved} onClick={()=>issueQuotation(row)}>Issue quotation</Button>}
+         {quotation&&v&&['ISSUED','SENT','VIEWED','ACCEPTED'].includes(v.status)&&hasAccess(actor,'quotations.manage')&&<Button secondary disabled={busy} onClick={()=>shareQuotation(row)}>Share quotation</Button>}
          {!quotation&&v&&!v.commercial&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(row)}>Record order</Button>}
          {v?.commercial&&<span className="a-status-label status-good">Order recorded</span>}
          {canDelete&&!v?.commercial&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(row)} aria-label={`Delete ${contact?.name||row.number||row.reference||singularTitle}`}>Delete</button>}

@@ -26,9 +26,11 @@ The PDF's request to delete junk/test records is not authorization to delete exi
 | 8 | Audit log light-theme readability | Complete; pushed `08fe505`, exact remote SHA verified |
 | 9 | Remove staff Messages access | Complete; pushed `8cad715`, exact remote SHA verified |
 | 10 | Orders reach staff and update | Complete; pushed `f9af7cf`, exact remote SHA verified |
-| 11 | Authenticator confirmation button contrast | Verified and reviewed; 14 measured states passed; publishing pending |
-| 12 | Customer quotation dashboard updates | Pending |
-| 13 | Customer profile | Pending |
+| 11 | Authenticator confirmation button contrast | Complete; pushed `9dd32df`, exact remote SHA verified |
+| 12 | Customer quotation dashboard updates | Fixed and verified: 7 real browser/API/DB groups passed, including the local production build; included in the user-requested feature-branch delivery |
+| 13 | Customer profile | Fixed and verified: 9 real browser/API/DB groups passed, including the local production build; included in the user-requested feature-branch delivery |
+
+The current follow-up implements only items 12 and 13. The user subsequently requested committing and pushing these changes to the current feature branch. On 17 December 2026 the user separately approved the new direct-quotation-issue migration on the existing isolated local QA database after a Bengali explanation. It was applied only there. Production deployment/migration and remote data cleanup remain outside this approval. See `12-customer-quotations.md` and `13-customer-profile.md` for the resulting behavior and exact validation.
 
 ## Approved isolated database target
 

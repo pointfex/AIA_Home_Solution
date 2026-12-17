@@ -90,9 +90,10 @@ export async function saveQuotation(actor:AccessProfile,raw:unknown) {
 export async function quoteAction(actor:AccessProfile,id:string,action:'submit'|'approve'|'issue',raw:unknown) {
   z.object({confirm:z.literal(true)}).strict().parse(raw);
   return serializable(async tx=>{
-    const version=await tx.quotationVersion.findUnique({where:{id},include:{quotation:true}});if(!version)throw new HttpError(404,'QUOTATION_NOT_FOUND');
+    const version=await tx.quotationVersion.findUnique({where:{id},include:{quotation:true}});if(!version||version.quotation.archivedAt)throw new HttpError(404,'QUOTATION_NOT_FOUND');
     const next=action==='submit'?'PENDING_APPROVAL':action==='approve'?'APPROVED':'ISSUED';
-    if(version.status!==(action==='submit'?'DRAFT':action==='approve'?'PENDING_APPROVAL':'APPROVED'))throw new HttpError(409,'INVALID_QUOTATION_TRANSITION');
+    if(action==='issue'?!['DRAFT','APPROVED'].includes(version.status):version.status!==(action==='submit'?'DRAFT':'PENDING_APPROVAL'))throw new HttpError(409,'INVALID_QUOTATION_TRANSITION');
+    if(action==='issue')commercialDraftSchema.parse((version.termsSnapshot as {draft:unknown}).draft);
     const latest=await tx.quotationVersion.findFirst({where:{quotationId:version.quotationId},orderBy:{revision:'desc'},select:{id:true}});if(latest?.id!==id)throw new HttpError(409,'STALE_REVISION');
     if(action==='approve')await tx.approvalRecord.create({data:{quotationVersionId:id,approverId:actor.id,contentHash:version.contentHash,decision:'APPROVED'}});
     let number=version.quotation.number;

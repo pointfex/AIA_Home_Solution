@@ -1,6 +1,6 @@
 # Issue 11 — Authenticator Confirm button contrast
 
-Status: verified and reviewed; publishing pending. Baseline `f9af7cf` was pushed and remote-verified first.
+Status: complete; pushed `9dd32dfc4244a95096cdbd6450d11e415385b03f`, exact remote SHA verified. Baseline `f9af7cf` was pushed and remote-verified first.
 
 Report page 8 requires at least 4.5:1 contrast in all button states. The real password/TOTP-authenticated Root Settings dialog reproduced **2.107:1** contrast: dark ink on dark teal (`bug-11-before.log`, screenshot).
 
