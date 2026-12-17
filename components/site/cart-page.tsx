@@ -17,8 +17,8 @@ export function CartPage({ locale }: { locale: Locale }) {
   const c = requestCopy(locale);
   const d = dictionaries[locale];
   const cartCopy = pages.cart?.[locale]?.body.copy;
-  const heading = typeof cartCopy?.title === "string" ? cartCopy.title : c.cart;
-  const note = typeof cartCopy?.cartNote === "string" ? cartCopy.cartNote : c.cartNote;
+  const heading = typeof cartCopy?.title === "string" && cartCopy.title.trim() && cartCopy.title.trim() !== "Consultation cart" ? cartCopy.title : c.cart;
+  const note = typeof cartCopy?.cartNote === "string" && cartCopy.cartNote.trim() ? cartCopy.cartNote : c.cartNote;
 
   const visibleItems = items
     .map((line) => ({
@@ -263,12 +263,6 @@ export function CartPage({ locale }: { locale: Locale }) {
                   href={`${href(locale, "request")}?entry=cart&type=quotation`}
                 >
                   {c.proceed}
-                </Link>
-                <Link
-                  className="button button-outline"
-                  href={`${href(locale, "request")}?entry=cart&type=consultation`}
-                >
-                  {c.consultation}
                 </Link>
                 <div className="cart-summary-links">
                   <Link className="text-link" href={href(locale, "products")}>

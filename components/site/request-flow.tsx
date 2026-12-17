@@ -15,11 +15,11 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "@/components/ui/image";
 import { Icon } from "@/components/ui/icon";
-import { useCart, validateCart, type CartLine } from "@/lib/cart";
+import { clearCart, useCart, validateCart, type CartLine } from "@/lib/cart";
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import { phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import {
@@ -102,7 +102,9 @@ export function RequestFlow({ locale }: { locale: Locale }) {
     <RequestForm
       key={locale + ":" + entryKey + ":" + languageRevision}
       locale={locale}
+      entry={entry}
       entryKey={entryKey}
+      cartItems={items}
       initialProducts={initialProducts}
       initialServices={
         entry === "service" && selectedService ? [selectedService.slug] : []
@@ -115,19 +117,24 @@ export function RequestFlow({ locale }: { locale: Locale }) {
 
 function RequestForm({
   locale,
+  entry,
   entryKey,
+  cartItems,
   initialProducts,
   initialServices,
   initialCustom,
   initialPurpose,
 }: {
   locale: Locale;
+  entry: string;
   entryKey: string;
+  cartItems: CartLine[];
   initialProducts: CartLine[];
   initialServices: string[];
   initialCustom: boolean;
   initialPurpose: keyof typeof requestPurposes;
 }) {
+  const router = useRouter();
   const site = usePublished();
   const { products, categories, services, company, connected } = site;
   const office = storefrontOffice(site, locale);
@@ -202,13 +209,23 @@ function RequestForm({
   const form = useRef<HTMLFormElement>(null);
   const [recordedReference, setRecordedReference] = useState("");
   const [successReference, setSuccessReference] = useState("");
-  const dismissSuccess = useCallback(() => setSuccessReference(""), []);
   const [submissionNotice, setSubmissionNotice] = useState(false);
   const [result, setResult] = useState(""),
     [sending, setSending] = useState(false),
     [consent, setConsent] = useState(false);
   const submissionKey = useRef<string | null>(null);
   const latest = useRef(draft);
+  const redirectTarget =
+    entry === "service"
+      ? href(locale, "services")
+      : entry === "cart" || entry === "product" || draft.lines.length > 0
+        ? href(locale, "products")
+        : href(locale);
+  const dismissSuccess = useCallback(() => {
+    setSuccessReference("");
+    clearLanguageDraft(latest.current);
+    router.replace(redirectTarget);
+  }, [redirectTarget, router]);
   useEffect(() => {
     latest.current = draft;
   }, [draft]);
@@ -305,6 +322,14 @@ function RequestForm({
         );
       setRecordedReference(data.reference);
       setSuccessReference(data.reference);
+      if (
+        entry === "cart" ||
+        (cartItems.length > 0 &&
+          draft.lines.length > 0 &&
+          cartItems.every((cartLine) => draft.lines.some((line) => line.id === cartLine.id)))
+      ) {
+        clearCart();
+      }
       setResult(
         "Request recorded: " +
           data.reference +
@@ -414,7 +439,7 @@ function RequestForm({
         ...(draft.custom ? [c.others] : []),
       ],
       rows: rows().filter((row) => row.value && row.value !== c.notProvided),
-      reference: recordedReference || undefined,
+      reference: recordedReference || successReference || undefined,
       purpose: draft.purpose,
       company: {
         name: company.name,
@@ -427,7 +452,7 @@ function RequestForm({
   }
 
   async function printPdf() {
-    if (printing || !validate()) return;
+    if (printing || (!recordedReference && !validate())) return;
     setPrinting(true);
     setDocumentData(null);
     try {
@@ -435,6 +460,7 @@ function RequestForm({
       if (!Array.isArray(latestCatalog.products))
         throw new Error("Catalog unavailable");
       if (
+        !recordedReference &&
         draft.lines.some((line) => {
           const match = latestCatalog.products.find(
             (product) => product.slug === line.id,
@@ -447,13 +473,17 @@ function RequestForm({
         throw new Error("STOCK_UNAVAILABLE");
       setDocumentData(documentSnapshot(latestCatalog.products));
     } catch (err) {
-      setPrinting(false);
-      setResult(
-        err instanceof Error && err.message === "STOCK_UNAVAILABLE"
-          ? "One or more selected products are out of stock or exceed available quantity. Update your selection and retry."
-          : "Could not verify the latest public prices. Please retry the PDF download.",
-      );
-      return;
+      if (recordedReference) {
+        setDocumentData(documentSnapshot(products));
+      } else {
+        setPrinting(false);
+        setResult(
+          err instanceof Error && err.message === "STOCK_UNAVAILABLE"
+            ? "One or more selected products are out of stock or exceed available quantity. Update your selection and retry."
+            : "Could not verify the latest public prices. Please retry the PDF download.",
+        );
+        return;
+      }
     }
     // Wait for the portal and letterhead image before opening the print dialog.
     await new Promise<void>((resolve) =>
@@ -537,6 +567,8 @@ function RequestForm({
         <RequestSuccessToast
           reference={successReference}
           quotation={draft.purpose === "quotation"}
+          printing={printing}
+          onPrintPdf={printPdf}
           onDismiss={dismissSuccess}
         />
       )}

@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { CART_ADDED_EVENT, type CartAddedDetail } from "@/lib/cart-fly";
 
 const VISIBLE_MS = 5600;
-const copy = { title: "Added to your consultation cart", view: "View cart", more: "Continue browsing", close: "Dismiss", qty: "Qty", note: "Saved for this visit only; your browser storage is unavailable." } as const;
+const copy = { title: "Added to your quotation cart", view: "View cart", more: "Continue browsing", close: "Dismiss", qty: "Qty", note: "Saved for this visit only; your browser storage is unavailable." } as const;
 
 /** @purpose Global add-to-cart confirmation popup: appears after the fly animation, the progress bar pauses on hover/focus and dismisses it when it ends. */
 export function CartToast() {
