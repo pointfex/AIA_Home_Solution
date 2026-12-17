@@ -22,7 +22,7 @@ import '@/app/administration.css';
 async function Fixture({searchParams}:{searchParams:Promise<{section?:string}>}){
  await connection(); if(process.env.NODE_ENV!=='development')notFound();
  const {section}=await searchParams;
- return <Workspace locale="en" initialSection={section==='payments'?'payments':'sales-documents'} stamp="Component QA" actor={{id:'synthetic-component-qa',kind:'ADMIN',active:true,root:false,customerOnly:false,roles:['Admin'],allowed:[],denied:[]}}/>;
+ return <Workspace locale="en" initialSection={section==='payments'?'payments':section==='orders'?'orders':'sales-documents'} stamp="Component QA" actor={{id:'synthetic-component-qa',kind:'ADMIN',active:true,root:false,customerOnly:false,roles:['Admin'],allowed:[],denied:[]}}/>;
 }
 export default function Page(props:{searchParams:Promise<{section?:string}>}){return <Suspense fallback={<p>Loading fixture…</p>}><Fixture {...props}/></Suspense>}
 `;
@@ -58,7 +58,8 @@ try{
   if(action==='defaults')return json(defaults);
   if(resource==='products')return json({rows:stockFixture?[{id:'stock-product',sku:'STOCK-QA',slug:'stock-qa',unit:'pcs',status:'PUBLISHED',draft:{name:{en:'Stock QA product'},availabilityStatus:'in-stock'},inventory:{quantity:'3'},privatePrice:{unitPrice:'100'}}]:[]});
   if(resource==='payment-methods')return json([{id:'cash-fixture',code:'CASH',label:'Cash',active:true}]);
-  if(['quotations','documents'].includes(resource))return json(saved.filter(row=>row.resource===resource&&(!url.searchParams.has('id')||row.id===url.searchParams.get('id'))&&(!url.searchParams.has('kind')||row.kind===url.searchParams.get('kind'))));
+  if(resource==='sales')return json([{id:'fixture-sale',reference:'SALE-FIXTURE',state:'COMMITTED',total:'1000.00',items:[],documents:[{kind:'INVOICE',documentVersion:{documentId:'fixture-doc'}}]}]);
+  if(['quotations','documents'].includes(resource))return json(saved.filter(row=>row.resource===resource&&(!url.searchParams.has('id')||row.id===url.searchParams.get('id'))&&(!url.searchParams.has('kind')||(url.searchParams.get('kind')==='SALE'?['MEMO','INVOICE'].includes(row.kind):row.kind===url.searchParams.get('kind')))));
   return json([]);
  });
  page.setDefaultTimeout(10000);
@@ -66,8 +67,8 @@ try{
  const input=name=>page.locator(`[name="${name}"]`);
  const waitEditor=()=>input('quoteClient').or(input('memoClient')).waitFor();
  await open();await waitEditor();
- await check('One sidebar entry contains three document tabs without added approval actions',async()=>{
-  assert.equal(await page.getByRole('tab').count(),3);
+ await check('One sidebar entry contains one combined sales tab without added approval actions',async()=>{
+  assert.equal(await page.getByRole('tab').count(),2);
   assert.equal(await page.locator('.a-sidebar').getByRole('button',{name:/Sales Documents/}).count(),1);
   assert.equal(await page.locator('.a-sidebar').getByRole('button',{name:/^(Quotations|Sales Memos|Invoices & Payments)$/}).count(),0);
   assert.equal(await page.getByRole('button',{name:/submit for approval|^approve$|^issue$|commit sale/i}).count(),0);
@@ -75,7 +76,7 @@ try{
  await check('Keyboard tab selection and browser Back restore the correct document editor',async()=>{
   await page.getByRole('tab',{name:/Quotations/}).focus();await page.keyboard.press('ArrowRight');await input('memoClient').waitFor();
   assert.equal(await page.getByRole('tab',{selected:true}).getAttribute('id'),'commercial-tab-memo');
-  await page.keyboard.press('End');await page.waitForFunction(()=>document.getElementById('commercial-tab-invoice')?.getAttribute('aria-selected')==='true');
+  await page.keyboard.press('Home');await page.waitForFunction(()=>document.getElementById('commercial-tab-quotation')?.getAttribute('aria-selected')==='true');
   await page.goBack();await page.waitForFunction(()=>document.getElementById('commercial-tab-memo')?.getAttribute('aria-selected')==='true');
   await page.getByRole('tab',{name:/Quotations/}).click();await input('quoteClient').waitFor();
  });
@@ -88,12 +89,12 @@ try{
  });
  await check('Unsaved tab switching supports keeping or discarding the current draft',async()=>{
   await input('quoteClient').fill('Synthetic QA client');
-  await page.getByRole('tab',{name:/Sales Memos/}).click();await page.getByRole('alertdialog').waitFor();
+  await page.getByRole('tab',{name:/Sales & Payments/}).click();await page.getByRole('alertdialog').waitFor();
   await page.getByRole('button',{name:'Keep editing',exact:true}).click();assert.equal(await input('quoteClient').inputValue(),'Synthetic QA client');
-  await page.getByRole('tab',{name:/Sales Memos/}).click();await page.getByRole('button',{name:'Switch tab',exact:true}).click();await input('memoClient').waitFor();
+  await page.getByRole('tab',{name:/Sales & Payments/}).click();await page.getByRole('button',{name:'Switch tab',exact:true}).click();await input('memoClient').waitFor();
  });
  for(const [kind,label,prefix,saveLabel] of [['memo','Sales Memos','memo','Save Sales memo'],['invoice','Invoices & Payments','memo','Save Invoice'],['quotation','Quotations','quote','Save quotation']]){
-  await open(`?kind=${kind}`);await waitEditor();
+  await open(`?kind=${kind}`);await waitEditor();if(kind==='invoice')await input('memoKind').selectOption('INVOICE');
   const save=page.getByRole('button',{name:saveLabel,exact:true});
   const attemptSave=async()=>{await save.click();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
   await check(`${label}: empty, malformed and corrected fields control save without approvals`,async()=>{
@@ -138,8 +139,63 @@ try{
   await page.getByRole('dialog',{name:/Saved/}).waitFor();assert.equal(writes.length,before+2);
   await page.getByRole('button',{name:/Create New/}).click();
  });
- await check('Memo and invoice lists request separate document kinds',async()=>{
-  assert(queries.some(query=>/documents\?.*kind=MEMO/.test(query)));assert(queries.some(query=>/documents\?.*kind=INVOICE/.test(query)));
+ await check('Combined sales list requests both memo and invoice documents',async()=>{
+  assert(queries.some(query=>/documents\?.*kind=SALE/.test(query)));
+ });
+ await check('Invoice deep link selects Invoice and keeps optional linking compact until requested',async()=>{
+  await open('?kind=invoice');await input('memoKind').waitFor();
+  assert.equal(await input('memoKind').inputValue(),'INVOICE');
+  assert.equal(await input('memoDate').inputValue(),new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
+  assert.equal(await page.getByRole('region',{name:'Matching messages and requests'}).count(),0);
+  assert.equal(await page.getByRole('region',{name:'Matching quotations'}).count(),0);
+  await page.screenshot({path:path.join(output,'sales-invoice-desktop.png')});
+  await page.getByRole('button',{name:'Quotation',exact:true}).click();
+  await page.getByRole('region',{name:'Matching quotations'}).waitFor();
+  await page.getByRole('button',{name:'Quotation',exact:true}).click();
+  assert.equal(await page.getByRole('region',{name:'Matching quotations'}).count(),0);
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'sales-invoice-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});
+ });
+ await check('Sales document payment amount and Full payment show the correct due and reach the save contract',async()=>{
+  await open('?kind=memo');await input('memoClient').fill('Partial payment QA');await input('memoPhone').fill('01712345678');
+  await page.getByRole('button',{name:'Add custom line',exact:true}).click();await input('memo-item-0-description').fill('Fixture product');await input('memo-item-0-quantity').fill('10');await input('memo-item-0-unitPrice').fill('100');
+  await input('initialPaymentAmount').fill('500');await input('initialPaymentMethod').selectOption('cash-fixture');
+  assert.match(await page.locator('.a-payment-cards').innerText(),/500\.00/);
+  await page.getByRole('button',{name:'Save Sales memo',exact:true}).click();await page.getByRole('dialog',{name:/Saved/}).waitFor();
+  assert.equal(writes.at(-1).body.initialPayment.amount,'500');assert.equal(writes.at(-1).body.initialPayment.fullPayment,false);
+  await page.getByRole('button',{name:/Create New/}).click();
+  await input('memoClient').fill('Full payment QA');await input('memoPhone').fill('01712345678');await page.getByRole('button',{name:'Add custom line',exact:true}).click();await input('memo-item-0-description').fill('Fixture product');await input('memo-item-0-quantity').fill('10');await input('memo-item-0-unitPrice').fill('100');
+  await input('initialPaymentMethod').selectOption('cash-fixture');await input('initialFullPayment').check();
+  assert.match(await page.locator('.a-payment-cards').innerText(),/0\.00/);
+  await page.getByRole('button',{name:'Save Sales memo',exact:true}).click();await page.getByRole('dialog',{name:/Saved/}).waitFor();
+  assert.equal(writes.at(-1).body.initialPayment.amount,'1000.00');assert.equal(writes.at(-1).body.initialPayment.fullPayment,true);
+  await page.getByRole('button',{name:/Create New/}).click();
+ });
+ await check('Saved-document lists omit quotation issue/share and manual order actions',async()=>{
+  for(const [kind,label] of [['quotation','Quotations'],['memo','Sales Documents'],['invoice','Sales Documents']]){
+   await open(`?kind=${kind}&tab=documentation`);
+   await page.getByRole('region',{name:`${label} list`}).waitFor();
+   for(const action of ['Issue quotation','Share quotation','Record order'])assert.equal(await page.getByRole('button',{name:action,exact:true}).count(),0,`${kind}: ${action}`);
+  }
+ });
+ await check('Sales document Delete requires a reason and sends it to the audit-backed archive action',async()=>{
+  await open('?kind=memo&tab=documentation');await page.getByRole('region',{name:'Sales Documents list'}).waitFor();
+  await page.getByRole('button',{name:/^Delete /}).first().click();
+  const dialog=page.getByRole('alertdialog');await dialog.waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Delete',exact:true}).isDisabled(),true);
+  await input('deleteReason').fill('Customer cancelled the order');
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  assert.equal(writes.at(-1).body.reason,'Customer cancelled the order');
+ });
+ await check('Recorded orders also expose reason-backed Delete from the Orders register',async()=>{
+  await open('?section=orders');
+  await page.getByRole('button',{name:'Delete order',exact:true}).click();
+  const dialog=page.getByRole('alertdialog');await dialog.waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Delete order',exact:true}).isDisabled(),true);
+  await input('deleteReason').fill('Customer cancelled this recorded order');
+  await dialog.getByRole('button',{name:'Delete order',exact:true}).click();
+  assert.equal(writes.at(-1).action,'fixture-doc');
+  assert.equal(writes.at(-1).body.reason,'Customer cancelled this recorded order');
  });
  await check('Memo stock limits and numeric field errors both remain visible and block saving',async()=>{
   stockFixture=true;await open('?kind=memo');await waitEditor();
@@ -173,7 +229,7 @@ try{
   }
  });
  assert.deepEqual(pageErrors,[]);assert.deepEqual(consoleErrors,[]);assert.deepEqual(networkFailures,[]);
- assert(writes.every(write=>!write.action),'No workflow action should be sent');
+ assert(writes.every(write=>!write.action||(write.resource==='documents'&&write.body?.reason)),'Only reason-backed document deletion may use a record action.');
  await writeFile(path.join(output,'results.json'),JSON.stringify({checks,fixtureSaves:saved.length,apiWrites:writes.length,pageErrors,consoleErrors,networkFailures,scope:'Component integration with intercepted APIs; database persistence and authenticated server routes not exercised.'},null,2));
  console.log(JSON.stringify({passed:checks.length,fixtureSaves:saved.length,apiWrites:writes.length,output:'.tmp/sales-validation-review'}));
 }catch(error){if(page){await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});console.error(JSON.stringify({fieldErrors:await page.locator('.a-field-error').allTextContents(),alerts:await page.getByRole('alert').allTextContents(),writes:writes.map(({resource,action})=>({resource,action})),pageErrors,consoleErrors}));}throw error;}finally{await browser?.close();if(createdFixture)await rm(fixtureDir,{recursive:true,force:true});}

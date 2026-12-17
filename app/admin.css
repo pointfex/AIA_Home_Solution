@@ -1551,6 +1551,20 @@ body:has(.a-workspace) .floating-tools {
   font-size: 14px;
   margin: 2px 0 0;
 }
+.a-side-linker-head .a-support { margin: 4px 0 0; }
+.a-side-linker-current { margin: 0; color: var(--a-text); font-size: 12px; }
+.a-link-source-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.a-workspace .a-link-source-switch .a-button { min-height: 38px; padding: 7px 12px; }
+.a-workspace .a-link-source-switch .a-button[aria-pressed="true"] { border-color: var(--a-accent); color: var(--a-accent); background: var(--a-surface-2); }
+#sales-payment { scroll-margin-block-start: 28px; }
+@media (max-width: 639px) {
+  .a-commercial-hub .a-mode-switcher { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .a-workspace .a-commercial-hub button.a-mode-switch { min-height: 54px; padding: 10px 12px; gap: 6px; }
+  .a-commercial-hub .a-mode-switch-icon,
+  .a-commercial-hub .a-mode-switch-copy small,
+  .a-commercial-hub .a-mode-switch-state { display: none; }
+  .a-commercial-hub .a-mode-switch-copy strong { font-size: 13px; line-height: 1.3; }
+}
 .a-side-linker-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

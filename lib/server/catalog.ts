@@ -69,7 +69,7 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
   return serializable(async tx=>{
     await assertPublicIdentitySafe(tx,input.editorial);
     const category=await tx.category.findUnique({where:{id:input.categoryId}});if(!category||category.status==="ARCHIVED")throw new HttpError(422,"CATEGORY_REQUIRED");
-    const old=input.id?await tx.product.findUnique({where:{id:input.id},include:{inventory:{select:{quantity:true}}}}):null;
+    const old=input.id?await tx.product.findUnique({where:{id:input.id},include:{inventory:{select:{quantity:true}},privatePrice:{select:{unitPrice:true}}}}):null;
     if(input.id&&(!old||old.revision!==input.revision))throw new HttpError(409,"STALE_REVISION");
     if(old&&hasLegacyTranslations([old.draft,old.publicData,old.sku,old.unit]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(old?.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
@@ -77,6 +77,7 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
     const previousShown=(old?.draft as Prisma.JsonObject|null)?.priceVisibility==='show';
     const nextVisibility=input.editorial.priceVisibility==='show'?'show':'hide';
     if((nextVisibility==='show')!==previousShown&&!hasAccess(user,'pricing.update'))throw new HttpError(403,'PRIVATE_PRICE_PERMISSION_REQUIRED');
+    if(nextVisibility==='show'&&input.unitPrice===undefined&&!old?.privatePrice)throw new HttpError(422,'PRODUCT_PRICE_REQUIRED');
     const currentQty=old?.inventory?.quantity??0;
     const syncedAvailability=syncAvailabilityWithStock(input.editorial.availabilityStatus,currentQty.toString());
     const data={slug:old?.slug||input.editorial.slug,sku:input.sku,categoryId:input.categoryId,unit:input.unit,draft:{...input.editorial,availabilityStatus:syncedAvailability,priceVisibility:nextVisibility,category:category.slug} as Prisma.InputJsonValue,sortOrder:input.sortOrder,revision:(old?.revision||0)+1,contentKind:input.editorial.contentKind};
@@ -87,13 +88,18 @@ export async function saveProduct(user:AccessProfile,raw:unknown) {
 }
 export async function productState(user:AccessProfile,id:string,revision:number,state:"PUBLISHED"|"DRAFT"|"ARCHIVED") {
   return serializable(async tx=>{
-    const old=await tx.product.findUnique({where:{id},include:{category:true,inventory:{select:{quantity:true}}}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
+    const old=await tx.product.findUnique({where:{id},include:{category:true,inventory:{select:{quantity:true}},privatePrice:{select:{unitPrice:true}}}});if(!old||old.revision!==revision)throw new HttpError(409,"STALE_REVISION");
     if(hasLegacyTranslations([old.draft,old.publicData,...(state==="PUBLISHED"?[old.slug]:[])]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");
     if(state==="PUBLISHED"){const previous=await tx.productTranslation.findUnique({where:{productId_locale:{productId:id,locale:"en"}}});if(previous&&hasLegacyTranslations([previous.name,previous.description,previous.specifications]))throw new HttpError(409,"LEGACY_TRANSLATIONS_REQUIRE_MIGRATION");}
     if(old.archivedAt)throw new HttpError(409,'PRODUCT_ARCHIVED');
     if(state==="ARCHIVED"&&await hasActiveDocumentReservation(tx,id))throw new HttpError(409,'PRODUCT_RESERVED_IN_DOCUMENT');
     const editorial=state==="PUBLISHED"?productPublicSchema.parse(old.draft):null;
+    if(editorial?.priceVisibility==='show'&&!old.privatePrice)throw new HttpError(422,'PRODUCT_PRICE_REQUIRED');
     if(state==="PUBLISHED"&&old.category.status!=="PUBLISHED")throw new HttpError(422,"PUBLISH_CATEGORY_FIRST");
+    if(state==="PUBLISHED"&&old.category.parentId){
+      const parent=await tx.category.findUnique({where:{id:old.category.parentId},select:{status:true}});
+      if(parent?.status!=="PUBLISHED")throw new HttpError(422,"PUBLISH_PARENT_CATEGORY_FIRST");
+    }
     if(editorial){await assertPublicIdentitySafe(tx,editorial);await publicMediaReferences(tx,editorial);}
     if(editorial)for(const locale of ["en"] as const)await tx.productTranslation.upsert({where:{productId_locale:{productId:id,locale}},create:{productId:id,locale,name:editorial.name[locale],description:editorial.description[locale],specifications:editorial.specifications},update:{name:editorial.name[locale],description:editorial.description[locale],specifications:editorial.specifications}});
     const syncedAvailability=editorial?syncAvailabilityWithStock(editorial.availabilityStatus,(old.inventory?.quantity??0).toString()):undefined;
@@ -178,10 +184,11 @@ export async function saveProductPriceVisibility(user:AccessProfile,id:string,ra
   const {z}=await import('zod');
   const input=z.object({revision:z.number().int().nonnegative(),visibility:z.enum(['inherit','show','hide'])}).strict().parse(raw);
   return serializable(async tx=>{
-    const old=await tx.product.findUnique({where:{id}});
+    const old=await tx.product.findUnique({where:{id},include:{privatePrice:{select:{unitPrice:true}}}});
     if(!old||old.archivedAt)throw new HttpError(404,'PRODUCT_NOT_FOUND');
     if(old.revision!==input.revision)throw new HttpError(409,'STALE_REVISION');
     const normalized=input.visibility==='show'?'show':'hide';
+    if(normalized==='show'&&!old.privatePrice)throw new HttpError(422,'PRODUCT_PRICE_REQUIRED');
     const row=await tx.product.update({where:{id},data:{revision:{increment:1},draft:{...old.draft as Prisma.JsonObject,priceVisibility:normalized},...(old.publicData?{publicData:{...old.publicData as Prisma.JsonObject,priceVisibility:normalized}}:{})}});
     await audit(tx,user.id,'product.price_visibility.update','Product',id,{visibility:normalized});
     return {id:row.id,revision:row.revision};

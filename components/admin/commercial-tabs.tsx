@@ -9,8 +9,7 @@ import { useConfirm } from "./confirm-dialog";
 
 const tabs = [
   { id: "quotation-register", kind: "quotation", label: "Quotations", hint: "Prepare and review offers", icon: "file" },
-  { id: "sales-memos", kind: "memo", label: "Sales Memos", hint: "Prepare sales documents", icon: "receipt" },
-  { id: "invoices", kind: "invoice", label: "Invoices & Payments", hint: "Review billing documents", icon: "wallet" },
+  { id: "sales-memos", kind: "memo", label: "Sales & Payments", hint: "Memos, invoices, and payment status", icon: "receipt" },
 ] as const;
 export type CommercialTab = (typeof tabs)[number]["id"];
 
@@ -22,7 +21,7 @@ export function CommercialTabs({ actor, initialSection, children }: {
   const searchParams = useSearchParams();
   const confirm = useConfirm();
   const available = tabs.filter(tab => !actor || canOpenModule(actor, tab.id));
-  const requested = tabs.find(tab => tab.kind === searchParams.get("kind")) || tabs.find(tab => tab.id === initialSection);
+  const requested = tabs.find(tab => tab.kind === (searchParams.get("kind") === "invoice" ? "memo" : searchParams.get("kind"))) || tabs.find(tab => tab.id === (initialSection === "invoices" ? "sales-memos" : initialSection));
   const active = available.find(tab => tab.id === requested?.id) || available[0];
   if (!active) return <section className="a-panel a-panel-pad"><h2>Access unavailable</h2><p>You do not have access to sales documents.</p></section>;
 

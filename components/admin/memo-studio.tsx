@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import type { CompanySnapshot } from "@/lib/business/company-settings";
-import { calculateQuote, lineTotal, money } from "@/lib/business/finance";
+import { amount, calculateQuote, decimal, lineTotal, money } from "@/lib/business/finance";
 import { formatStockUnits, parseStockUnits } from "@/lib/business/policy";
 import { renderSalesDocument } from "@/lib/business/documents";
 import {
@@ -59,6 +59,13 @@ export function MemoStudio({
     catalog?: CatalogPickerItem[];
     persistedQuantities?: Record<string, string>;
     sideTool?: ReactNode;
+    payment?: {
+      amount: string;
+      methodId: string;
+      fullPayment: boolean;
+      methods: {id:string;code:string;label:string;active:boolean}[];
+      change: (value:{amount:string;methodId:string;fullPayment:boolean}) => void;
+    };
     save: () => void;
     onNew: (draft?: SalesDraft) => void;
     defaultTerms?: {
@@ -133,9 +140,14 @@ export function MemoStudio({
           : [];
       })
     : [];
+  const previewMethod=(connected?.payment?.methods.find(row=>row.id===connected.payment?.methodId)?.code||'BANK_TRANSFER') as PaymentEntry['method'];
   const { html, error: validation, totals: total } = safePreviewRender(draft, (safe) =>
     renderSalesDocument(
-      safe,
+      connected?.payment?.methodId&&/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(connected.payment.amount)&&Number(connected.payment.amount)>0&&Number(connected.payment.amount)<=Number(calculateQuote(safe).total)
+        ? {...safe,payments:[{id:'pending-payment',amount:connected.payment.fullPayment?calculateQuote(safe).total:connected.payment.amount,method:previewMethod,state:'POSTED',date:safe.date,reference:'Pending save',demo:false}]}
+        : connected?.payment?.methodId&&connected.payment.fullPayment&&Number(calculateQuote(safe).total)>0
+          ? {...safe,payments:[{id:'pending-payment',amount:calculateQuote(safe).total,method:previewMethod,state:'POSTED',date:safe.date,reference:'Pending save',demo:false}]}
+          : safe,
       company,
       fontCss,
       previewMode === "draft"
@@ -151,6 +163,10 @@ export function MemoStudio({
       summary = null;
     }
   }
+  const enteredPayment=connected?.payment?.fullPayment?total?.total||'':connected?.payment?.amount||'';
+  const validEnteredPayment=total&&/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(enteredPayment)&&amount(enteredPayment)<=amount(total.total);
+  const dueAfterPayment=validEnteredPayment&&total?decimal(amount(total.total)-amount(enteredPayment)):null;
+  const enteredPaymentError=enteredPayment&&(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(enteredPayment)||Number(enteredPayment)<=0||total&&Number(enteredPayment)>Number(total.total))?'Enter a positive amount no greater than the order total.':undefined;
   const paymentAmountError = !paymentAmount.trim()
     ? "Enter a payment amount."
     : (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(paymentAmount) || Number(paymentAmount) <= 0)
@@ -242,6 +258,9 @@ export function MemoStudio({
           </span>
         </div>
         <div>
+          {connected?.payment&&!connected.persisted&&<Button secondary onClick={()=>document.getElementById('sales-payment')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})}>
+            <Icon name="wallet" /> Payment &amp; due{dueAfterPayment?` · BDT ${money(dueAfterPayment)}`:''}
+          </Button>}
           <Button
             secondary
             onClick={() => {
@@ -671,7 +690,7 @@ export function MemoStudio({
             <header className="a-panel-header">
               <div>
                 <p className="a-overline">03 / THE DETAILS</p>
-                <h2>Totals &amp; terms</h2>
+                <h2>Order totals</h2>
               </div>
               <span className="a-badge">BDT</span>
             </header>
@@ -718,6 +737,26 @@ export function MemoStudio({
                   onChange={(e) => update("issuer", e.target.value)}
                 />
               </Field>
+            </div>
+            {total && <QuoteTotalsBreakdown itemCount={draft.items.length} taxPercent={draft.taxPercent} totals={total} />}
+          </section>
+          {connected?.payment&&!connected.persisted&&<section id="sales-payment" className="a-panel">
+            <header className="a-panel-header"><div><h2>Payment received</h2><p className="a-support">Record the amount received now; the balance updates as you type.</p></div><Icon name="wallet" /></header>
+            <div className="a-payment-cards">
+              <span>Total<strong>BDT {total?money(total.total):'—'}</strong></span>
+              <span>Paid now<strong>BDT {validEnteredPayment?money(enteredPayment):'—'}</strong></span>
+              <span>Due<strong>BDT {dueAfterPayment?money(dueAfterPayment):'—'}</strong></span>
+            </div>
+            <div className="a-form-grid">
+              <Field label="Amount received" error={enteredPaymentError}><input name="initialPaymentAmount" inputMode="decimal" aria-invalid={Boolean(enteredPaymentError)} value={connected.payment.fullPayment&&total?total.total:connected.payment.amount} disabled={connected.payment.fullPayment} onChange={event=>connected.payment!.change({...connected.payment!,amount:event.target.value,fullPayment:false})} /></Field>
+              <Field label="Payment method" error={enteredPayment&&Number(enteredPayment)>0&&!connected.payment.methodId?'Select a method for this payment.':undefined}><select name="initialPaymentMethod" aria-invalid={Boolean(enteredPayment&&Number(enteredPayment)>0&&!connected.payment.methodId)} value={connected.payment.methodId} onChange={event=>connected.payment!.change({...connected.payment!,methodId:event.target.value})}><option value="">Select method</option>{connected.payment.methods.filter(method=>method.active).map(method=><option key={method.id} value={method.id}>{method.label}</option>)}</select></Field>
+              <label className="a-inline-note"><input name="initialFullPayment" type="checkbox" checked={connected.payment.fullPayment} onChange={event=>connected.payment!.change({...connected.payment!,fullPayment:event.target.checked})} /> Full payment</label>
+            </div>
+            <p className="a-inline-note">Leave the amount empty for an unpaid order. Saving records a manual payment and updates the PDF.</p>
+          </section>}
+          <section className="a-panel">
+            <header className="a-panel-header"><div><h2>Terms &amp; notes</h2><p className="a-support">Optional details printed on this document.</p></div></header>
+            <div className="a-form-grid">
               <Field label="Terms & conditions" wide error={fieldError("terms")}>
                 <textarea
                   name="memoTerms"
@@ -775,7 +814,7 @@ export function MemoStudio({
                   </div>
                 </div>
               )}
-              <Field label="Memo notes" wide error={fieldError("notes")}>
+              <Field label="Document notes" wide error={fieldError("notes")}>
                 <textarea
                   name="memoNotes"
                   aria-invalid={Boolean(fieldError("notes"))}
@@ -785,13 +824,6 @@ export function MemoStudio({
                 />
               </Field>
             </div>
-            {total && (
-              <QuoteTotalsBreakdown
-                itemCount={draft.items.length}
-                taxPercent={draft.taxPercent}
-                totals={total}
-              />
-            )}
           </section>
           {!connected&&<section className="a-panel">
             <header className="a-panel-header">

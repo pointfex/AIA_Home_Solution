@@ -126,7 +126,7 @@ async function handle(request:Request,{params}:Context) {
         case "sales": {
           const orderId=url.searchParams.get("id");
           const where:Prisma.SaleWhereInput={
-            demoScope:null,state:{in:["COMMITTED","VOIDED"]},
+            demoScope:null,state:"COMMITTED",
             ...(q?{reference:{contains:q,mode:"insensitive"}}:{}),
             ...(orderId?{id:orderId}:{}),
           };
@@ -139,17 +139,17 @@ async function handle(request:Request,{params}:Context) {
             });
             result=rows.map(({items,...row})=>({...row,fulfilmentStatus:orderStatus(row.state,items)}));
           }else{
-            const rows=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{})}});
+            const rows=await prisma.sale.findMany({...paging,where,include:{items:{include:{deliveries:true}},...(hasAccess(actor,"payments.view")?{allocations:{include:{payment:{select:{state:true,reference:true}}}}}:{}),...(hasAccess(actor,"documents.archive")?{documents:{select:{kind:true,documentVersion:{select:{documentId:true}}}}}:{})}});
             result=rows.map(row=>({...row,fulfilmentStatus:orderStatus(row.state,row.items)}));
           }
           break;
         }
-        case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:true},orderBy:{receivedAt:"desc"},skip,take:20});break;
+        case "payments":result=await prisma.paymentRecord.findMany({where:{demoScope:null,allocations:{some:{sale:{state:'COMMITTED',demoScope:null}}},...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{externalRef:{contains:q,mode:"insensitive"}}]}:{})},include:{method:true,allocations:{where:{sale:{state:'COMMITTED'}},select:{saleId:true,amount:true}}},orderBy:{receivedAt:"desc"},skip,take:20});break;
         case "payment-methods":result=await prisma.paymentMethod.findMany({select:{id:true,code:true,label:true,active:true},take:30});break;
         case "documents":{
           const kind=url.searchParams.get('kind');
-          if(kind&&!['MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
-          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind?{kind}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
+          if(kind&&!['SALE','MEMO','INVOICE','RECEIPT','CHALLAN','LETTER'].includes(kind))throw new HttpError(422,'INVALID_DOCUMENT_KIND');
+          const docs=await prisma.businessDocument.findMany({where:{archivedAt:null,...(kind==='SALE'?{kind:{in:['MEMO','INVOICE'] as const}}:kind?{kind:kind as 'MEMO'|'INVOICE'|'RECEIPT'|'CHALLAN'|'LETTER'}:{}),...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{}),...(q?await documentSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1,include:{commercial:{select:{saleId:true}}}},customer:{select:{name:true,phone:true}}},orderBy:{createdAt:"desc"},skip,take:20});
           const openDocIds=docs.filter(d=>(d.kind==='MEMO'||d.kind==='INVOICE')&&!d.versions[0]?.commercial).map(d=>d.id);
           const deductedByDoc=new Map<string,Record<string,string>>();
           if(openDocIds.length){
@@ -190,7 +190,7 @@ async function handle(request:Request,{params}:Context) {
           result=publicImages?{items:rows.slice(0,20),hasNext:rows.length>20}:rows;
           break;
         }
-        case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");if(id==="history")return Response.json(await activityHistory(url.searchParams),{headers:privateHeaders});result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
+        case "audit":if(!actor.root)throw new HttpError(403,"ROOT_REQUIRED");if(id==="history")return Response.json(await activityHistory(url.searchParams),{headers:privateHeaders});result=await prisma.auditLog.findMany({select:{id:true,actorId:true,action:true,entityType:true,entityId:true,metadata:true,createdAt:true},orderBy:{createdAt:"desc"},skip,take:20});break;
         default:throw new HttpError(404,"MODULE_NOT_CONNECTED");
       }
     } else {

@@ -6,7 +6,7 @@ import {hasAccess,type AccessProfile} from '@/lib/business/access';
 import {formatStockUnits,parseStockUnits,syncAvailabilityWithStock,type AvailabilityStatus} from '@/lib/business/policy';
 import {formatAdminError} from '@/lib/admin/format-error';
 import {requestToQuotation} from '@/lib/business/request-inbox';
-import {calculateQuote,money} from '@/lib/business/finance';
+import {amount,calculateQuote,decimal,money} from '@/lib/business/finance';
 import {emptyQuotation,renderQuotation,renderSalesDocument,type QuotationDraft} from '@/lib/business/documents';
 import {commercialFieldErrors,emptyMemo,memoFieldErrors,type SalesDraft} from '@/lib/business/sales';
 import type {CompanySnapshot} from '@/lib/business/company-settings';
@@ -21,6 +21,7 @@ type Version={id:string;revision:number;status:string;total?:string|number;docum
 type Contact={name:string;phone?:string|null};
 type RecordRow={id:string;requestId?:string;customerId?:string;number?:string;reference?:string;kind?:string;createdAt?:string;deductedStock?:Record<string,string>;versions:Version[];customer?:Contact|null;request?:{reference:string;guest?:Contact|null}|null};
 type ProductCatalogRow={id:string;sku:string;slug:string;unit:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};brand?:string;availabilityStatus?:string;images?:{src:string;alt?:{en?:string;bn?:string}}[]};translations?:{locale:string;name:string;description?:string}[];category?:{slug:string;translations?:{locale:string;name:string}[]};inventory?:{quantity:string;reorderPoint?:string}|null;privatePrice?:{unitPrice:string}|null};
+type SaleRow={id:string;total:string;allocations?:{amount:string;payment:{state:string}}[]};
 type ServiceCatalogRow={id:string;slug:string;status:string;draft?:{name?:{en?:string;bn?:string};description?:{en?:string;bn?:string};image?:{src:string;alt?:{en?:string;bn?:string}}};translations?:{locale:string;name:string;description?:string}[]};
 type CustomerOption={id:string;name:string;email?:string|null;phone?:string|null;organization?:{name:string}|null};
 const shortDate=(value?:string|null)=>{
@@ -49,30 +50,30 @@ const rowTotalAmount=(row:RecordRow):string|null=>{
  try{return money(calculateQuote(draft).total);}catch{return null;}
 };
 const emptyData={sales:[],products:[],requests:[],quotations:[],customers:[],services:[],commercialDocuments:[]};
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const value=(type:string)=>parts.find(part=>part.type===type)?.value||'';return `${value('year')}-${value('month')}-${value('day')}`;};
 function quoteFields(draft:QuotationDraft){return Object.fromEntries(Object.keys(emptyQuotation()).map(key=>[key,draft[key as keyof QuotationDraft]]));}
 function catalogLabel(row:{draft?:{name?:{en?:string;bn?:string}};translations?:{locale:string;name:string}[];slug:string},locale:'en'|'bn'){
  return row.draft?.name?.[locale]?.trim()||row.draft?.name?.en?.trim()||row.translations?.find(t=>t.locale===locale)?.name?.trim()||row.translations?.find(t=>t.locale==='en')?.name?.trim()||row.slug;
 }
 type CommercialProps={actor:AccessProfile;section:string;notify:(s:string)=>void;locale:'en'|'bn'};
 export function LiveCommercial(props:CommercialProps){
- const request=useSearchParams().get('request')||'';
- return <CommercialWorkspace key={props.section+':'+request} {...props} initialRequestId={request}/>;
+ const params=useSearchParams(),request=params.get('request')||'',kind=params.get('kind')||'';
+ return <CommercialWorkspace key={props.section+':'+request+':'+kind} {...props} initialRequestId={request} preferredKind={kind==='invoice'?'INVOICE':'MEMO'}/>;
 }
-function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:CommercialProps&{initialRequestId:string}){
+function CommercialWorkspace({actor,section,notify,locale,initialRequestId,preferredKind}:CommercialProps&{initialRequestId:string;preferredKind:'MEMO'|'INVOICE'}){
  const confirmAction=useConfirm();
- const orderAttempt=useRef<{versionId:string;key:string}|null>(null);
  const quotation=['quotations','quotation-register'].includes(section),resource=quotation?'quotations':'documents';
- const singularTitle=quotation?'Quotation':section==='invoices'?'Invoice':'Sales Memo';
- const pluralTitle=quotation?'Quotations':section==='invoices'?'Invoices':'Sales Memos';
+ const singularTitle=quotation?'Quotation':'Sales Document';
+ const pluralTitle=quotation?'Quotations':'Sales Documents';
  const documentationTitle=quotation?'Quotation Register':pluralTitle+' & Documentation';
  const [view,setView]=useState<'prepare'|'documentation'>(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('tab')==='documentation'?'documentation':'prepare');
  const [page,setPage]=useState(1),[search,setSearch]=useState(''),searchTerm=useDeferredValue(search.trim());
  const [quoteLookup,setQuoteLookup]=useState(''),quoteLookupTerm=useDeferredValue(quoteLookup.trim());
  const [appliedSourceLabel,setAppliedSourceLabel]=useState('');
+ const [linkSource,setLinkSource]=useState<'request'|'quotation'|'customer'|null>(initialRequestId?'request':null);
  const [requestLookup,setRequestLookup]=useState(''),requestLookupTerm=useDeferredValue(requestLookup.trim());
  const [requestPage,setRequestPage]=useState(1),[chosenRequest,setChosenRequest]=useState<RequestRow|null>(null);
- const requestMatches=useRemote<RequestRow[]>(hasAccess(actor,'requests.view')?`requests?page=${requestPage}&q=${encodeURIComponent(requestLookupTerm)}`:null);
+ const requestMatches=useRemote<RequestRow[]>(linkSource==='request'&&hasAccess(actor,'requests.view')?`requests?page=${requestPage}&q=${encodeURIComponent(requestLookupTerm)}`:null);
  const [savedModal,setSavedModal]=useState<{id:string;number:string;revision?:number;client:string;total:string}|null>(null);
  const [editorKey,setEditorKey]=useState(0);
  const [unsaved,setUnsaved]=useState(false);
@@ -83,15 +84,18 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   return ()=>window.removeEventListener('beforeunload',warn);
  },[unsaved]);
  const savedDialog=useDialogFocus(!!savedModal);
- const documentKind=section==='invoices'?'INVOICE':section==='sales-memos'?'MEMO':'';
+ const documentKind=section==='sales-memos'||section==='invoices'?'SALE':'';
  const listQuery=`${resource}?page=${page}${documentKind?`&kind=${documentKind}`:''}${searchTerm?`&q=${encodeURIComponent(searchTerm)}`:''}`;
  const records=useRemote<RecordRow[]>(listQuery),context=useRemote<CompanySnapshot & {stamp:string}>(`${resource}/context`);
- const sourcesQuery=!quotation&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
+ const sourcesQuery=!quotation&&linkSource==='quotation'&&hasAccess(actor,'quotations.view')?(quoteLookupTerm?`quotations?page=1&q=${encodeURIComponent(quoteLookupTerm)}`:'quotations?page=1'):null;
  const sources=useRemote<RecordRow[]>(sourcesQuery);
  const productsRemote=useRemote<{rows:ProductCatalogRow[]}>(hasAccess(actor,'products.view')?'products?page=1&limit=200':null);
  const servicesRemote=useRemote<ServiceCatalogRow[]>(hasAccess(actor,'services.view')?'services?page=1':null);
  const [draftDate]=useState(today);
  const defaults=useRemote<{revision?:number;taxPercent:string;validDays:number;terms:{en:string;bn:string};paymentTerms:{en:string;bn:string};deliveryTerms:{en:string;bn:string}}>(resource+'/defaults');
+ const paymentMethods=useRemote<{id:string;code:string;label:string;active:boolean}[]>(!quotation&&hasAccess(actor,'payments.view')?'payment-methods':null);
+ const [initialPayment,setInitialPayment]=useState({amount:'',methodId:'',fullPayment:false});
+ const [laterPayment,setLaterPayment]=useState({amount:'',methodId:'',fullPayment:false});
  const [savingDefaults,setSavingDefaults]=useState(false);
  const docDetailRef=useRef<HTMLDivElement>(null);
  const pendingScrollRef=useRef(false);
@@ -108,9 +112,13 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
  const baseQuote=newQuote();
  const prefilledFromSource=preloadedSource?requestToQuotation(baseQuote,preloadedSource,locale):null;
  const draft=savedDraft||(preloadedQuotation?.versions[0]?.termsSnapshot?.draft?structuredClone(preloadedQuotation.versions[0].termsSnapshot.draft):prefilledFromSource||baseQuote);
- const memo=savedMemo||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...(prefilledFromSource||baseQuote),demo:false};
+ const memo=savedMemo||{...emptyMemo(preferredKind),...(prefilledFromSource||baseQuote),demo:false};
  const [busy,setBusy]=useState(false),[html,setHtml]=useState(''),[archiveUrl,setArchiveUrl]=useState(''),[dispatchRef,setDispatchRef]=useState('');
  const version=activeSelected?.versions[0],canSave=hasAccess(actor,`${resource}.${activeSelected?'update':'create'}`)&&!version?.commercial&&activeSelected?.kind!=='RECEIPT';
+ const activeSale=useRemote<SaleRow[]>(version?.commercial&&hasAccess(actor,'payments.view')?`sales?id=${encodeURIComponent(version.commercial.saleId)}`:null);
+ const saleRow=activeSale.data?.[0];
+ const salePaid=saleRow?.allocations?.filter(a=>a.payment.state==='POSTED').reduce((sum,a)=>sum+amount(a.amount),BigInt(0))||BigInt(0);
+ const saleDue=saleRow?decimal(amount(saleRow.total)-salePaid):null;
  const canDelete=hasAccess(actor,`${resource}.archive`);
  const editorVisible=Boolean(context.data&&activeSelected?.kind!=='RECEIPT'&&!version?.commercial);
  const canViewInventory=hasAccess(actor,'inventory.view');
@@ -166,8 +174,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   }
   setHtml(renderDraftPdf(row));
  }
- function reset(q?:QuotationDraft|SalesDraft){setEditorKey(key=>key+1);setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
- function open(row:RecordRow){const v=row.versions[0];setEditorKey(key=>key+1);setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(section==='invoices'?'INVOICE':'MEMO'),...newQuote(),demo:false});}
+ function reset(q?:QuotationDraft|SalesDraft){setEditorKey(key=>key+1);setUnsaved(Boolean(q));setDismissedPreload(true);setSelected(null);setRequestId('');setCustomerId('');setChosenRequest(null);setRequestLookup('');setRequestPage(1);setAppliedSourceLabel('');setLinkSource(null);setHtml('');setArchiveUrl('');setDispatchRef('');setInitialPayment({amount:'',methodId:'',fullPayment:false});if(quotation)setDraft(q||newQuote());else setMemo(q as SalesDraft||{...emptyMemo(preferredKind),...newQuote(),demo:false});}
+ function open(row:RecordRow){const v=row.versions[0];setEditorKey(key=>key+1);setUnsaved(false);setDismissedPreload(true);setSelected(row);setRequestId(row.requestId||'');setCustomerId(row.customerId||'');setAppliedSourceLabel('');setHtml('');setArchiveUrl('');setDispatchRef('');if(quotation)setDraft(v?.termsSnapshot?.draft?structuredClone(v.termsSnapshot.draft):newQuote());else setMemo(v?.body?JSON.parse(v.body).draft:{...emptyMemo(preferredKind),...newQuote(),demo:false});}
  function replaceDraft(action:()=>void|Promise<void>){
   if(busy)return;
   if(!unsaved){void action();return;}
@@ -234,13 +242,18 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
     }
    }
   }
-  let savedTotal='';
-  try{savedTotal=money(calculateQuote(activeDoc).total);}catch(e){notify((e as Error).message||'Check line item quantities, prices, discount, tax, and charges.');return;}
+  let savedTotal='',totalValue='';
+  try{totalValue=calculateQuote(activeDoc).total;savedTotal=money(totalValue);}catch(e){notify((e as Error).message||'Check line item quantities, prices, discount, tax, and charges.');return;}
+  const paymentValue=initialPayment.fullPayment?totalValue:initialPayment.amount.trim();
+  if(!quotation&&!activeSelected&&paymentValue){
+   if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(paymentValue)||Number(paymentValue)<=0||Number(paymentValue)>Number(totalValue)){notify('Enter a payment amount greater than zero and no more than the document total.');return;}
+   if(!initialPayment.methodId){notify('Select the payment method for the amount received.');return;}
+  }
   await work(async()=>{
    const savedClientName=activeDoc.client.trim();
    let result:{id:string};
    try{
-    result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:{...quoteFields(memo),validUntil:''},issuer:memo.issuer});
+    result=await api<{id:string}>(resource,activeSelected?'PUT':'POST',quotation?{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,...(activeRequestId?{requestId:activeRequestId}:{}),...(activeCustomerId?{customerId:activeCustomerId}:{}),draft}:{...(activeSelected?{id:activeSelected.id}:{}),expectedRevision:version?.revision||0,kind:memo.kind,...(activeRequestId?{requestId:activeRequestId}:{}),sourceQuotationVersionId:memo.sourceQuotation,draft:{...quoteFields(memo),validUntil:''},issuer:memo.issuer,...(!activeSelected&&paymentValue?{initialPayment:{amount:paymentValue,methodId:initialPayment.methodId,fullPayment:initialPayment.fullPayment}}:{})});
    }catch(err){
     if(!quotation)productsRemote.reload();
     throw err;
@@ -254,27 +267,19 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    }else{
     await refresh(result.id,true);
    }
-  },`${singularTitle} saved.`);
- }
- function issueQuotation(row:RecordRow){const saved=row.versions[0];if(!saved)return;confirmAction({title:'Issue quotation?',message:'Issue the saved quotation as a fixed offer. Customer access is granted separately.',confirmLabel:'Issue quotation',onConfirm:()=>work(async()=>{await api('quotations/'+saved.id+'/issue','POST',{confirm:true});if(activeSelected?.id===row.id)await refresh(row.id,true);},'Quotation issued. Share it with the customer when ready.')});}
- function shareQuotation(row:RecordRow){const saved=row.versions[0];if(!saved)return;confirmAction({title:'Share quotation with customer?',message:'Grant access only to the linked customer account or verified recipient email.',confirmLabel:'Share quotation',onConfirm:()=>work(()=>api('quotations/'+saved.id+'/portal-grant','POST',{confirm:true}),'Quotation shared with the customer.')});}
- function recordOrder(row:RecordRow){
-  const savedVersion=row.versions[0];if(!savedVersion)return;
-  confirmAction({title:'Record this order?',message:'This records the saved document as an order visible to staff and adds its total to recorded sales. It does not record payment or delivery.',confirmLabel:'Record order',onConfirm:()=>work(async()=>{
-   if(orderAttempt.current?.versionId!==savedVersion.id)orderAttempt.current={versionId:savedVersion.id,key:crypto.randomUUID()};
-   await api('sales/sale/commit','POST',{versionId:savedVersion.id,idempotencyKey:orderAttempt.current.key,confirm:true});
-   if(activeSelected?.id===row.id)await refresh(row.id,true);
-  },'Order recorded and available to staff.')});
+  },quotation?'Quotation saved.':`${singularTitle} saved. Order recorded and available to staff.`);
  }
  function removeRecord(row:RecordRow){
   const label=contactOf(row)?.name||row.number||row.reference||singularTitle;
+  const recorded=Boolean(row.versions[0]?.commercial);
   confirmAction({
    title:`Delete ${singularTitle.toLowerCase()}?`,
-   message:`Are you sure you want to delete "${label}"? It will be removed from ${documentationTitle}.`,
+   message:`Are you sure you want to delete "${label}"? It will be removed from ${documentationTitle}.${recorded?' The order and its linked documents will be archived. Its payments will leave active accounts; delivered stock will remain deducted.':''}`,
    confirmLabel:'Delete',
    variant:'danger',
-   onConfirm:()=>work(async()=>{
-    await api(`${resource}/${row.id}/archive`,'POST',{confirm:true});
+   reasonRequired:!quotation,
+   onConfirm:reason=>work(async()=>{
+    await api(`${resource}/${row.id}/archive`,'POST',{confirm:true,...(!quotation?{reason}:{})});
     if(activeSelected?.id===row.id)reset();
     if(!quotation){
      productsRemote.reload();
@@ -282,6 +287,18 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
     }
    },`${singularTitle} deleted.`),
   });
+ }
+ async function addPayment(){
+  if(!activeSelected||!version?.commercial||!saleRow||!saleDue)return;
+  const value=laterPayment.fullPayment?saleDue:laterPayment.amount.trim();
+  if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(value)||amount(value)<=BigInt(0)||amount(value)>amount(saleDue)){notify('Enter a payment amount greater than zero and no more than the balance due.');return;}
+  if(!laterPayment.methodId){notify('Select the payment method.');return;}
+  await work(async()=>{
+   await api('payments','POST',{saleId:version.commercial!.saleId,methodId:laterPayment.methodId,amount:value,receivedAt:new Date().toISOString(),idempotencyKey:crypto.randomUUID(),confirm:true});
+   setLaterPayment({amount:'',methodId:'',fullPayment:false});
+   activeSale.reload();
+   await refresh(activeSelected.id,true);
+  },'Payment recorded. Balance and PDF updated.');
  }
  const docPdfHtml=html||(activeSelected?renderDraftPdf(activeSelected):'');
 
@@ -296,16 +313,19 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    </header>
    <div className="a-panel-body" style={{paddingTop:'18px'}}>
     <div className="a-register-actions">
-     {quotation&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'quotations.issue')&&<Button disabled={busy||unsaved} onClick={()=>issueQuotation(activeSelected!)}>Issue quotation</Button>}
-     {!quotation&&!version.commercial&&['DRAFT','APPROVED'].includes(version.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(activeSelected!)}>Record order</Button>}
      {version.commercial&&<span className="a-status-label status-good">Order recorded</span>}
      {editorVisible&&<Button secondary onClick={()=>setView('prepare')}><Icon name="edit"/> Edit in Prepare {singularTitle}</Button>}
      {isIssuedStatus&&hasAccess(actor,resource+'.export')&&<Button secondary disabled={busy} onClick={()=>void work(async()=>{const response=await fetch('/api/admin/archive/'+resource+'/'+version.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,locale})});const result=await response.json().catch(()=>({})) as {error?:string;url?:string};if(!response.ok)throw Error(formatAdminError({status:response.status,error:result.error}));setArchiveUrl(result.url||'');},'PDF archived successfully.')}>Archive PDF</Button>}
      <Button secondary onClick={closeDocumentation}>Close PDF</Button>
-     {canDelete&&!version.commercial&&activeSelected&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(activeSelected)}><Icon name="close"/> Delete</button>}
+     {canDelete&&activeSelected&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(activeSelected)}><Icon name="close"/> Delete</button>}
     </div>
     {archiveUrl&&<p><a href={archiveUrl} target="_blank" rel="noopener noreferrer">Download archived PDF</a></p>}
    </div>
+   {!quotation&&version.commercial&&saleRow&&saleDue&&hasAccess(actor,'payments.create')&&<div className="a-lifecycle-ops"><div className="a-lifecycle-op-card">
+    <h3>Payment and amount due</h3>
+    <div className="a-payment-cards"><span>Total<strong>BDT {money(saleRow.total)}</strong></span><span>Paid<strong>BDT {money(decimal(salePaid))}</strong></span><span>Due<strong>BDT {money(saleDue)}</strong></span><span>Status<strong>{salePaid===BigInt(0)?'Unpaid':amount(saleDue)===BigInt(0)?'Paid':'Partially paid'}</strong></span></div>
+    {amount(saleDue)>BigInt(0)&&<><div className="a-form-grid"><Field label="Amount to add"><input name="laterPaymentAmount" inputMode="decimal" value={laterPayment.fullPayment?saleDue:laterPayment.amount} disabled={laterPayment.fullPayment||busy} onChange={event=>setLaterPayment({...laterPayment,amount:event.target.value,fullPayment:false})}/></Field><Field label="Payment method"><select name="laterPaymentMethod" value={laterPayment.methodId} disabled={busy} onChange={event=>setLaterPayment({...laterPayment,methodId:event.target.value})}><option value="">Select method</option>{(paymentMethods.data||[]).filter(method=>method.active).map(method=><option key={method.id} value={method.id}>{method.label}</option>)}</select></Field><label className="a-inline-note"><input name="laterFullPayment" type="checkbox" checked={laterPayment.fullPayment} disabled={busy} onChange={event=>setLaterPayment({...laterPayment,fullPayment:event.target.checked})}/> Full payment</label></div><div className="a-register-actions"><Button disabled={busy} onClick={()=>void addPayment()}>Add payment</Button></div></>}
+   </div></div>}
    {quotation&&((version.status==='ISSUED'&&hasAccess(actor,'quotations.issue')&&hasAccess(actor,'quotations.update'))||(isIssuedStatus&&hasAccess(actor,'quotations.manage')))&&<div className="a-lifecycle-ops">
     {version.status==='ISSUED'&&hasAccess(actor,'quotations.issue')&&hasAccess(actor,'quotations.update')&&<div className="a-lifecycle-op-card">
      <h3>Record delivery</h3>
@@ -333,15 +353,21 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   <section className="a-side-linker" aria-label={quotation?'Optional customer or request linking':'Optional request, quotation or client linking'}>
    <div className="a-side-linker-head">
     <div>
-     <p className="a-overline">OPTIONAL LINKING</p>
-     <h3>{quotation?'Link request or client':'Add from request, quotation or client'}</h3>
+     <h3>{quotation?'Start from a request or client':'Start from an existing record'}</h3>
+     <p className="a-support">Optional. Choose a source to fill customer details and items.</p>
     </div>
     <span className={`a-status-label ${activeRequestId||activeCustomerId||memo.sourceQuotation||appliedSourceLabel?'status-brass':'status-muted'}`}>
      {activeRequestId||activeCustomerId||memo.sourceQuotation||appliedSourceLabel?'Linked':'Optional'}
     </span>
    </div>
+   {(activeRequestId||activeCustomerId||appliedSourceLabel)&&<p className="a-side-linker-current">Using {linkedRequest?.reference||linkedCustomer?.name||appliedSourceLabel}</p>}
+   <div className="a-link-source-switch" role="group" aria-label="Choose an existing record">
+    {hasAccess(actor,'requests.view')&&<button type="button" className="a-button a-button-secondary" aria-pressed={linkSource==='request'} onClick={()=>setLinkSource(linkSource==='request'?null:'request')}>Request</button>}
+    {!quotation&&hasAccess(actor,'quotations.view')&&<button type="button" className="a-button a-button-secondary" aria-pressed={linkSource==='quotation'} onClick={()=>setLinkSource(linkSource==='quotation'?null:'quotation')}>Quotation</button>}
+    {hasAccess(actor,'customers.view')&&<button type="button" className="a-button a-button-secondary" aria-pressed={linkSource==='customer'} onClick={()=>setLinkSource(linkSource==='customer'?null:'customer')}>CRM customer</button>}
+   </div>
    <div className={quotation?'a-side-linker-fields':'a-side-linker-stack'}>
-    {hasAccess(actor,'requests.view')&&<div className="a-quote-lookup">
+    {linkSource==='request'&&hasAccess(actor,'requests.view')&&<div className="a-quote-lookup">
      <Field label="Search messages & requests">
       <input name="sourceRequestSearch" type="search" maxLength={120} placeholder="Name, phone, email or request number" value={requestLookup} onChange={e=>{setRequestLookup(e.target.value);setRequestPage(1);}}/>
      </Field>
@@ -359,7 +385,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
      </div>
      <div className="a-register-actions"><Button secondary disabled={requestPage===1||requestMatches.loading} onClick={()=>setRequestPage(requestPage-1)}>Previous</Button><span className="a-support">Page {requestPage}</span><Button secondary disabled={requestMatches.loading||requestMatches.data?.length!==20} onClick={()=>setRequestPage(requestPage+1)}>Next</Button></div>
     </div>}
-    {!quotation&&hasAccess(actor,'quotations.view')&&(
+    {!quotation&&linkSource==='quotation'&&hasAccess(actor,'quotations.view')&&(
      <div className="a-quote-lookup">
       <label className="a-search-field a-search-field-full">
        <Icon name="search"/>
@@ -400,7 +426,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
              terms:nextDraft.terms.trim()?nextDraft.terms:fallback.terms,
              paymentTerms:nextDraft.paymentTerms.trim()?nextDraft.paymentTerms:fallback.paymentTerms,
              deliveryTerms:nextDraft.deliveryTerms.trim()?nextDraft.deliveryTerms:fallback.deliveryTerms,
-             kind:section==='invoices'?'INVOICE':'MEMO',
+             kind:memo.kind,
              date:draftDate,
              phone:nextDraft.phone||qContact?.phone||'',
              sourceQuotation:isEligibleSource&&qv?qv.id:null,
@@ -420,7 +446,9 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
       </div>
      </div>
     )}
-    {customers.data&&customers.data.length>0&&<Field label="CRM customer">
+    {linkSource==='customer'&&customers.loading&&<p role="status" className="a-support">Loading CRM customers…</p>}
+    {linkSource==='customer'&&!customers.loading&&!customers.data?.length&&<p className="a-support">No CRM customers are available. Enter the client details directly in the form.</p>}
+    {linkSource==='customer'&&customers.data&&customers.data.length>0&&<Field label="CRM customer">
      <select name="linkedCustomerId" value={activeCustomerId} onChange={e=>{
       setDismissedPreload(true);
       setUnsaved(true);
@@ -457,19 +485,19 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
 
  return <>{(records.error||context.error||requests.error)&&<p role="alert">{records.error||context.error||requests.error}</p>}
  <div className="a-mode-switcher" role="group" aria-label={`${singularTitle} workspace sections`}>
-  <button type="button" className="a-mode-switch" aria-pressed={view==='prepare'} onClick={()=>setView('prepare')}>
+  <button type="button" className="a-mode-switch" aria-label={`Prepare ${singularTitle}`} aria-pressed={view==='prepare'} onClick={()=>setView('prepare')}>
    <span className="a-mode-switch-icon"><Icon name="edit"/></span>
    <span className="a-mode-switch-copy">
-    <strong>Prepare {singularTitle}</strong>
-    <small>Create or edit a {singularTitle.toLowerCase()} with live A4 preview</small>
+    <strong>Prepare</strong>
+    <small>Create a memo or invoice with A4 preview</small>
     {view==='prepare'&&<span className="a-mode-switch-state">Active section</span>}
    </span>
   </button>
-  <button type="button" className="a-mode-switch" aria-pressed={view==='documentation'} onClick={()=>{setView('documentation');if(activeSelected&&!html)void loadDocumentationPdf(activeSelected);}}>
+  <button type="button" className="a-mode-switch" aria-label={documentationTitle} aria-pressed={view==='documentation'} onClick={()=>{setView('documentation');if(activeSelected&&!html)void loadDocumentationPdf(activeSelected);}}>
    <span className="a-mode-switch-icon"><Icon name="file"/></span>
    <span className="a-mode-switch-copy">
-    <strong>{documentationTitle}</strong>
-    <small>Find saved {pluralTitle.toLowerCase()}, search by phone &amp; view PDFs</small>
+    <strong>Saved documents</strong>
+    <small>Search, open, and manage saved records</small>
     {view==='documentation'&&<span className="a-mode-switch-state">Active section</span>}
    </span>
    <span className="a-mode-switch-count">{records.data?.length??0}</span>
@@ -527,11 +555,8 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
        <td data-label="Action">
         <div className="a-doc-row-actions">
          <Button secondary onClick={()=>isOpened?closeDocumentation():void openDocumentation(row)}>{isOpened?'Close PDF':'Open'}</Button>
-         {quotation&&v&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'quotations.issue')&&<Button disabled={busy||unsaved} onClick={()=>issueQuotation(row)}>Issue quotation</Button>}
-         {quotation&&v&&['ISSUED','SENT','VIEWED','ACCEPTED'].includes(v.status)&&hasAccess(actor,'quotations.manage')&&<Button secondary disabled={busy} onClick={()=>shareQuotation(row)}>Share quotation</Button>}
-         {!quotation&&v&&!v.commercial&&['DRAFT','APPROVED'].includes(v.status)&&hasAccess(actor,'sales.create')&&<Button disabled={busy||unsaved} onClick={()=>recordOrder(row)}>Record order</Button>}
          {v?.commercial&&<span className="a-status-label status-good">Order recorded</span>}
-         {canDelete&&!v?.commercial&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(row)} aria-label={`Delete ${contact?.name||row.number||row.reference||singularTitle}`}>Delete</button>}
+         {canDelete&&<button type="button" className="a-button a-button-secondary a-button-danger-outline" disabled={busy} onClick={()=>removeRecord(row)} aria-label={`Delete ${contact?.name||row.number||row.reference||singularTitle}`}>Delete</button>}
         </div>
        </td>
       </tr>;
@@ -572,7 +597,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
   };
   return quotation
    ?<QuotationEditor key={editorKey} quote={draft} setQuote={changeQuotation} company={context.data!} stamp={context.data!.stamp} locale={locale} fontCss="" saved={[]} save={()=>void save()} notify={notify} connected={{canSave,busy,onNew:reset,reference:activeSelected?.number||activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':undefined,catalog:catalogItems,sideTool:sideLinkingPanel,defaultTerms}}/>
-   :<MemoStudio key={editorKey} draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,persistedQuantities,sideTool:sideLinkingPanel,defaultTerms,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
+   :<MemoStudio key={editorKey} draft={memo} setDraft={changeMemo} company={context.data!} stamp={context.data!.stamp} fontCss="" dataset={emptyData} products={[]} saved={[]} setSaved={()=>{}} notify={notify} connected={{canSave,busy,persisted:!!activeSelected,reference:activeSelected?.reference,revision:version?.revision,linkedLabel:activeRequestId?'Linked to customer request':activeCustomerId?'Linked to customer':appliedSourceLabel?`Loaded from quotation (${appliedSourceLabel})`:undefined,catalog:catalogItems,persistedQuantities,sideTool:sideLinkingPanel,defaultTerms,payment:hasAccess(actor,'payments.create')&&hasAccess(actor,'payments.view')?{...initialPayment,methods:paymentMethods.data||[],change:value=>{setInitialPayment(value);setUnsaved(true);}}:undefined,save:()=>void save(),onNew:(value)=>replaceDraft(()=>{reset(value);setUnsaved(false);})}}/>;
  })()}
 
  {savedModal&&<div className="a-modal-backdrop a-confirm-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSavedModal(null);}} onKeyDown={e=>{if(e.key==='Escape')setSavedModal(null);}}>
@@ -586,6 +611,7 @@ function CommercialWorkspace({actor,section,notify,locale,initialRequestId}:Comm
    </header>
    <div className="a-confirm-body a-saved-body">
     <p><strong>{savedModal.number}</strong> for <strong>{savedModal.client}</strong>{savedModal.total?` (BDT ${savedModal.total})`:''} has been saved to {documentationTitle}.</p>
+    {!quotation&&<p>The order was recorded automatically and is available to staff.</p>}
     <p>The Prepare {singularTitle} form has been cleared so you can start a new {singularTitle.toLowerCase()} right away.</p>
    </div>
    <div className="a-confirm-actions">

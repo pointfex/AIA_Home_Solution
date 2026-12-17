@@ -23,8 +23,8 @@ const hooks=registerHooks({resolve(specifier,context,next){
  if(mocks.has(url))return {url:'data:text/javascript,'+encodeURIComponent(mocks.get(url)),shortCircuit:true};
  return next(url,context);
 }});
-let reorderCatalog;
-try{({reorderCatalog}=await import('../lib/server/catalog.ts'));}finally{hooks.deregister();}
+let reorderCatalog,saveProductPriceVisibility;
+try{({reorderCatalog,saveProductPriceVisibility}=await import('../lib/server/catalog.ts'));}finally{hooks.deregister();}
 const actor={id:'qa',kind:'ADMIN',active:true,root:false,customerOnly:false,roles:['Admin'],allowed:[],denied:[]};
 function fixture(){
  const category=[
@@ -77,4 +77,20 @@ test('ordering rejects stale revisions, boundaries, archived rows, invalid paylo
  await assert.rejects(reorderCatalog(actor,'services',{id:'a',revision:1,direction:'down',status:'DRAFT'}));
  await assert.rejects(reorderCatalog({...actor,kind:'STAFF'},'services',{id:'a',revision:1,direction:'down'}),/PERMISSION_DENIED/);
  assert.deepEqual(globalThis.__catalogOrder.audits,[]);
+});
+test('a product without a unit price cannot enable public price visibility',async()=>{
+ fixture();
+ const row={id:'product',revision:1,archivedAt:null,draft:{priceVisibility:'hide'},publicData:{priceVisibility:'hide'},privatePrice:null};
+ let updates=0;
+ globalThis.__catalogOrder.tx.product={
+  findUnique:async()=>row,
+  update:async({data})=>{updates++;row.revision+=data.revision.increment;row.draft=data.draft;row.publicData=data.publicData;return row;},
+ };
+ await assert.rejects(saveProductPriceVisibility(actor,row.id,{revision:1,visibility:'show'}),/PRODUCT_PRICE_REQUIRED/);
+ assert.equal(updates,0);
+ row.privatePrice={unitPrice:'100.00'};
+ await saveProductPriceVisibility(actor,row.id,{revision:1,visibility:'show'});
+ assert.equal(row.draft.priceVisibility,'show');
+ assert.equal(row.publicData.priceVisibility,'show');
+ assert.equal(updates,1);
 });

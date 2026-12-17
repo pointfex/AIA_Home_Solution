@@ -161,6 +161,10 @@ export function LiveCatalog({
 
   async function toggleRowPriceVisibility(row: ProductRow, next: "show" | "hide") {
     if (busy || !canTogglePublicPrice || row.status === "ARCHIVED") return;
+    if (next === "show" && !row.privatePrice) {
+      notify("Set a unit price in Edit before showing this product's price.");
+      return;
+    }
     setBusy(true);
     try {
       await api(`products/${row.id}/price-visibility`, "POST", {
@@ -176,8 +180,7 @@ export function LiveCatalog({
     }
   }
 
-  async function save(event: FormEvent, publishNow = false) {
-    event.preventDefault();
+  async function save(publishNow = false) {
     if (!editing || busy || imageUploading) return;
     const fail=(message:string)=>{setError(message);notify(message);};
     const missing:string[]=[];
@@ -186,6 +189,12 @@ export function LiveCatalog({
     if(slugError)missing.push(slugError);
     if(!editing.sku.trim())missing.push('Product Code (SKU) is required.');
     if(!editing.categoryId)missing.push('Please select a category.');
+    if(publishNow){
+      const category=categories.data?.find((row)=>row.id===editing.categoryId);
+      const parent=category?.parentId?categories.data?.find((row)=>row.id===category.parentId):null;
+      if(category?.status!=="PUBLISHED"||category.parentId&&parent?.status!=="PUBLISHED")missing.push('Publish the selected category and its parent before publishing this product.');
+      if(editing.editorial.priceVisibility==="show"&&!editing.unitPrice?.trim())missing.push('Set a unit price before showing this product\'s price.');
+    }
     if(missing.length)return fail('Please complete the product details:\n'+missing.join('\n'));
     setBusy(true);
     setError("");
@@ -331,7 +340,7 @@ export function LiveCatalog({
                   ? syncAvailabilityWithStock(row.draft?.availabilityStatus, row.inventory.quantity)
                   : row.draft?.availabilityStatus || "in-stock";
                 const availability = resolvedAvailability === "out-of-stock" ? "Out of stock" : resolvedAvailability === "pre-order" ? "Pre Order" : "In Stock";
-                const publicShown = resolvePublicPriceVisibility(false, row.draft?.priceVisibility);
+                const publicShown = Boolean(row.privatePrice) && resolvePublicPriceVisibility(false, row.draft?.priceVisibility);
                 const categoryMeta = twoLayerCategories.find((item) => item.row.id === row.categoryId);
                 const categoryHidden =
                   row.category?.status !== "PUBLISHED" ||
@@ -369,7 +378,7 @@ export function LiveCatalog({
                       {row.status === "PUBLISHED" && categoryHidden && (
                         <small className="a-cat-warning-text">Hidden on site (category is Draft)</small>
                       )}
-                      {row.status === "PUBLISHED" && !categoryHidden && row.draft?.contentKind === "verified-product" && (
+                      {row.status === "PUBLISHED" && !categoryHidden && (
                         <>
                           {" · "}
                           <a href={`/products?product=${encodeURIComponent(row.slug)}`} target="_blank" rel="noopener noreferrer">
@@ -476,7 +485,7 @@ export function LiveCatalog({
                 Close
               </Button>
             </header>
-            <form noValidate onSubmit={save}>
+            <form noValidate onSubmit={(event:FormEvent)=>{event.preventDefault();void save(hasAccess(actor,"products.publish"));}}>
               <div className="a-form-grid">
                 <div className="a-wide">
                   <Field label="Product Name *">
@@ -674,7 +683,7 @@ export function LiveCatalog({
                     }
                   >
                     <option value="verified-product">Verified product (shown on public site)</option>
-                    <option value="concept">Concept illustration</option>
+                    <option value="concept">Concept illustration (shown with a concept notice)</option>
                   </select>
                 </Field>
                 <Field label="Fallback illustration">
@@ -809,19 +818,18 @@ export function LiveCatalog({
                 </p>
               )}
               <footer className="a-modal-footer">
-                <button disabled={busy||imageUploading} type="submit" className="a-button" data-secondary={hasAccess(actor, "products.publish") || undefined}>
-                  {busy ? "Saving…" : "Save Draft"}
-                </button>
                 {hasAccess(actor, "products.publish") && (
                   <button
                     disabled={busy||imageUploading}
-                    type="button"
+                    type="submit"
                     className="a-button"
-                    onClick={(e) => void save(e as unknown as FormEvent, true)}
                   >
                     {busy ? "Publishing…" : "Save & Publish"}
                   </button>
                 )}
+                <button disabled={busy||imageUploading} type="button" className="a-button" data-secondary={hasAccess(actor, "products.publish") || undefined} onClick={()=>void save(false)}>
+                  {busy ? "Saving…" : "Save Draft"}
+                </button>
               </footer>
             </form>
           </section>
