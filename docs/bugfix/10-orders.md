@@ -1,6 +1,6 @@
 # Issue 10 — Record orders and keep Staff current
 
-Status: verified and reviewed; publishing pending. Baseline `8cad715` was pushed and remote-verified first.
+Status: complete; pushed `f9af7cf47a8d2d73c3dffa1f2e4790b8a5c04601`, exact remote SHA verified. Baseline `8cad715` was pushed and remote-verified first.
 
 Report page 8 expects new orders to reach Staff and reflect progress. Baseline real API saved an invoice draft but recording it returned `422 APPROVED_MEMO_REQUIRED`; the real documentation UI had zero Record order controls. The Orders component fetched only on mount/query changes and Staff received no delivery progress (`bug-10-before.log`, screenshot).
 

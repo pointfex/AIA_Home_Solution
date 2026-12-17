@@ -114,7 +114,7 @@ Browser component integration is not authenticated database-persistence proof. A
 
 The user supplied `AIA_Home_Solutions_BD_Bug_Report_Updated.pdf` and requires each entire issue to be reproduced, fixed, browser-tested, reviewed, committed and pushed before the next starts. This supersedes the earlier no-push scope. Work stays on `fix/sales-tabs-validation`; never push `main` implicitly.
 
-Issues 1–9 are complete and their remote commit SHAs were verified. The active issue is **10 — Orders reach Staff**. Use [the sequential ledger](docs/bugfix/verification-plan.md) for per-issue commits and [the order decisions](docs/bugfix/10-orders.md) for current work. Each `docs/bugfix/NN-*.md` records reproduction, decisions, checks and review.
+Issues 1–10 are complete and their remote commit SHAs were verified. The active issue is **11 — Authenticator button contrast**. Use [the sequential ledger](docs/bugfix/verification-plan.md) for per-issue commits and [the current decisions](docs/bugfix/11-authenticator-button.md) for current work. Each `docs/bugfix/NN-*.md` records reproduction, decisions, checks and review.
 
 Issue 10 implements the user's no-approval requirement for directly recording a saved, validated memo/invoice as an order. The operator explicitly confirms the financial effect; another person's approval and ApprovalRecord are not required for this action. Recorded snapshots, duplicate protection, strict validation and separate payment/delivery events remain protected. Legacy PDF issuance APIs remain compatible.
 
