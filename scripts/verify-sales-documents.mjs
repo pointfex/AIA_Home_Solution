@@ -95,25 +95,31 @@ try{
  for(const [kind,label,prefix,saveLabel] of [['memo','Sales Memos','memo','Save Sales memo'],['invoice','Invoices & Payments','memo','Save Invoice'],['quotation','Quotations','quote','Save quotation']]){
   await open(`?kind=${kind}`);await waitEditor();
   const save=page.getByRole('button',{name:saveLabel,exact:true});
+  const attemptSave=async()=>{await save.click();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
   await check(`${label}: empty, malformed and corrected fields control save without approvals`,async()=>{
-   const before=writes.length;await save.click();await input(prefix+'Client').fill('Synthetic QA '+kind);
+   const before=writes.length;await attemptSave();await input(prefix+'Client').fill('Synthetic QA '+kind);
    await page.getByRole('button',{name:'Add custom line',exact:true}).click();
    await input(prefix+'-item-0-description').fill('Fixture product');
    await input(prefix+'-item-0-unitPrice').fill('100');
-   await input(prefix+'Email').fill('invalid');await save.click();assert.equal(writes.length,before);
+   await input(prefix+'Email').fill('invalid');await attemptSave();assert.equal(writes.length,before);
    assert.equal(await input(prefix+'Email').getAttribute('aria-invalid'),'true');
-   await input(prefix+'Email').fill('');await input(prefix+'-item-0-quantity').fill('0');await save.click();assert.equal(writes.length,before);
+   await input(prefix+'Email').fill('');await input(prefix+'-item-0-quantity').fill('0');await attemptSave();assert.equal(writes.length,before);
    assert.equal(await input(prefix+'-item-0-quantity').getAttribute('aria-invalid'),'true');
    await input(prefix+'-item-0-quantity').fill('');await input(prefix+'Client').click();assert.equal(await input(prefix+'-item-0-quantity').inputValue(),'');
-   await input(prefix+'-item-0-quantity').fill('1');await input(prefix==='memo'?'memo-discount':'quoteDiscount').fill('101');await save.click();assert.equal(writes.length,before);
-   await input(prefix==='memo'?'memo-discount':'quoteDiscount').fill('0');await input(prefix==='memo'?'memo-taxPercent':'quoteTaxPercent').fill('101');await save.click();assert.equal(writes.length,before);
-   await input(prefix==='memo'?'memo-taxPercent':'quoteTaxPercent').fill('0');await input(prefix+'Phone').fill('invalid');await save.click();assert.equal(writes.length,before);
-   await input(prefix+'Phone').fill('');await save.click();assert.equal(writes.length,before);await input(prefix+'Phone').fill('01712345678');
-   if(kind==='quotation'){
-    await input('quoteValidUntil').fill('2020-01-01');await save.click();assert.equal(writes.length,before);await input('quoteValidUntil').fill('');
+   await input(prefix+'-item-0-quantity').fill('1');await input(prefix==='memo'?'memo-discount':'quoteDiscount').fill('101');await attemptSave();assert.equal(writes.length,before);
+   await input(prefix==='memo'?'memo-discount':'quoteDiscount').fill('0');await input(prefix==='memo'?'memo-taxPercent':'quoteTaxPercent').fill('101');await attemptSave();assert.equal(writes.length,before);
+   await input(prefix==='memo'?'memo-taxPercent':'quoteTaxPercent').fill('0');await input(prefix+'Phone').fill('invalid');await attemptSave();assert.equal(writes.length,before);
+   for(const phone of ['', '01112345678', '01212345678', '0171234567', '017123456789', '+88001712345678', '+919876543210', '01712ABC678']){
+    await input(prefix+'Phone').fill(phone);await attemptSave();assert.equal(writes.length,before);
+    assert.equal(await input(prefix+'Phone').getAttribute('aria-invalid'),'true');
    }
-   await save.click();await page.getByRole('dialog',{name:/Saved/}).waitFor();assert.equal(writes.length,before+1);
-   assert.equal(writes.at(-1).action,undefined);assert.equal(writes.at(-1).body.draft.phone,'01712345678');
+   const validPhone=kind==='quotation'?'01712345678':kind==='memo'?'+880 1712-345678':'8801712345678';
+   await input(prefix+'Phone').fill(validPhone);
+   if(kind==='quotation'){
+    await input('quoteValidUntil').fill('2020-01-01');await attemptSave();assert.equal(writes.length,before);await input('quoteValidUntil').fill('');
+   }
+   await attemptSave();await page.getByRole('dialog',{name:/Saved/}).waitFor();assert.equal(writes.length,before+1);
+   assert.equal(writes.at(-1).action,undefined);assert.equal(writes.at(-1).body.draft.phone,validPhone);
    await page.getByRole('button',{name:/Create New/}).click();assert.equal(await input(prefix+'Client').inputValue(),'');
    assert.equal(await page.locator('.a-field-error').count(),0);
   });

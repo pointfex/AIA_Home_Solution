@@ -204,11 +204,12 @@ export function QuotationEditor({
                   maxLength={160}
                 />
               </Field>
-              <Field label="Client phone *" error={fieldError("phone", Boolean(q.phone))}>
+              <Field label="Bangladesh mobile number *" error={fieldError("phone", Boolean(q.phone))}>
                 <input
                   name="quotePhone"
                   aria-invalid={Boolean(fieldError("phone", Boolean(q.phone)))}
                   type="tel"
+                  placeholder="01712345678 or +8801712345678"
                   required
                   autoComplete="tel"
                   value={q.phone || ""}

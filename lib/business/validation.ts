@@ -3,6 +3,7 @@ import {isInfoSlug} from "../info-routes.ts";
 import {z} from "zod";
 import {youtubeVideoId} from "./youtube.ts";
 import {organizationProfileTypes} from "./organization-profiles.ts";
+import {bangladeshMobileNumber} from "./phone.ts";
 export const localized=z.object({en:z.string().trim().max(10000),bn:z.string().trim().max(10000).optional()}).strict().transform(({en})=>({en,bn:""}));
 export const slug=z.string().regex(/^[a-z0-9][a-z0-9-]{0,100}$/);
 export const imagePath=z.string().max(1000).regex(/^\/(?:api\/media\/[a-zA-Z0-9_-]+|(?:images|branding)\/[a-zA-Z0-9/_.-]+)$/).refine(v=>!v.includes(".."));
@@ -143,7 +144,7 @@ export const quotationSchema=z.object({client:z.string().trim().min(1).max(200),
 // Validate new saves without rewriting the contracts used by historical snapshots.
 export const commercialDraftSchema = quotationSchema.extend({
   client: z.string().trim().min(1, "Enter a client / company name.").max(200),
-  phone: z.string().trim().min(1, "Enter a client phone number.").max(40).refine(value => !value || /^\+?[\d\s()-]{8,24}$/.test(value) && value.replace(/\D/g, "").length >= 8, "Enter a valid phone number."),
+  phone: z.string().trim().min(1, "Enter a Bangladesh mobile number.").max(40).refine(value => !value || bangladeshMobileNumber(value) !== null, "Enter a valid Bangladesh mobile number (013–019, 11 digits, or +880 format).").transform(value => bangladeshMobileNumber(value)!),
   date: z.iso.date("Choose a valid document date."),
   validUntil: z.union([z.iso.date("Choose a valid expiry date."), z.literal("")]),
   items: z.array(lineSchema.extend({

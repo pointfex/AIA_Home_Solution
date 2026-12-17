@@ -10,6 +10,7 @@ Date: 2026-12-17 (Asia/Dhaka)
 - Review `fix-issues` and carry only changes consistent with these requirements into a new branch.
 - Keep decisions and verification in this file so a later agent can continue.
 - Follow-up clarification: **phone is required**, for quotations, sales memos and invoices, on both client and server. The earlier optional-phone interpretation is superseded.
+- Latest clarification: validate **Bangladesh mobile numbers only**. Generic international-phone acceptance is superseded.
 
 ## Branch provenance
 
@@ -23,7 +24,7 @@ Date: 2026-12-17 (Asia/Dhaka)
 | `69d9367` — memo field validation | Keep field errors and invalid-save protection. |
 | `0e6d951` — commercial grouping and workflow additions | Keep grouping, compatible links and document-kind filtering; omit added workflow buttons and extra sale/payment controls. |
 | `cdaac02` — commercial workspace and validation | Keep relevant field validation, accessible error descriptions and tab styling; omit the broad editor restyle. |
-| `c08ec18` — required Bangladesh mobile numbers | Require phone per the user's clarification. Validate phone syntax while retaining existing local/international formats; no Bangladesh-only restriction or forced normalization was requested. |
+| `c08ec18` — required Bangladesh mobile numbers | Keep required Bangladesh mobile validation using the existing identity normalizer; new saves use canonical `+880` format. |
 | `aaaac74` — removal of added workflow actions | Use its navigation/tabs wiring and keep the extra workflow actions absent. |
 | `46ef008` — removal of commercial tabs | Do not carry the removal: it contradicts the requested grouping. Keep relevant final validation fixes; omit the unrelated global modal overflow change. |
 
@@ -43,7 +44,7 @@ Tab selection supports arrow keys, Home/End and browser history. Clicking anothe
 
 Checks cover:
 
-- Client name and required phone; syntactically valid local/international phone numbers. This is format validation, not proof that a number exists or belongs to the client.
+- Client name and required Bangladesh mobile number: domestic `013`–`019` prefixes with exactly 11 digits, or equivalent `+880`, `880` and `00880` formats. Spaces, hyphens, dots and parentheses follow the existing normalizer; letters, embedded plus signs, wrong lengths, foreign country codes and unsupported prefixes are rejected. The server stores valid new saves as `+8801XXXXXXXXX`. This validates format, not active service or ownership.
 - Optional email, valid calendar date and quotation expiry on/after document date.
 - At least one and at most 200 lines; bounded description/code/unit; nonblank unit.
 - Positive quantity up to 99,999,999 with at most four decimal places.
@@ -58,7 +59,7 @@ Manual payment and payment-method forms also retain the selected field-validatio
 
 ## Historical records and approval boundary
 
-`quotationSchema`, historical snapshots, finance calculations and database schema/migrations remain unchanged. Existing records with missing/legacy phone values remain readable; editing and saving them requires a valid phone.
+`quotationSchema`, historical snapshots, finance calculations and database schema/migrations remain unchanged. Existing records with missing/legacy phone values remain readable; editing and saving them requires a valid Bangladesh mobile number.
 
 There are already approval/issuance APIs, statuses, source-quotation eligibility and financial immutability rules in `origin/main`. They are preserved for compatibility. This task does **not** add an approval gate to preparing, saving or viewing these three document types, and it does not delete historical workflow data or relax existing financial/authentication protections. Do not restore the extra workflow UI from `0e6d951` on the assumption that “validation” means “approval.”
 
@@ -72,7 +73,7 @@ Document lists now request `kind=MEMO` or `kind=INVOICE` so the two tabs do not 
 | Access and legacy routes | `lib/business/workspace-access.ts`, `app/admin/[[...section]]/page.tsx` |
 | Connected routing and caller links | `components/admin/connected-workspace.tsx`, `components/admin/live-requests.tsx` |
 | Editors, reset and save behavior | `components/admin/live-commercial.tsx`, `components/admin/quotation-editor.tsx`, `components/admin/memo-studio.tsx` |
-| Validation and save contracts | `lib/business/validation.ts`, `lib/business/sales.ts`, `lib/server/commercial.ts` |
+| Validation and save contracts | `lib/business/phone.ts`, `lib/business/validation.ts`, `lib/business/sales.ts`, `lib/server/commercial.ts` |
 | Field accessibility and styles | `components/admin/ui.tsx`, `app/admin.css` |
 | Payment forms | `components/admin/live-operations.tsx` |
 | Kind filtering | `app/api/admin/[[...path]]/route.ts` |
@@ -80,7 +81,9 @@ Document lists now request `kind=MEMO` or `kind=INVOICE` so the two tabs do not 
 
 ## Verification
 
-- Node 26.3.0: `pnpm test` passed all **97 tests** (94 domain/schema/restore tests and 3 storage tests).
+The Bangladesh-only follow-up adds prefix/length/country-code regression coverage and checks rejection in all three browser editors. The browser helper waits for validation focus to settle before entering the next test value, avoiding a test-input race between animation frames.
+
+- Node 26.3.0: `pnpm test` passed all **98 tests** (95 domain/schema/restore tests and 3 storage tests).
 - Final `pnpm lint` passed with no warnings, and standalone `pnpm exec tsc --noEmit` passed.
 - Production build passed with business mode disabled, including all 43 generated pages and PDF packaging (14 font faces, 21 assets).
 - Chromium component integration passed **11 check groups**: hub/sidebar, keyboard and Back navigation, invalid-save prevention and accessible errors, discard/keep editing, each of the three document saves/resets, failed-save preservation/retry, document-kind queries, manual payment validation, and responsive rendering.
@@ -88,7 +91,7 @@ Document lists now request `kind=MEMO` or `kind=INVOICE` so the two tabs do not 
 - Browser run: 4 synthetic document saves, one intentionally rejected/retried save and one synthetic payment save; no page exceptions, unexpected console errors or HTTP 5xx responses. Every business API call was intercepted.
 - Live browser checks confirmed that the hub and three legacy document routes send signed-out visitors to `/login`.
 - Live anonymous `GET /api/admin/documents?kind=MEMO` and `GET /api/admin/quotations` returned 401.
-- The mechanical design detector reported three warnings and one advisory in unchanged pre-existing CSS. Their declarations were checked against `origin/main`; no unrelated design changes were made to silence them.
+- The Bangladesh-only follow-up detector check passed with no findings in the two changed editor components. The initial mechanical design detector reported three warnings and one advisory in unchanged pre-existing CSS. Their declarations were checked against `origin/main`; no unrelated design changes were made to silence them.
 - `git diff --check` passed. No qualifying Next.js feedback candidate was found during the reporting review.
 
 Reproduce with the pinned Node 26 environment:

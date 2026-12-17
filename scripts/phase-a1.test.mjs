@@ -109,7 +109,7 @@ test("memo validation identifies invalid fields and blocks zero or negative quan
   memo.phone = "";
   assert.ok(memoFieldErrors(memo).phone);
   memo.phone = "+919876543210";
-  assert.deepEqual(memoFieldErrors(memo), {});
+  assert.ok(memoFieldErrors(memo).phone);
   memo.phone = "invalid-phone";
   assert.ok(memoFieldErrors(memo).phone);
   memo.phone = "01711000000";
@@ -161,10 +161,10 @@ test("commercial save schema rejects invalid fields and requires a valid client 
     items: [{id: 'item', code: '', description: 'Product', unit: 'pcs', quantity: '1', unitPrice: '100'}],
   };
   assert.equal(commercialDraftSchema.safeParse(draft).success, true);
-  for (const phone of ['01712-345678', '+880 1712-345678', '+44 7700 900123'])
-    assert.equal(commercialDraftSchema.safeParse({...draft, phone}).success, true, phone);
+  for (const phone of ['01712-345678', '+880 1712-345678', '8801712345678', '008801712345678'])
+    assert.equal(commercialDraftSchema.parse({...draft, phone}).phone, '+8801712345678', phone);
   for (const change of [
-    {client: ' '}, {phone: ''}, {phone: 'invalid-phone'}, {email: 'invalid-email'},
+    {client: ' '}, {phone: ''}, {phone: 'invalid-phone'}, {phone: '+44 7700 900123'}, {email: 'invalid-email'},
     {date: '2026-02-31'}, {validUntil: '2026-02-31'}, {validUntil: '2026-12-16'},
     {attention: 'x'.repeat(161)}, {terms: 'x'.repeat(4001)}, {items: []}, {approval: true},
     ...['0', '-1', '', '1.00001', '100000000'].map(quantity => ({items: [{...draft.items[0], quantity}]})),
@@ -174,6 +174,21 @@ test("commercial save schema rejects invalid fields and requires a valid client 
   // Read contracts for old snapshots are unchanged; stricter checks apply to new saves.
   assert.equal(quotationSchema.safeParse({...draft, phone: 'Legacy contact'}).success, true);
   assert.ok(commercialFieldErrors({...draft, items:[{...draft.items[0], description: 'x'.repeat(4001)}]}, true)['items.item.description']);
+});
+test("Bangladesh mobile validation accepts allocated prefixes and rejects malformed or foreign numbers", async () => {
+  const {bangladeshMobileNumber} = await import('../lib/business/phone.ts');
+  for (let prefix = 3; prefix <= 9; prefix++) {
+    const national = `01${prefix}12345678`, canonical = `+8801${prefix}12345678`;
+    for (const value of [national, canonical, canonical.slice(1), '00'+canonical.slice(1), `  ${national}  `])
+      assert.equal(bangladeshMobileNumber(value), canonical, value);
+  }
+  assert.equal(bangladeshMobileNumber('+880 (1712) 345-678'), '+8801712345678');
+  for (const value of [undefined, null, '', ' ', '01012345678', '01112345678', '01212345678',
+    '0171234567', '017123456789', '1712345678', '+88001712345678', '+880171234567',
+    '+88017123456789', '+919876543210', '+447700900123', '880212345678',
+    '01712ABC678', '01712345678 ext 2', '01712/345678', '++8801712345678',
+    '01712+345678', '01712\n345678', '01712\t345678', '0'.repeat(41)])
+    assert.equal(bangladeshMobileNumber(value), null, String(value));
 });
 test("manual payment form requires a sale, method, positive amount, and evidence reference", () => {
   const valid = { saleId: "sale-1", methodId: "cash-1", amount: "125.50", externalRef: "bank-slip-42" };

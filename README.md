@@ -51,7 +51,7 @@ Attach images by uploading a JPEG, PNG or WebP up to 3 MB, or by choosing a read
 
 ## Sales documents
 
-Open **Admin → Sales & Finance → Sales Documents** for the Quotations, Sales Memos, and Invoices & Payments tabs. Existing links still open the matching tab. Forms identify invalid fields before saving; client phone is required. The grouping adds no approval steps. See [decisions and verification](decision.md) for the selected `fix-issues` changes, validation rules, compatibility boundary and browser-check instructions.
+Open **Admin → Sales & Finance → Sales Documents** for the Quotations, Sales Memos, and Invoices & Payments tabs. Existing links still open the matching tab. Forms identify invalid fields before saving; a valid Bangladesh mobile number is required and is stored in `+880` format. The grouping adds no approval steps. See [decisions and verification](decision.md) for the selected `fix-issues` changes, validation rules, compatibility boundary and browser-check instructions.
 
 ## Prerequisites
 

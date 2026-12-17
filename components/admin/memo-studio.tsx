@@ -380,11 +380,12 @@ export function MemoStudio({
                   onChange={(e) => update("attention", e.target.value)}
                 />
               </Field>
-              <Field label="Client phone *" error={fieldError("phone", Boolean(draft.phone))}>
+              <Field label="Bangladesh mobile number *" error={fieldError("phone", Boolean(draft.phone))}>
                 <input
                   name="memoPhone"
                   aria-invalid={Boolean(fieldError("phone", Boolean(draft.phone)))}
                   type="tel"
+                  placeholder="01712345678 or +8801712345678"
                   required
                   autoComplete="tel"
                   value={draft.phone || ""}
