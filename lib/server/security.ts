@@ -2,6 +2,7 @@ import "server-only";
 import {createHmac} from "node:crypto";
 import {isIP} from "node:net";
 import {headers} from "next/headers";
+import {cache} from "react";
 import {Prisma} from "@prisma/client";
 import {maxJsonBodyBytes} from "@/lib/business/validation";
 import {prisma} from "@/lib/prisma";
@@ -10,24 +11,38 @@ import {businessEnabled,authConfiguration} from "./config";
 import {getAuth} from "./auth";
 import {mfaProof} from "./mfa-policy";
 export class HttpError extends Error {constructor(public status:number,public code:string){super(code);}}
-export async function currentIdentity(requestHeaders?:Headers) {
+const loadSessionByHeaders=cache(async(requestHeaders:Headers)=>getAuth().api.getSession({headers:requestHeaders,query:{disableCookieCache:true}}));
+const loadDefaultSession=cache(async()=>loadSessionByHeaders(await headers()));
+const loadUserProfile=cache(async(userId:string)=>prisma.user.findUnique({where:{id:userId},select:{
+  id:true,phone:true,disabledAt:true,twoFactorEnabled:true,
+  twoFactors:{where:{verified:true},select:{id:true},take:1},
+  accounts:{where:{providerId:"credential",password:{not:null}},select:{id:true},take:1},
+  roles:{select:{role:{select:{kind:true}}}},
+}}));
+const loadMfaProof=cache(async(sessionId:string,userId:string)=>mfaProof(sessionId,userId));
+async function sessionFor(requestHeaders?:Headers){
   if(!businessEnabled())return null;
-  const session=await getAuth().api.getSession({headers:requestHeaders||await headers(),query:{disableCookieCache:true}});
-  if(!session)return null;
-  const user=await prisma.user.findUnique({where:{id:session.user.id},select:{
-    id:true,phone:true,disabledAt:true,twoFactorEnabled:true,
-    twoFactors:{where:{verified:true},select:{id:true},take:1},
-    accounts:{where:{providerId:"credential",password:{not:null}},select:{id:true},take:1},
-    roles:{select:{role:{select:{kind:true}}}},
-  }});
-  if(!user||user.disabledAt)return null;
+  return requestHeaders?loadSessionByHeaders(requestHeaders):loadDefaultSession();
+}
+function identityFromProfile(user:NonNullable<Awaited<ReturnType<typeof loadUserProfile>>>,sessionId:string){
+  if(user.disabledAt)return null;
   const kind=primaryRole(user.roles.map(a=>a.role.kind));
-  return {...user,kind,sessionId:session.session.id,enrolled:user.twoFactorEnabled&&user.twoFactors.length>0};
+  return {...user,kind,sessionId,enrolled:user.twoFactorEnabled&&user.twoFactors.length>0};
+}
+export async function currentIdentity(requestHeaders?:Headers) {
+  const session=await sessionFor(requestHeaders);
+  if(!session)return null;
+  const user=await loadUserProfile(session.user.id);
+  return user?identityFromProfile(user,session.session.id):null;
 }
 export async function workspaceIdentity(requestHeaders?:Headers) {
-  const user=await currentIdentity(requestHeaders);
+  const session=await sessionFor(requestHeaders);
+  if(!session)return null;
+  const [profile,proof]=await Promise.all([loadUserProfile(session.user.id),loadMfaProof(session.session.id,session.user.id)]);
+  if(!profile)return null;
+  const user=identityFromProfile(profile,session.session.id);
   if(!user?.phone)return null;
-  if(user.kind==="SUPER_ADMIN"&&!await mfaProof(user.sessionId,user.id))return null;
+  if(user.kind==="SUPER_ADMIN"&&!proof)return null;
   return user;
 }
 export async function principal(requestHeaders?:Headers):Promise<AccessProfile|null> {

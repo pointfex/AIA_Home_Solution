@@ -11,6 +11,7 @@ import {
   FULL_NAME_MAX,
   FULL_NAME_MIN,
   normalizePhone,
+  passwordMatchesIdentity,
   PASSWORD_MAX,
   PASSWORD_MIN,
   validateFullName,
@@ -18,8 +19,8 @@ import {
   validateStrongPassword,
 } from "@/lib/business/auth-identity.mjs";
 import {href,type Locale} from "@/lib/i18n";
-import {media} from "@/lib/public-content";
 import {ThemeToggle} from "@/components/site/theme-toggle";
+import {clearAdminApiCache} from "@/lib/admin/api-cache";
 
 type AuthMode="signin"|"register";
 type FieldErrors={
@@ -30,6 +31,7 @@ type FieldErrors={
   password?:string;
   confirmPassword?:string;
 };
+type AuthField=keyof FieldErrors;
 
 const apiErrors:Record<string,string>={
   INVALID_INPUT:"Please review the highlighted fields and try again.",
@@ -41,7 +43,7 @@ const apiErrors:Record<string,string>={
   ACCOUNT_DEACTIVATED:"This account has been deactivated. Contact an administrator for assistance.",
   PHONE_ALREADY_REGISTERED:"This phone number is already registered. Sign in instead.",
   EMAIL_ALREADY_REGISTERED:"This email address is already registered. Sign in instead.",
-  IDENTITY_UNAVAILABLE:"This phone number or email is already in use.",
+  IDENTITY_UNAVAILABLE:"An account already uses this phone number or email. Sign in or use different details.",
   PHONE_ALREADY_BOUND:"A phone number is already linked to this account.",
   TRY_AGAIN_LATER:"Too many attempts. Please wait 15 minutes and try again.",
   TOO_MANY_REQUESTS:"Too many sign-in attempts. Please wait a moment and try again.",
@@ -98,28 +100,89 @@ export function LoginPanel({
   const [message,setMessage]=useState(initialMessage);
   const [messageTone,setMessageTone]=useState<"error"|"success">(initialMessageType??"error");
   const [fieldErrors,setFieldErrors]=useState<FieldErrors>({});
+  const [touched,setTouched]=useState<Partial<Record<AuthField,boolean>>>({});
 
   const loginPath=href(locale,"login");
   const isRegister=mode==="register"&&!bindPhone;
   const strength=evaluatePasswordStrength(password);
+  const passwordIdentityError=isRegister&&passwordMatchesIdentity(password,{name,phone,email})
+    ?"Password must be different from your name, phone number, and email address."
+    :"";
 
   function switchMode(next:AuthMode){
     if(busy||next===mode)return;
     setMode(next);
     setMessage("");
     setFieldErrors({});
+    setTouched({});
     setPassword("");
     setConfirmPassword("");
     setShowPassword(false);
     setShowConfirmPassword(false);
   }
 
-  function clearError(field:keyof FieldErrors){
-    setFieldErrors(prev=>(prev[field]?{...prev,[field]:undefined}:prev));
+  function validateForm(values:Partial<Record<AuthField,string>>={}):FieldErrors{
+    const errors:FieldErrors={};
+    const currentName=values.name??name;
+    const currentPhone=values.phone??phone;
+    const currentEmail=values.email??email;
+    const currentIdentifier=values.identifier??identifier;
+    const currentPassword=values.password??password;
+    const currentConfirmation=values.confirmPassword??confirmPassword;
+    if(bindPhone){
+      if(!normalizePhone(currentPhone))errors.phone="Enter a valid Bangladesh (01XXXXXXXXX / +8801XXXXXXXXX) or international phone number.";
+      return errors;
+    }
+    if(isRegister){
+      const nameCheck=validateFullName(currentName);
+      if(!nameCheck.ok)errors.name=nameCheck.error;
+      if(!normalizePhone(currentPhone))errors.phone="Enter a valid Bangladesh (01XXXXXXXXX / +8801XXXXXXXXX) or international phone number.";
+      const emailCheck=validateOptionalEmail(currentEmail);
+      if(!emailCheck.ok)errors.email=emailCheck.error;
+      else if(!emailCheck.value)errors.email="Enter your email address.";
+      const passwordCheck=validateStrongPassword(currentPassword);
+      if(!passwordCheck.ok)errors.password=passwordCheck.error;
+      else if(passwordMatchesIdentity(currentPassword,{name:currentName,phone:currentPhone,email:currentEmail}))errors.password="Password must be different from your name, phone number, and email address.";
+      if(!currentConfirmation)errors.confirmPassword="Confirm your password.";
+      else if(currentPassword!==currentConfirmation)errors.confirmPassword="Passwords do not match.";
+      return errors;
+    }
+    const trimmedIdentifier=currentIdentifier.trim();
+    if(!trimmedIdentifier)errors.identifier="Enter your phone number or email address.";
+    else if(!normalizePhone(trimmedIdentifier)){
+      const emailCheck=validateOptionalEmail(trimmedIdentifier);
+      if(!emailCheck.ok||!emailCheck.value)errors.identifier="Enter a valid phone number or email address.";
+    }
+    if(!currentPassword)errors.password="Enter your password.";
+    return errors;
+  }
+
+  function touchField(field:AuthField,value:string){
+    setTouched(previous=>({...previous,[field]:true}));
+    const errors=validateForm({[field]:value});
+    setFieldErrors(previous=>({...previous,[field]:errors[field]}));
+  }
+
+  function changeField(field:AuthField,value:string,update:(next:string)=>void){
+    update(value);
     if(message)setMessage("");
+    if(!Object.values(touched).some(Boolean)){
+      setFieldErrors(previous=>previous[field]?{...previous,[field]:undefined}:previous);
+      return;
+    }
+    const errors=validateForm({[field]:value});
+    setFieldErrors(previous=>{
+      const next={...previous};
+      for(const key of Object.keys(touched) as AuthField[])if(touched[key])next[key]=errors[key];
+      if(touched[field])next[field]=errors[field];
+      if(touched.password&&["name","phone","email"].includes(field))next.password=errors.password;
+      if(touched.confirmPassword&&field==="password")next.confirmPassword=errors.confirmPassword;
+      return next;
+    });
   }
 
   async function send(path:string,body:Record<string,string>) {
+    clearAdminApiCache();
     const response=await fetch(`/api/auth/${path}`,{
       method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -137,51 +200,12 @@ export function LoginPanel({
     return data;
   }
 
-  function validateForm():FieldErrors{
-    const errors:FieldErrors={};
-    if(bindPhone){
-      if(!normalizePhone(phone)){
-        errors.phone="Enter a valid Bangladesh (01XXXXXXXXX / +8801XXXXXXXXX) or international phone number.";
-      }
-      return errors;
-    }
-    if(isRegister){
-      const nameCheck=validateFullName(name);
-      if(!nameCheck.ok)errors.name=nameCheck.error;
-      if(!normalizePhone(phone)){
-        errors.phone="Enter a valid Bangladesh (01XXXXXXXXX / +8801XXXXXXXXX) or international phone number.";
-      }
-      const emailCheck=validateOptionalEmail(email);
-      if(!emailCheck.ok)errors.email=emailCheck.error;
-      const passwordCheck=validateStrongPassword(password);
-      if(!passwordCheck.ok)errors.password=passwordCheck.error;
-      if(!confirmPassword){
-        errors.confirmPassword="Confirm your password.";
-      }else if(password!==confirmPassword){
-        errors.confirmPassword="Passwords do not match.";
-      }
-      return errors;
-    }
-    const trimmedIdentifier=identifier.trim();
-    if(!trimmedIdentifier){
-      errors.identifier="Enter your phone number or email address.";
-    }else if(!normalizePhone(trimmedIdentifier)){
-      const emailCheck=validateOptionalEmail(trimmedIdentifier);
-      if(!emailCheck.ok||!emailCheck.value){
-        errors.identifier="Enter a valid phone number or email address.";
-      }
-    }
-    if(!password){
-      errors.password="Enter your password.";
-    }
-    return errors;
-  }
-
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(busy||!configured)return;
     const errors=validateForm();
     if(Object.values(errors).some(Boolean)){
+      setTouched(bindPhone?{phone:true}:isRegister?{name:true,phone:true,email:true,password:true,confirmPassword:true}:{identifier:true,password:true});
       setFieldErrors(errors);
       setMessage("Please fix the highlighted fields before continuing.");
       setMessageTone("error");
@@ -201,7 +225,7 @@ export function LoginPanel({
       if(isRegister){
         const cleanName=validateFullName(name);
         const cleanEmail=validateOptionalEmail(email);
-        if(!cleanName.ok||!cleanEmail.ok)throw new Error("Please review the highlighted fields and try again.");
+        if(!cleanName.ok||!cleanEmail.ok||!cleanEmail.value)throw new Error("Please review the highlighted fields and try again.");
         await send("register",{
           name:cleanName.value,
           phone:normalizePhone(phone)!,
@@ -244,12 +268,13 @@ export function LoginPanel({
     :isRegister
       ?"Get started with your account."
       :"Access your secure workspace.";
-  const logo=brandingDefaults.header.light;
+  const lightLogo=brandingDefaults.header.light;
+  const darkLogo=brandingDefaults.header.dark;
 
   return (
     <main id="main-content" className="auth-page account-auth" lang="en">
-      <aside className="auth-art" aria-label="Brand showcase">
-        <div className="auth-art-image"><Image src={media.home.src} alt="" fill sizes="46vw" loading="eager"/></div>
+      <aside className="auth-art" aria-label="Architectural lighting and interior design">
+        <div className="auth-art-image"><Image src="/images/auth-interior.webp" alt="" fill sizes="46vw" loading="eager"/></div>
         <div className="auth-art-shade"/>
         <div className="auth-art-frame">
           <div>
@@ -273,15 +298,10 @@ export function LoginPanel({
         <div className="auth-card-shell">
           <section className="auth-card" aria-labelledby={`${baseId}-title`}>
             <header className="auth-brand-header">
-              <Image
-                src={logo.src}
-                width={logo.width}
-                height={logo.height}
-                alt="AIA Home Solutions BD"
-                className="auth-brand-logo"
-                unoptimized
-                priority
-              />
+              <Image src={lightLogo.src} width={lightLogo.width} height={lightLogo.height} alt="AIA Home Solutions BD"
+                className="auth-brand-logo auth-brand-logo-light" unoptimized priority />
+              <Image src={darkLogo.src} width={darkLogo.width} height={darkLogo.height} alt="AIA Home Solutions BD"
+                className="auth-brand-logo auth-brand-logo-dark" unoptimized priority />
               <div className="auth-brand-meta">
                 <strong>AI Home Solution BD Limited</strong>
                 <span>Client &amp; Business Portal</span>
@@ -340,7 +360,7 @@ export function LoginPanel({
                   <span>Continue with Google</span>
                 </button>
                 <div className="auth-divider" role="separator">
-                  <span>{isRegister?"or use your phone":"or use phone or email"}</span>
+                  <span>{isRegister?"or use your phone and email":"or use phone or email"}</span>
                 </div>
               </>
             )}
@@ -366,7 +386,8 @@ export function LoginPanel({
                         value={name}
                         aria-invalid={Boolean(fieldErrors.name)}
                         aria-describedby={fieldErrors.name?`${baseId}-name-error`:undefined}
-                        onChange={event=>{setName(event.target.value);clearError("name");}}
+                        onBlur={()=>touchField("name",name)}
+                        onChange={event=>changeField("name",event.target.value,setName)}
                       />
                     </span>
                     {fieldErrors.name&&(
@@ -392,7 +413,8 @@ export function LoginPanel({
                         value={phone}
                         aria-invalid={Boolean(fieldErrors.phone)}
                         aria-describedby={fieldErrors.phone?`${baseId}-phone-error`:undefined}
-                        onChange={event=>{setPhone(event.target.value);clearError("phone");}}
+                        onBlur={()=>touchField("phone",phone)}
+                        onChange={event=>changeField("phone",event.target.value,setPhone)}
                       />
                     </span>
                     {fieldErrors.phone&&(
@@ -405,7 +427,7 @@ export function LoginPanel({
                   <label className="field" htmlFor={`${baseId}-email`}>
                     <span className="field-label-row">
                       <span>Email address</span>
-                      <span className="field-optional">Optional</span>
+                      <span className="field-optional">Required</span>
                     </span>
                     <span className="auth-input-wrap">
                       <span className="auth-input-icon"><Icon name="mail"/></span>
@@ -414,6 +436,7 @@ export function LoginPanel({
                         name="email"
                         type="email"
                         autoComplete="email"
+                        required
                         spellCheck={false}
                         autoCapitalize="none"
                         maxLength={EMAIL_MAX}
@@ -421,7 +444,8 @@ export function LoginPanel({
                         value={email}
                         aria-invalid={Boolean(fieldErrors.email)}
                         aria-describedby={fieldErrors.email?`${baseId}-email-error`:undefined}
-                        onChange={event=>{setEmail(event.target.value);clearError("email");}}
+                        onBlur={()=>touchField("email",email)}
+                        onChange={event=>changeField("email",event.target.value,setEmail)}
                       />
                     </span>
                     {fieldErrors.email&&(
@@ -448,7 +472,8 @@ export function LoginPanel({
                         value={identifier}
                         aria-invalid={Boolean(fieldErrors.identifier)}
                         aria-describedby={fieldErrors.identifier?`${baseId}-identifier-error`:undefined}
-                        onChange={event=>{setIdentifier(event.target.value);clearError("identifier");}}
+                        onBlur={()=>touchField("identifier",identifier)}
+                        onChange={event=>changeField("identifier",event.target.value,setIdentifier)}
                       />
                     </span>
                     {fieldErrors.identifier&&(
@@ -472,9 +497,10 @@ export function LoginPanel({
                         maxLength={isRegister?PASSWORD_MAX:128}
                         placeholder={isRegister?"Create a strong password":"Enter your password"}
                         value={password}
-                        aria-invalid={Boolean(fieldErrors.password)}
-                        aria-describedby={fieldErrors.password?`${baseId}-password-error`:undefined}
-                        onChange={event=>{setPassword(event.target.value);clearError("password");}}
+                        aria-invalid={Boolean(fieldErrors.password||passwordIdentityError)}
+                        aria-describedby={fieldErrors.password||passwordIdentityError?`${baseId}-password-error`:undefined}
+                        onBlur={()=>touchField("password",password)}
+                        onChange={event=>changeField("password",event.target.value,setPassword)}
                       />
                       <button
                         type="button"
@@ -486,8 +512,8 @@ export function LoginPanel({
                         <Icon name={showPassword?"eyeOff":"eye"}/>
                       </button>
                     </span>
-                    {fieldErrors.password&&(
-                      <span id={`${baseId}-password-error`} className="auth-field-error" role="alert">{fieldErrors.password}</span>
+                    {(fieldErrors.password||passwordIdentityError)&&(
+                      <span id={`${baseId}-password-error`} className="auth-field-error" role="alert">{fieldErrors.password||passwordIdentityError}</span>
                     )}
                   </label>
                 )}
@@ -497,11 +523,11 @@ export function LoginPanel({
                     {password && <div className="auth-strength">
                       <div className="auth-strength-head">
                         <span>Password strength</span>
-                        <span className="auth-strength-label" data-level={strength.label} role="status">
-                          {strength.label}
+                        <span className="auth-strength-label" data-level={passwordIdentityError?"Weak":strength.label} role="status">
+                          {passwordIdentityError?"Use different details":strength.label}
                         </span>
                       </div>
-                      <div className="auth-strength-bars" data-score={strength.score} aria-hidden="true">
+                      <div className="auth-strength-bars" data-score={passwordIdentityError?0:strength.score} aria-hidden="true">
                         <span/><span/><span/><span/><span/>
                       </div>
                       <ul className="auth-strength-list">
@@ -526,8 +552,9 @@ export function LoginPanel({
                           placeholder="Re-enter your password"
                           value={confirmPassword}
                           aria-invalid={Boolean(fieldErrors.confirmPassword||(confirmPassword&&password!==confirmPassword))}
-                          aria-describedby={fieldErrors.confirmPassword?`${baseId}-confirm-error`:undefined}
-                          onChange={event=>{setConfirmPassword(event.target.value);clearError("confirmPassword");}}
+                          aria-describedby={fieldErrors.confirmPassword||confirmPassword&&password!==confirmPassword?`${baseId}-confirm-error`:undefined}
+                          onBlur={()=>touchField("confirmPassword",confirmPassword)}
+                          onChange={event=>changeField("confirmPassword",event.target.value,setConfirmPassword)}
                         />
                         <button
                           type="button"
@@ -542,7 +569,7 @@ export function LoginPanel({
                       {fieldErrors.confirmPassword?(
                         <span id={`${baseId}-confirm-error`} className="auth-field-error" role="alert">{fieldErrors.confirmPassword}</span>
                       ):confirmPassword&&password!==confirmPassword?(
-                        <span className="auth-field-error">Passwords do not match.</span>
+                        <span id={`${baseId}-confirm-error`} className="auth-field-error" role="alert">Passwords do not match.</span>
                       ):null}
                     </label>
                   </>
@@ -569,7 +596,7 @@ export function LoginPanel({
                   disabled={busy}
                   onClick={async()=>{
                     setBusy(true);
-                    try{await send("sign-out",{});location.replace(loginPath);}
+                    try{await send("sign-out",{});clearAdminApiCache();location.replace(loginPath);}
                     catch(error){
                       setMessage(error instanceof Error?error.message:"Sign-out failed.");
                       setMessageTone("error");

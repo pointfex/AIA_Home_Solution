@@ -154,7 +154,7 @@ export function LiveApplications({actor,notify}:{actor:AccessProfile;notify:(s:s
 
  return (
   <>
-   <section className="a-panel a-works-panel">
+   <section className="a-panel a-works-panel a-applications-panel">
     <header className="a-panel-header a-reviews-header">
      <div>
       <h2>Job Applications</h2>
@@ -164,8 +164,8 @@ export function LiveApplications({actor,notify}:{actor:AccessProfile;notify:(s:s
      </div>
     </header>
 
-    <div className="a-reviews-toolbar" aria-label="Filter applications">
-     <label className="a-search-field">
+    <div className="a-reviews-toolbar a-applications-toolbar" aria-label="Filter applications">
+     <label className="a-search-field a-application-search">
       <span className="a-sr">Search applications</span>
       <input
        name="applicationSearch"
@@ -208,32 +208,30 @@ export function LiveApplications({actor,notify}:{actor:AccessProfile;notify:(s:s
      )}
 
      {rows.data&&rows.data.length>0&&(
-      <div className="a-works-list">
+      <div className="a-works-list a-applications-list">
        {rows.data.map(a=>{
         const hasPdf=Boolean(a.resumeAssetId&&a.resumeAsset?.status==='READY');
         const isQuarantined=Boolean(a.resumeAssetId&&a.resumeAsset?.status==='QUARANTINED');
         return (
-         <article key={a.id} className="a-work-card is-compact">
-          <div className="a-work-card-media">
-           <span className="a-work-thumb-fallback is-brass" aria-hidden="true">
-            <Icon name="file"/>
-           </span>
+         <article key={a.id} className="a-application-card">
+          <div className="a-application-file" aria-hidden="true"><Icon name="file"/></div>
+          <div className="a-application-content">
+           <div className="a-application-heading">
+            <h3>{a.name}</h3>
+            <span className={`a-status-label ${stateBadgeClass(a.state)}`}>{a.state}</span>
+           </div>
+           <p className="a-application-job">{a.jobSnapshot.title.en}</p>
+           <div className="a-application-details">
+            <span>{a.email}</span><span>{a.phone}</span>
+            <time dateTime={a.createdAt}>{new Date(a.createdAt).toLocaleDateString()}</time>
+           </div>
+           <div className="a-application-badges">
+            <span className="a-status-label status-muted">{a.reference}</span>
+            {hasPdf&&<span className="a-status-label status-brass">PDF CV</span>}
+            {isQuarantined&&<span className="a-status-label status-warn">PDF Quarantined</span>}
+           </div>
           </div>
-          <div className="a-work-card-main">
-           <div className="a-work-card-head">
-            <div>
-             <div className="a-work-badges">
-              <span className={`a-status-label ${stateBadgeClass(a.state)}`}>{a.state}</span>
-              <span className="a-status-label status-muted">{a.reference}</span>
-              {hasPdf&&<span className="a-status-label status-brass">PDF CV</span>}
-              {isQuarantined&&<span className="a-status-label status-warn">PDF Quarantined</span>}
-             </div>
-             <h3>{a.name}</h3>
-             <p className="a-work-meta">
-              {a.jobSnapshot.title.en} · {a.email} · {a.phone} · {new Date(a.createdAt).toLocaleDateString()}
-             </p>
-            </div>
-            <div className="a-register-actions a-work-actions">
+          <div className="a-register-actions a-application-actions">
              {hasPdf&&canExport&&(
               <>
                <Button secondary onClick={()=>openApplication(a,true)}>
@@ -251,8 +249,6 @@ export function LiveApplications({actor,notify}:{actor:AccessProfile;notify:(s:s
              <Button onClick={()=>openApplication(a,false)}>
               Review
              </Button>
-            </div>
-           </div>
           </div>
          </article>
         );

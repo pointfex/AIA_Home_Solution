@@ -8,6 +8,7 @@ import { Brand } from '@/components/site/brand';
 import { ConfirmDialog } from '@/components/admin/confirm-dialog';
 import { DocumentPreview } from '@/components/admin/ui';
 import { authClient } from '@/lib/auth-client';
+import { clearAdminApiCache } from '@/lib/admin/api-cache';
 import { dictionaries, href, type Locale } from '@/lib/i18n';
 import {Icon} from '@/components/ui/icon';
 import { ThemeToggle } from '@/components/site/theme-toggle';
@@ -200,6 +201,7 @@ export function CustomerAccount({ locale, identity }: { locale: Locale; identity
     try {
       const result = await authClient.signOut();
       if (result.error) throw result.error;
+      clearAdminApiCache();
       location.replace(href(locale, 'login'));
     } catch {
       setError('Sign out failed.');
