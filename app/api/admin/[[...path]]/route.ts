@@ -1,4 +1,4 @@
-import {requestDateRange} from "@/lib/business/request-inbox";
+import {requestDateRange,requestOrderBy,requestStatusFilter} from "@/lib/business/request-inbox";
 import {revalidateTag} from "next/cache";
 import {ZodError,z} from "zod";
 import {Prisma} from "@prisma/client";
@@ -129,10 +129,11 @@ async function handle(request:Request,{params}:Context) {
               mfaEnabled:twoFactorEnabled&&twoFactors.length>0};
           }),{headers:privateHeaders});
         }
-        case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};let createdAt:ReturnType<typeof requestDateRange>;
+        case "requests":{const kindParam=url.searchParams.get('kind')||'';const kindFilters:Record<string,Prisma.CustomerRequestWhereInput>={ENQUIRY:{kind:'ENQUIRY'},QUOTATION:{kind:{in:['PRODUCT_QUOTATION','MULTI_PRODUCT_QUOTATION']}},CONSULTATION:{kind:'CONSULTATION'},BOOKING:{kind:{in:['SERVICE_BOOKING','INSTALLATION']}},VISIT:{AND:[{OR:[{kind:{in:['SITE_VISIT','OFFICE_VISIT']}},{visits:{some:{}}}]}]}};let createdAt:ReturnType<typeof requestDateRange>;let statusWhere:ReturnType<typeof requestStatusFilter>;let orderBy:ReturnType<typeof requestOrderBy>;
           try {createdAt=requestDateRange(url.searchParams.get('from')||'',url.searchParams.get('to')||'');} catch {throw new HttpError(422,'INVALID_DATE_RANGE');}
+          try {statusWhere=requestStatusFilter(url.searchParams.get('status')||'',url.searchParams.get('active')||'');orderBy=requestOrderBy(url.searchParams.get('sort')||'status');} catch (error) {throw new HttpError(422,error instanceof Error?error.message:'INVALID_REQUEST_FILTER');}
           const base:Prisma.CustomerRequestWhereInput={AND:[operationalRequests,...(url.searchParams.get('id')?[{id:url.searchParams.get('id')!.slice(0,200)}]:[]),kindFilters[kindParam]||{},q?await requestSearchWhere(q):{}]};
-          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}],status:url.searchParams.get('active')==='true'?{notIn:['COMPLETED','CANCELLED']}:undefined};
+          const where:Prisma.CustomerRequestWhereInput={AND:[base,{createdAt}],...(statusWhere!==undefined?{status:statusWhere}:{})};
           if(url.searchParams.get('summary')==='true'){
             const today=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00+06:00');
             const tomorrow=new Date(today.getTime()+86400000),week=new Date(today.getTime()-6*86400000);
@@ -143,7 +144,7 @@ async function handle(request:Request,{params}:Context) {
               prisma.customerRequest.count({where:{AND:[where,{status:'PENDING_REVIEW'}]}}),
             ]);
             result={total,today:todayCount,week:weekCount,pending};
-          }else result=await prisma.customerRequest.findMany({where,include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy:[{createdAt:"desc"},{id:"asc"}],skip,take:20});break;}
+          }else result=await prisma.customerRequest.findMany({where,include:{guest:true,items:true,notes:{orderBy:{createdAt:'desc'},take:20},history:{orderBy:{createdAt:'desc'},take:20},visits:true},orderBy,skip,take:20});break;}
         case "customers":result=await prisma.customer.findMany({include:{organization:true},where:{archivedAt:null,...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{email:{contains:q,mode:"insensitive"}},{phone:{contains:q}}]}:{})},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "quotations":result=await prisma.quotation.findMany({where:{archivedAt:null,...(url.searchParams.get('id')?{id:url.searchParams.get('id')!}:{} ),...(q?await quotationSearchWhere(q):{})},include:{versions:{orderBy:{revision:"desc"},take:1},customer:{select:{name:true,phone:true}},request:{select:{reference:true,guest:{select:{name:true,phone:true}}}}},orderBy:{createdAt:"desc"},skip,take:20});break;
         case "sales": {
