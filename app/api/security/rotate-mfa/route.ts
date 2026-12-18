@@ -8,6 +8,7 @@ import { authConfiguration } from "@/lib/server/config";
 import { MFA_SETUP_PATH, verifyAndConsumeAdminTotp } from "@/lib/server/administration-step-up";
 import {
   principal,
+  readSession,
   requireOrigin,
   jsonBody,
   HttpError,
@@ -29,10 +30,7 @@ export async function POST(request: Request) {
     requireOrigin(request);
     const body = rotateMfaRequestInput.parse(await jsonBody(request));
     const actor = await principal(request.headers);
-    const session = await getAuth().api.getSession({
-      headers: request.headers,
-      query: { disableCookieCache: true },
-    });
+    const session = await readSession(request.headers);
     if (!actor || !session) throw new HttpError(401, "AUTHENTICATION_REQUIRED");
     if (!isAdminRole(actor.kind)) throw new HttpError(403, "PERMISSION_DENIED");
     if (!actor.mfaEnrolled) throw new HttpError(403, "ADMIN_MFA_SETUP_REQUIRED");

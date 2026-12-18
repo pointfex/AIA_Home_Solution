@@ -47,11 +47,13 @@ export const homepageSegmentWrite = z.strictObject({
 const bannerSegment = z.strictObject({ banner: homepageBannerContentSchema });
 export const homepageSegmentSchema = (id: HomepageSegmentId) => isHomepageBannerId(id) ? bannerSegment : schemas[id];
 
+const activeSectionIds = homepageSectionIds.filter(id => id !== "warranty");
+
 export function resolvedHomepageSectionOrder(fields: HomeFields | undefined): HomepageSectionId[] {
   const banners = fields?.banners?.map(banner => banner.id) ?? [];
-  const available: HomepageSectionId[] = [...homepageSectionIds, ...banners];
-  const order = (fields?.sectionOrder ?? homepageSectionIds).filter(id => available.includes(id));
-  for (const id of homepageSectionIds) if (!order.includes(id)) order.push(id);
+  const available: HomepageSectionId[] = [...activeSectionIds, ...banners];
+  const order = (fields?.sectionOrder ?? activeSectionIds).filter(id => available.includes(id));
+  for (const id of activeSectionIds) if (!order.includes(id)) order.push(id);
   let position = order.indexOf("future") + 1;
   for (const id of banners) if (!order.includes(id)) order.splice(position++, 0, id);
   return order;

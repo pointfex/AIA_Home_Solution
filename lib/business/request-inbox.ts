@@ -1,5 +1,42 @@
 import type {QuotationDraft} from "./documents.ts";
 
+export const REQUEST_STATUSES = [
+  "PENDING_REVIEW",
+  "IN_REVIEW",
+  "AWAITING_CUSTOMER",
+  "SCHEDULED",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+export type RequestStatusValue = (typeof REQUEST_STATUSES)[number];
+export type RequestStatusFilter = "" | "ACTIVE" | RequestStatusValue;
+export type RequestSortMode = "status" | "recent" | "updated" | "oldest";
+
+export function requestStatusFilter(statusParam: string, activeParam = "") {
+  if (activeParam === "true" || statusParam === "ACTIVE") return { notIn: ["COMPLETED", "CANCELLED"] as RequestStatusValue[] };
+  if (!statusParam) return undefined;
+  if ((REQUEST_STATUSES as readonly string[]).includes(statusParam)) {
+    return statusParam as RequestStatusValue;
+  }
+  throw new RangeError("INVALID_STATUS_FILTER");
+}
+
+export function requestOrderBy(sortParam = "status") {
+  if (!sortParam || sortParam === "status") {
+    return [{ status: "asc" as const }, { createdAt: "desc" as const }, { id: "asc" as const }];
+  }
+  if (sortParam === "recent") {
+    return [{ createdAt: "desc" as const }, { id: "asc" as const }];
+  }
+  if (sortParam === "updated") {
+    return [{ updatedAt: "desc" as const }, { id: "asc" as const }];
+  }
+  if (sortParam === "oldest") {
+    return [{ createdAt: "asc" as const }, { id: "asc" as const }];
+  }
+  throw new RangeError("INVALID_SORT_MODE");
+}
+
 // Request dates use Bangladesh calendar days, with an exclusive upper bound.
 export function requestDateRange(from: string, to: string) {
   const date = (value: string) => {

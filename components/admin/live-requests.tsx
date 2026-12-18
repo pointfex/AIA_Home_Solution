@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { parseRequestRequirements } from "@/lib/business/request-inbox";
+import { parseRequestRequirements, REQUEST_STATUSES, type RequestSortMode, type RequestStatusFilter } from "@/lib/business/request-inbox";
 import { contactModes, requestPurposes, timeWindows } from "@/lib/request-copy";
 import { Icon } from "@/components/ui/icon";
 import { formatAdminError } from "@/lib/admin/format-error";
@@ -68,6 +68,19 @@ const inboxFilters: readonly { id: string; label: string }[] = [
   { id: "CONSULTATION", label: "Consultations" },
 ];
 
+const statusFilterOptions: readonly { id: RequestStatusFilter; label: string }[] = [
+  { id: "", label: "All statuses" },
+  { id: "ACTIVE", label: "Active (open)" },
+  ...REQUEST_STATUSES.map((id) => ({ id, label: statusLabels[id] || id })),
+];
+
+const requestSortOptions: readonly { id: RequestSortMode; label: string }[] = [
+  { id: "status", label: "Status priority (recent first)" },
+  { id: "recent", label: "Newest received first" },
+  { id: "updated", label: "Recently updated" },
+  { id: "oldest", label: "Oldest first" },
+];
+
 function statusClass(status: string) {
   if (status === "COMPLETED" || status === "SCHEDULED") return "a-status-label status-good";
   if (status === "CANCELLED") return "a-status-label status-muted";
@@ -95,6 +108,8 @@ export function LiveRequests({
   const [to, setTo] = useState("");
   const [q, setQ] = useState("");
   const [kindFilter, setKindFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<RequestStatusFilter>("");
+  const [sort, setSort] = useState<RequestSortMode>("status");
   const [selected, setSelected] = useState("");
 
   useEffect(() => {
@@ -102,8 +117,16 @@ export function LiveRequests({
       const params = new URLSearchParams(window.location.search);
       const nextQ = params.get("q") || "";
       const nextKind = params.get("kind") || "";
+      const nextStatus = params.get("status") || "";
+      const nextSort = params.get("sort") || "status";
       setQ(nextQ);
       setKindFilter(inboxFilters.some((item) => item.id === nextKind) ? nextKind : "");
+      setStatusFilter(
+        statusFilterOptions.find((item) => item.id === nextStatus)?.id ?? "",
+      );
+      setSort(
+        requestSortOptions.find((item) => item.id === nextSort)?.id ?? "status",
+      );
     };
     syncFromUrl();
     window.addEventListener("popstate", syncFromUrl);
@@ -128,7 +151,7 @@ export function LiveRequests({
           : null;
   const filter = lockedFilter ?? kindFilter;
   const invalidRange = Boolean(from && to && from > to);
-  const filters = `q=${encodeURIComponent(q)}&kind=${encodeURIComponent(filter)}&from=${from}&to=${to}`;
+  const filters = `q=${encodeURIComponent(q)}&kind=${encodeURIComponent(filter)}&status=${encodeURIComponent(statusFilter)}&sort=${encodeURIComponent(sort)}&from=${from}&to=${to}`;
   const records = useRemote<RequestRow[]>(invalidRange ? null : `requests?page=${page}&${filters}`);
   const summary = useRemote<{total:number;today:number;week:number;pending:number}>(invalidRange ? null : `requests?summary=true&${filters}`);
   const customers = useRemote<{ id: string; name: string }[]>(
@@ -207,9 +230,41 @@ export function LiveRequests({
             }}
           />
         </Field>
+        <Field label="Status">
+          <select
+            name="requestStatusFilter"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as RequestStatusFilter);
+              setPage(1);
+            }}
+          >
+            {statusFilterOptions.map((item) => (
+              <option key={item.id || "all-statuses"} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Sort order">
+          <select
+            name="requestSort"
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value as RequestSortMode);
+              setPage(1);
+            }}
+          >
+            {requestSortOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Received from"><input name="requestFrom" type="date" value={from} max={to||undefined} onChange={e=>{setFrom(e.target.value);setPage(1);}} /></Field>
         <Field label="Received through"><input name="requestTo" type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPage(1);}} /></Field>
-        {(from||to)&&<Button secondary onClick={()=>{setFrom("");setTo("");setPage(1);}}>Clear dates</Button>}
+        {(from||to||statusFilter||sort!=="status"||q)&&<div className="a-inbox-filter-actions"><Button secondary onClick={()=>{setFrom("");setTo("");setStatusFilter("");setSort("status");setQ("");setPage(1);}}>Reset filters</Button></div>}
       </div>
 
       {records.error && <p role="alert">{records.error}</p>}

@@ -153,3 +153,20 @@ test("request linking uses submitted contacts and replaces previous customer ite
  assert.equal(message.client,'');assert.equal(message.phone,'');assert.equal(message.address,'');assert.equal(message.items[0].description,'Install pendants');assert.equal(message.items[0].unitPrice,'0');
  assert.equal(source.contactSnapshot.name,'Submitted client');
 });
+
+test("Request status filtering and sorting prioritize active/recent items and reject invalid options", async () => {
+  const { requestOrderBy, requestStatusFilter } = await import("../lib/business/request-inbox.ts");
+  assert.equal(requestStatusFilter("", ""), undefined);
+  assert.deepEqual(requestStatusFilter("", "true"), { notIn: ["COMPLETED", "CANCELLED"] });
+  assert.deepEqual(requestStatusFilter("ACTIVE", ""), { notIn: ["COMPLETED", "CANCELLED"] });
+  assert.equal(requestStatusFilter("PENDING_REVIEW", ""), "PENDING_REVIEW");
+  assert.equal(requestStatusFilter("COMPLETED", ""), "COMPLETED");
+  assert.throws(() => requestStatusFilter("UNKNOWN", ""), RangeError);
+
+  assert.deepEqual(requestOrderBy(""), [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }]);
+  assert.deepEqual(requestOrderBy("status"), [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }]);
+  assert.deepEqual(requestOrderBy("recent"), [{ createdAt: "desc" }, { id: "asc" }]);
+  assert.deepEqual(requestOrderBy("updated"), [{ updatedAt: "desc" }, { id: "asc" }]);
+  assert.deepEqual(requestOrderBy("oldest"), [{ createdAt: "asc" }, { id: "asc" }]);
+  assert.throws(() => requestOrderBy("bad-sort"), RangeError);
+});
