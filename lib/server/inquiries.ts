@@ -4,9 +4,8 @@ import {effectiveScopes,hasAccess} from '@/lib/business/access';
 import {hasRequestStock,syncAvailabilityWithStock,type AvailabilityStatus} from "@/lib/business/policy";
 import {inquiryInput} from "@/lib/business/validation";
 import {validPreferredDate} from "@/lib/request-validation";
-import {serializable,HttpError,audit,trustedClientIp,enforceRateLimit} from "./security";
+import {serializable,HttpError,audit,trustedClientIp,enforceRateLimit,readSession} from "./security";
 import {authConfiguration} from "./config";
-import {getAuth} from './auth';
 import {prisma} from '@/lib/prisma';
 export async function submitInquiry(request:Request,raw:unknown,guestReceiptHash?:string) {
   const input=inquiryInput.parse(raw);
@@ -15,7 +14,7 @@ export async function submitInquiry(request:Request,raw:unknown,guestReceiptHash
   const client=trustedClientIp(request);
   const key="inquiry:"+createHmac("sha256",secret).update(client).digest("hex");
   const hash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
-  const session=await getAuth().api.getSession({headers:request.headers,query:{disableCookieCache:true}});
+  const session=await readSession(request.headers);
   const member=session?await prisma.user.findUnique({where:{id:session.user.id},include:{roles:{include:{role:true}}}}):null;
   const isCustomerAccount=Boolean(member&&!member.disabledAt&&member.roles.length&&member.roles.every(r=>r.role.kind==='CUSTOMER'));
   const registered=isCustomerAccount?member:null;

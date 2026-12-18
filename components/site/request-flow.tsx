@@ -15,11 +15,12 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "@/components/ui/image";
 import { Icon } from "@/components/ui/icon";
-import { useCart, validateCart, type CartLine } from "@/lib/cart";
+import { clearCart, useCart, validateCart, type CartLine } from "@/lib/cart";
+import { authClient } from "@/lib/auth-client";
 import { dictionaries, href, type Locale } from "@/lib/i18n";
 import { phoneHref, storefrontOffice } from "@/lib/storefront-content";
 import {
@@ -77,6 +78,11 @@ export function RequestFlow({ locale }: { locale: Locale }) {
     () => languageDraftRevision(locale),
     () => 0,
   );
+  const [formRevision, setFormRevision] = useState(0);
+  const [wasActive, setWasActive] = useState(active);
+  const [submitted, setSubmitted] = useState(false);
+  const cartSignature = items.map((item) => `${item.id}:${item.quantity}`).join(",");
+  const [activeCartSignature, setActiveCartSignature] = useState(cartSignature);
   if (!hydrated) return <BrandedLoading compact />;
   const entry = requestParams.get("entry") || "direct";
   const selectedService = services.find(
@@ -98,38 +104,68 @@ export function RequestFlow({ locale }: { locale: Locale }) {
     ? (requested as keyof typeof requestPurposes)
     : "consultation";
   const entryKey = requestParams.toString();
+
+  if (wasActive !== active) {
+    setWasActive(active);
+    if ((!active && submitted) || (active && (submitted || (entry === "cart" && activeCartSignature !== cartSignature)))) {
+      setSubmitted(false);
+      setFormRevision((revision) => revision + 1);
+    }
+    setActiveCartSignature(cartSignature);
+  } else if (active && activeCartSignature !== cartSignature) {
+    setActiveCartSignature(cartSignature);
+  }
+
   return (
     <RequestForm
-      key={locale + ":" + entryKey + ":" + languageRevision}
+      key={`${locale}:${entryKey}:${languageRevision}:${formRevision}`}
       locale={locale}
+      entry={entry}
       entryKey={entryKey}
+      cartItems={items}
       initialProducts={initialProducts}
       initialServices={
         entry === "service" && selectedService ? [selectedService.slug] : []
       }
       initialCustom={entry === "service" && requestParams.get("service") === "others"}
       initialPurpose={purpose}
+      onSubmitted={() => setSubmitted(true)}
+      onReset={() => {
+        setSubmitted(false);
+        setFormRevision((revision) => revision + 1);
+      }}
     />
   );
 }
 
 function RequestForm({
   locale,
+  entry,
   entryKey,
+  cartItems,
   initialProducts,
   initialServices,
   initialCustom,
   initialPurpose,
+  onSubmitted,
+  onReset,
 }: {
   locale: Locale;
+  entry: string;
   entryKey: string;
+  cartItems: CartLine[];
   initialProducts: CartLine[];
   initialServices: string[];
   initialCustom: boolean;
   initialPurpose: keyof typeof requestPurposes;
+  onSubmitted: () => void;
+  onReset: () => void;
 }) {
+  const router = useRouter();
   const site = usePublished();
   const { products, categories, services, company, connected } = site;
+  const { data: sessionData } = authClient.useSession();
+  const sessionUserId = sessionData?.user?.id || "";
   const office = storefrontOffice(site, locale);
   const officeTel = phoneHref(office.phone);
   const c = requestCopy(locale),
@@ -202,16 +238,51 @@ function RequestForm({
   const form = useRef<HTMLFormElement>(null);
   const [recordedReference, setRecordedReference] = useState("");
   const [successReference, setSuccessReference] = useState("");
-  const dismissSuccess = useCallback(() => setSuccessReference(""), []);
   const [submissionNotice, setSubmissionNotice] = useState(false);
   const [result, setResult] = useState(""),
     [sending, setSending] = useState(false),
     [consent, setConsent] = useState(false);
   const submissionKey = useRef<string | null>(null);
   const latest = useRef(draft);
+  const redirectTarget =
+    entry === "service"
+      ? href(locale, "services")
+      : entry === "cart" || entry === "product" || draft.lines.length > 0
+        ? href(locale, "products")
+        : href(locale);
+  const dismissSuccess = useCallback(() => {
+    setSuccessReference("");
+    clearLanguageDraft(latest.current);
+    onReset();
+    router.replace(redirectTarget);
+  }, [onReset, redirectTarget, router]);
   useEffect(() => {
     latest.current = draft;
   }, [draft]);
+  useEffect(() => {
+    if (!connected || !sessionUserId) return;
+    const controller = new AbortController();
+    fetch("/api/requests", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const data = (await response.json()) as {
+          profile?: { name?: string; email?: string; phone?: string; address?: string } | null;
+        };
+        return data.profile ?? null;
+      })
+      .then((profile) => {
+        if (!profile) return;
+        setDraft((previous) => ({
+          ...previous,
+          name: previous.name.trim() ? previous.name : profile.name || previous.name,
+          phone: previous.phone.trim() ? previous.phone : profile.phone || previous.phone,
+          email: previous.email.trim() ? previous.email : profile.email || previous.email,
+          address: previous.address.trim() ? previous.address : profile.address || previous.address,
+        }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [connected, sessionUserId]);
   useEffect(() => {
     clearLanguageDraft(latest.current);
     const preserve = (event: Event) => {
@@ -303,8 +374,17 @@ function RequestForm({
               ? "Requested quantity exceeds available stock. Reduce the quantity and retry."
               : data.error || "Submission failed. Please retry.",
         );
+      onSubmitted();
       setRecordedReference(data.reference);
       setSuccessReference(data.reference);
+      if (
+        entry === "cart" ||
+        (cartItems.length > 0 &&
+          draft.lines.length > 0 &&
+          cartItems.every((cartLine) => draft.lines.some((line) => line.id === cartLine.id)))
+      ) {
+        clearCart();
+      }
       setResult(
         "Request recorded: " +
           data.reference +
@@ -414,7 +494,7 @@ function RequestForm({
         ...(draft.custom ? [c.others] : []),
       ],
       rows: rows().filter((row) => row.value && row.value !== c.notProvided),
-      reference: recordedReference || undefined,
+      reference: recordedReference || successReference || undefined,
       purpose: draft.purpose,
       company: {
         name: company.name,
@@ -427,7 +507,7 @@ function RequestForm({
   }
 
   async function printPdf() {
-    if (printing || !validate()) return;
+    if (printing || (!recordedReference && !validate())) return;
     setPrinting(true);
     setDocumentData(null);
     try {
@@ -435,6 +515,7 @@ function RequestForm({
       if (!Array.isArray(latestCatalog.products))
         throw new Error("Catalog unavailable");
       if (
+        !recordedReference &&
         draft.lines.some((line) => {
           const match = latestCatalog.products.find(
             (product) => product.slug === line.id,
@@ -447,13 +528,17 @@ function RequestForm({
         throw new Error("STOCK_UNAVAILABLE");
       setDocumentData(documentSnapshot(latestCatalog.products));
     } catch (err) {
-      setPrinting(false);
-      setResult(
-        err instanceof Error && err.message === "STOCK_UNAVAILABLE"
-          ? "One or more selected products are out of stock or exceed available quantity. Update your selection and retry."
-          : "Could not verify the latest public prices. Please retry the PDF download.",
-      );
-      return;
+      if (recordedReference) {
+        setDocumentData(documentSnapshot(products));
+      } else {
+        setPrinting(false);
+        setResult(
+          err instanceof Error && err.message === "STOCK_UNAVAILABLE"
+            ? "One or more selected products are out of stock or exceed available quantity. Update your selection and retry."
+            : "Could not verify the latest public prices. Please retry the PDF download.",
+        );
+        return;
+      }
     }
     // Wait for the portal and letterhead image before opening the print dialog.
     await new Promise<void>((resolve) =>
@@ -537,6 +622,8 @@ function RequestForm({
         <RequestSuccessToast
           reference={successReference}
           quotation={draft.purpose === "quotation"}
+          printing={printing}
+          onPrintPdf={printPdf}
           onDismiss={dismissSuccess}
         />
       )}
@@ -1213,32 +1300,38 @@ function RequestForm({
               <div className="request-actions-row">
                 <button
                   type="submit"
-                  disabled={sending || hasUnavailable || hasExcessStock}
+                  disabled={sending || hasUnavailable || hasExcessStock || Boolean(recordedReference)}
                   className="button button-gold"
                   aria-describedby={connected ? undefined : "request-boundary"}
                 >
-                  {sending ? "Sending request…" : "Submit request"}
+                  {sending ? "Sending request…" : recordedReference ? "Request submitted" : "Submit request"}
                 </button>
-                <button
-                  type="button"
-                  className="button button-outline"
-                  onClick={printPdf}
-                  disabled={printing || hasUnavailable || hasExcessStock}
-                  aria-describedby="pdf-instructions"
-                >
-                  {printing ? "Preparing PDF…" : c.printPdf}
-                </button>
-                <button
-                  type="button"
-                  className="text-link request-brief-link"
-                  onClick={downloadText}
-                >
-                  {c.download}
-                </button>
+                {(Boolean(recordedReference) || !connected) && (
+                  <>
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={printPdf}
+                      disabled={printing || hasUnavailable || hasExcessStock}
+                      aria-describedby="pdf-instructions"
+                    >
+                      {printing ? "Preparing PDF…" : c.printPdf}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-link request-brief-link"
+                      onClick={downloadText}
+                    >
+                      {c.download}
+                    </button>
+                  </>
+                )}
               </div>
-              <p id="pdf-instructions" className="request-actions-note">
-                {c.pdfNote}
-              </p>
+              {(Boolean(recordedReference) || !connected) && (
+                <p id="pdf-instructions" className="request-actions-note">
+                  {c.pdfNote}
+                </p>
+              )}
               {downloaded && (
                 <p role="status" className="request-actions-note">
                   {c.downloaded}

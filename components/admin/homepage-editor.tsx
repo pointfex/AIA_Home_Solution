@@ -275,21 +275,12 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
     {id:"catalogs",label:"Top catalogs",manage:"categories",count:domains.length,heading:"Top catalogs"},
     {id:"services",label:"Services",manage:"services",count:services.length,heading:"Services"},
     {id:"future",label:"Banner carousel",manage:"info",count:readBannerSlides(homepageFutureTheme(site, saved.published)).filter(slide=>slide.image).length,heading:"Banner carousel"},
-    {id:"warranty",label:"Warranty & support",manage:"info",count:3,heading:"Warranty & support"},
     {id:"certificates",label:"Certificates & accreditations",manage:"certificates",count:Object.keys(site.pages).filter(s=>s.startsWith("certificate-")).length,heading:"Certificates & accreditations"},
     {id:"projects",label:"Our Works",manage:"projects",count:projects.length,heading:"Our Works"},
     {id:"partners",label:"Partners",manage:"projects",count:partners.length,heading:"Our Partners"},
     {id:"reviews",label:"Customer reviews",manage:"reviews",count:reviews.length,heading:"Customer reviews"},
   ] as const;
   const sectionConfig = fields?.sections ?? {};
-  const warrantyCards: NonNullable<HomepageFields["warrantyCards"]> = fields?.warrantyCards ?? [
-    { icon: "clipboard", title: "Written coverage", description: "Ask for the warranty period, coverage, and any exclusions for your proposed products." },
-    { icon: "controls", title: "Installation details", description: "Confirm who will install your equipment and which installation terms apply before work starts." },
-    { icon: "shield", title: "After-sales support", description: "Keep your invoice and warranty documents so our team can identify your product and review your request." },
-  ];
-  function editWarrantyCard(index: number, change: Partial<typeof warrantyCards[number]>) {
-    edit({ warrantyCards: warrantyCards.map((card, i) => i === index ? { ...card, ...change } : card) });
-  }
 
   function moveSection(id: HomepageSectionId, offset: -1|1) {
     const order=[...sectionOrder]; const index=order.indexOf(id); const target=index+offset;
@@ -384,7 +375,7 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
               {id!=="future"&&<><Field label="Heading"><input name={`homepage-${id}-heading`} maxLength={120} value={setting.heading??row.heading} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,heading:event.target.value}}})}/></Field>
               <Field label="Display limit"><input name={`homepage-${id}-limit`} type="number" min={1} max={20} value={setting.limit??(id==="projects"?6:8)} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,limit:Math.max(1,Math.min(20,Number(event.target.value)||1))}}})}/></Field>
               <Field wide label="Subtitle"><textarea name={`homepage-${id}-subtitle`} maxLength={500} rows={2} value={setting.subtitle??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,subtitle:event.target.value}}})}/></Field></>}
-              {id!=="future"&&id!=="warranty"&&<><Field label="CTA label"><input name={`homepage-${id}-cta-label`} maxLength={80} value={setting.ctaLabel??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaLabel:event.target.value}}})}/></Field><Field label="CTA link"><input name={`homepage-${id}-cta-href`} maxLength={2048} placeholder="/products" value={setting.ctaHref??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaHref:event.target.value||undefined}}})}/></Field></>}
+              {id!=="future"&&<><Field label="CTA label"><input name={`homepage-${id}-cta-label`} maxLength={80} value={setting.ctaLabel??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaLabel:event.target.value}}})}/></Field><Field label="CTA link"><input name={`homepage-${id}-cta-href`} maxLength={2048} placeholder="/products" value={setting.ctaHref??""} onChange={event=>edit({sections:{...sectionConfig,[id]:{...setting,ctaHref:event.target.value||undefined}}})}/></Field></>}
               {id!=="future"&&<div className="a-wide"><Link className="a-button a-button-secondary" href={destination(row.manage)}>Manage {row.label} <Icon name="arrow"/></Link></div>}
             </div>
             {id==="spaces"&&<div className="mt-5 a-administration-stack">
@@ -400,13 +391,6 @@ function HomepageForm({ actor, locale, notify, initial }: EditorProps & { initia
               <HomepageBannerFields id="future" value={futureContent} actor={actor} disabled={!canEdit || busy || imageUploading}
                 onChange={futureTheme => edit({ futureTheme })} onUploadingChange={setImageUploading} />
             </>}
-            {id === "warranty" && <div className="a-form-grid mt-4">{warrantyCards.map((card, index) => (
-              <article className="a-panel a-panel-pad" key={index}>
-                <Field label={`Card ${index + 1} title`}><input name={`warranty-${index}-title`} maxLength={120} value={card.title} onChange={event => editWarrantyCard(index, { title: event.target.value })} /></Field>
-                <Field label="Description"><textarea name={`warranty-${index}-description`} maxLength={500} value={card.description} onChange={event => editWarrantyCard(index, { description: event.target.value })} /></Field>
-                <Field label="Icon"><select name={`warranty-${index}-icon`} value={card.icon} onChange={event => editWarrantyCard(index, { icon: event.target.value as typeof card.icon })}><option value="clipboard">Clipboard</option><option value="controls">Controls</option><option value="shield">Shield</option></select></Field>
-              </article>
-            ))}</div>}
             {segmentActions(id, row.label)}
           </details>;
         })}
